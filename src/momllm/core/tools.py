@@ -12,7 +12,7 @@ PROTOCOL_TEXT_LIMIT = 6000
 
 def source_of(passage: Passage) -> str:
     place = f"p. {passage.page}" if passage.page else passage.section
-    place = "" if place == passage.title else f", {place}"
+    place = "" if not place or passage.title.startswith(place) else f", {place}"
     label = f" ({passage.evidence})" if passage.evidence else ""
     return f"{passage.title}{place}{label}"
 

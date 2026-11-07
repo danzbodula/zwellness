@@ -12,6 +12,7 @@ import pytest
 from momllm.config import Settings, load_settings
 from momllm.core.llm import Reading
 from momllm.core.research.http import SourceUnavailable
+from momllm.core.research.sites import SiteDirectory
 from momllm.core.services import Services, build_services
 
 
@@ -111,11 +112,24 @@ class FakeResponse:
 class FakeResearchClient:
     """Stands in for the internet. It records every request, so tests can prove what went out."""
 
-    def __init__(self) -> None:
+    def __init__(self, sites: SiteDirectory) -> None:
+        self.sites = sites
         self.requests: list[tuple[str, dict]] = []
         self.fail_hosts: set[str] = set()
+        self.pages: dict[str, FakeResponse] = {}
 
-    def get(self, url: str, params: dict | None = None) -> FakeResponse:
+    def search_keys(self) -> dict:
+        return {}
+
+    def post(self, url: str, body: dict, headers: dict | None = None) -> FakeResponse:
+        self.requests.append((url, body))
+        return FakeResponse({})
+
+    def get(self, url: str, params: dict | None = None, headers: dict | None = None) -> FakeResponse:
+        for prefix, response in self.pages.items():
+            if url.startswith(prefix):
+                self.requests.append((url, params or {}))
+                return response
         self.requests.append((url, params or {}))
         if any(h in url for h in self.fail_hosts):
             raise SourceUnavailable("The source refused the request (403).")
@@ -137,8 +151,8 @@ class FakeResearchClient:
 
 
 @pytest.fixture
-def research() -> FakeResearchClient:
-    return FakeResearchClient()
+def research(settings: Settings) -> FakeResearchClient:
+    return FakeResearchClient(SiteDirectory(settings))
 
 
 @pytest.fixture

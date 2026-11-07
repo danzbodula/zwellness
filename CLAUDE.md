@@ -25,7 +25,7 @@ No patient data ever leaves this machine. These rules are non-negotiable. The de
 3. **Keep her books and saved pages out of the conversation.** Process them only with local tools. Report file names and counts only. This includes answers that quote them. *Her library stays on this machine.*
 4. **Develop on fake data only.** Use `dev-data\` and `eval\`. *A bug can't leak what was never there.*
 5. **The model never touches the network.** It runs offline and acts only through tools. *A model can't leak what it can't send.*
-6. **Research goes out only as a generic topic she approved, word for word, to an allowlisted host.** No names, numbers, dates or lab values. *Every outbound query is a path off the machine, so each one is checked, approved and logged.*
+6. **Research goes out only as a generic topic she approved, word for word.** No names, numbers, dates or lab values. It reaches only sources and sites her settings allow, and only where a site's robots.txt allows automated access. *Every outbound query is a path off the machine, so each one is checked, approved and logged.*
 7. **Keep patient data and the network apart in code.** Anything holding notes or labs gets no research client. It can only propose a topic for her to approve. *A filter can fail. A missing connection can't.*
 8. **Bind every service to 127.0.0.1,** never 0.0.0.0. *Anything wider exposes patient data to the network.*
 9. **Keep real data in `C:\MomLLM-Data` only.** Never in the repo, OneDrive or any synced folder. *Sync is an upload.*
@@ -91,7 +91,7 @@ Four parts, as in the reference picture:
 
 1. **The model:** local and isolated. No internet, no direct file or record access.
 2. **The tools:** `fp_search`, `fp_protocol`, `fp_protocols`, `fp_save`. An agent loop runs them until the work is done.
-3. **The research:** connectors to allowlisted public sources, behind the outbound gate.
+3. **The research:** public research APIs, holistic site search, Wikipedia and an optional web search engine, behind the outbound gate. A site directory labels sources as holistic, research, conventional or contested. Her knob and block list decide which are used.
 4. **The knowledge base:** shelves (Supplements, Conditions, Protocols, Safety and Interactions, Labs and Biomarkers, Books) and the protocol library.
 
 - Core logic lives in a reusable backend, separate from any interface.
@@ -131,7 +131,8 @@ Labs, corrections and secrets live inside `patient-notes\`, so they inherit its 
 | Harness | DECIDED. Our own backend on SQLite, no harness |
 | OCR | PROVISIONAL. Test the shortlist at M4; two readers, disagreements flagged |
 | Embedding model | PROVISIONAL. Qwen3-Embedding-0.6B on CPU, compare at M7 |
-| Research sources | DECIDED. Seven public sources now; others through saved pages or licensed access |
+| Research sources | DECIDED. Seven research APIs, 18 holistic sites, Wikipedia, and a web search slot that needs her key |
+| Web search engine | OPEN. No free keyless engine exists. Tavily, Brave or Marginalia, with a key she enters |
 | Books folder, book formats, note categories | OPEN, waiting on the user |
 
 ## Commands
@@ -156,6 +157,9 @@ uv run momllm review <note-id>          # open scan and transcription side by si
 uv run momllm summarize <note-id>       # categorize and summarize a reviewed note
 uv run momllm ask "<question>"          # answer with citations
 uv run momllm fp "<topic>"              # quick search, approved word for word
+uv run momllm sources                   # see sources, the holistic lean, and blocks
+uv run momllm sources lean <0-10>       # turn the holistic knob
+uv run momllm sources block <name>      # block a source, site or category
 uv run momllm protocol "<topic>"        # research a topic, write an article, ask before saving
 uv run momllm disagree <name> "<why>"   # dispute a draft, research alternatives, rewrite
 uv run momllm protocols [<name>]        # read the library and drafts
@@ -202,7 +206,8 @@ Beyond the hard rules above:
 - Never change Windows accounts, permissions, encryption or firewall settings. Give the user the steps.
 - Never run Claude Code elevated.
 - Never add a git remote.
-- Never add an outside host without the user's approval in chat.
+- Never add a default source, site or search engine without the user's approval in chat. The user approved web search and the site directory on 7 November 2026.
+- Never set a site's category from what the site says about itself. Categories come from the directory, and the user can change them.
 - Never run a research query automatically, including monthly refresh. There is no auto-approve.
 - Never fine-tune before testing shows a gap RAG can't fix. Propose it first, with the hardware it needs.
 - Never build the Phase 2 UI before the user approves the proposal.

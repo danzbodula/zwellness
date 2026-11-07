@@ -1,48 +1,77 @@
-# Research sources. The gate only allows hosts listed here.
+# Research sources. The gate only allows hosts listed here and in sites.toml.
 # To add one: add an entry, and add a connector if the API is new.
-# Adding a host needs the developer's approval in chat.
+# Adding a default source needs the developer's approval in chat.
+# category feeds the holistic knob: holistic, research, conventional, contested, or mixed.
+
+[sources.holistic_sites]
+label = "Holistic websites"
+host = ""
+shelf = "Conditions"
+evidence = "Holistic practitioner source"
+category = "holistic"
 
 [sources.clinicaltrials]
 label = "ClinicalTrials.gov"
 host = "clinicaltrials.gov"
 shelf = "Conditions"
 evidence = "Clinical trial registry"
+category = "research"
 
 [sources.pubmed]
 label = "PubMed"
 host = "eutils.ncbi.nlm.nih.gov"
 shelf = "Conditions"
 evidence = "Peer-reviewed literature"
+category = "research"
 
 [sources.europepmc]
 label = "Europe PMC"
 host = "www.ebi.ac.uk"
 shelf = "Conditions"
 evidence = "Peer-reviewed literature"
+category = "research"
 
 [sources.nih_ods]
 label = "NIH Office of Dietary Supplements"
 host = "ods.od.nih.gov"
 shelf = "Supplements"
 evidence = "Government fact sheet"
+category = "research"
 
 [sources.rxnorm]
 label = "RxNorm"
 host = "rxnav.nlm.nih.gov"
 shelf = "Safety and Interactions"
 evidence = "Government drug vocabulary"
+category = "research"
 
 [sources.openfda]
 label = "openFDA drug labels"
 host = "api.fda.gov"
 shelf = "Safety and Interactions"
 evidence = "Government drug label"
+category = "research"
 
 [sources.suppai]
 label = "supp.ai"
 host = "supp.ai"
 shelf = "Safety and Interactions"
 evidence = "Machine-extracted from research papers"
+category = "research"
+
+[sources.wikipedia]
+label = "Wikipedia"
+host = "en.wikipedia.org"
+shelf = "Conditions"
+evidence = "Encyclopedia, conventional view"
+category = "conventional"
+
+[sources.web]
+label = "Web search"
+host = ""
+shelf = "Conditions"
+evidence = "Web page"
+category = "mixed"
 
 # Saved-page labels. These have no connector. She saves pages by hand.
 [labels]

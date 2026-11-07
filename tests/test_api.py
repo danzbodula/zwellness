@@ -63,6 +63,16 @@ def test_status_has_counts_and_no_content(client, services):
     assert "SECRET-CONTENT" not in response.text
 
 
+def test_quick_search_flow_over_the_api(client, services):
+    proposal = client.post("/research/proposals", json={"query": "mast cell", "sources": ["clinicaltrials"]}).json()
+    assert client.get(f"/research/proposals/{proposal['id']}").json()["status"] == "waiting"
+    client.post(f"/research/proposals/{proposal['id']}/approve")
+    services.jobs.wait_until_idle()
+    done = client.get(f"/research/proposals/{proposal['id']}").json()
+    assert done["status"] == "done"
+    assert done["results"]["clinicaltrials"]["status"] == "ok"
+
+
 def test_add_book_and_ask(client, services, tmp_path):
     path = tmp_path / "book.pdf"
     make_pdf(path, ["Valerian root calms a restless mind before sleep"])

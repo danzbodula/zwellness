@@ -56,6 +56,8 @@ class Services:
             "labs": len(self.labs.list()),
             "corrections": len(self.memory.list()),
             "searches_waiting": len(self.desk.list("waiting")),
+            "holistic_lean": self.desk.sites.prefs().lean,
+            "web_search": "ready" if self.desk.client.search_keys() else "needs a key",
         }
 
     def close(self) -> None:

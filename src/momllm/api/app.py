@@ -68,6 +68,13 @@ class ReviewedLabs(BaseModel):
     values: list[dict] | None = None
 
 
+class SourceSetting(BaseModel):
+    lean: int | None = None
+    block: str | None = None
+    allow: str | None = None
+    unknown_sites: bool | None = None
+
+
 class NewCorrection(BaseModel):
     correct: str
     wrong: str = ""
@@ -177,6 +184,23 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
             "add-book", lambda: services.library.add_book(Path(body.path), body.shelf, body.label, body.url)
         )
 
+    @app.get("/sources")
+    def sources() -> dict:
+        return services.desk.sites.listing()
+
+    @app.put("/sources")
+    def change_sources(body: SourceSetting) -> dict:
+        sites = services.desk.sites
+        if body.lean is not None:
+            sites.set_lean(body.lean)
+        if body.block:
+            sites.block(body.block)
+        if body.allow:
+            sites.allow(body.allow)
+        if body.unknown_sites is not None:
+            sites.set_unknown(body.unknown_sites)
+        return sites.listing()
+
     @app.post("/research/proposals")
     def propose(body: SearchProposal) -> dict:
         return services.desk.propose(body.query, body.sources)
@@ -184,6 +208,10 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
     @app.get("/research/proposals")
     def proposals(status: str | None = None) -> list[dict]:
         return services.desk.list(status)
+
+    @app.get("/research/proposals/{proposal_id}")
+    def proposal(proposal_id: str) -> dict:
+        return services.desk.get(proposal_id)
 
     @app.post("/research/proposals/{proposal_id}/approve")
     def approve_search(proposal_id: str) -> dict:

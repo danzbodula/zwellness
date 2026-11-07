@@ -13,13 +13,39 @@ from momllm.core.tools import LocalTools, source_of
 
 NOT_COVERED = "Your library doesn't cover this. This is a general answer, not checked against your sources."
 SAFETY_HEADING = re.compile(r"^[#*\s]*safety and evidence", re.IGNORECASE | re.MULTILINE)
+SAFETY_LINE = re.compile(r"^[#*\s]*safety and evidence[\s:*]*$", re.IGNORECASE)
+RULE = re.compile(r"^\s*([*_-])\1{2,}\s*$")
+
+
+LATEX_TEXT = re.compile(r"\\(?:text|mathrm|textbf)\{([^}]*)\}")
+LATEX_SYMBOL = re.compile(r"\\[a-zA-Z]+")
+
+
+def plain(text: str) -> str:
+    """Removes the math formatting small models sometimes add, such as $19 \\text{ uIU/mL}$."""
+    def unwrap(match: re.Match) -> str:
+        inner = match.group(1)
+        if not re.search(r"[\\^{]", inner):
+            return match.group(0)  # plain dollar amounts stay as they are
+        inner = LATEX_TEXT.sub(r"\1", inner).replace("\\%", "%")
+        inner = LATEX_SYMBOL.sub("", inner).replace("^", "").replace("{", "").replace("}", "")
+        return " ".join(inner.split())
+
+    return re.sub(r"\$([^$\n]{1,80})\$", unwrap, text)
+
+
+def _tidy(lines: list[str]) -> str:
+    return plain("\n".join(line for line in lines if not RULE.match(line))).strip()
 
 
 def split_safety_note(text: str) -> tuple[str, str]:
+    """Separates the safety note. Headings and divider lines are dropped, because the front end adds its own."""
     match = SAFETY_HEADING.search(text)
     if not match:
-        return text.strip(), ""
-    return text[: match.start()].strip(), text[match.start() :].strip()
+        return _tidy(text.splitlines()), ""
+    answer = _tidy(text[: match.start()].splitlines())
+    note = _tidy([line for line in text[match.start() :].splitlines() if not SAFETY_LINE.match(line)])
+    return answer, note
 
 
 def citation_list(reply: str, passages: list[Passage]) -> list[dict]:

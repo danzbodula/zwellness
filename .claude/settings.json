@@ -2,7 +2,9 @@
   "permissions": {
     "deny": [
       "Read(//c/MomLLM-Data/**)",
-      "Edit(//c/MomLLM-Data/**)"
+      "Edit(//c/MomLLM-Data/**)",
+      "Read(//c/MomLLM/dev-data/secrets/search-keys.toml)",
+      "Edit(//c/MomLLM/dev-data/secrets/search-keys.toml)"
     ]
   }
 }

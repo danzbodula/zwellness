@@ -130,4 +130,16 @@ def test_contested_label_reaches_the_citation(services, models, tmp_path):
 def test_safety_note_is_split_from_the_answer():
     answer, note = split_safety_note("The answer.\n\n### Safety and evidence\nInteractions.")
     assert answer == "The answer."
-    assert note.endswith("Interactions.")
+    assert note == "Interactions."
+
+
+def test_math_formatting_is_removed():
+    from momllm.core.answers import plain
+
+    assert plain(r"Insulin of $19 \text{ uIU/mL}$ and $\text{HbA1c}$ of $5.9\%$.") == "Insulin of 19 uIU/mL and HbA1c of 5.9%."
+    assert plain("It costs $5 and $10 a bottle") == "It costs $5 and $10 a bottle"
+
+
+def test_safety_note_drops_dividers_and_repeated_headings():
+    text = "Body text.\n\n***\n\n### Safety and Evidence\n\nBerberine interacts.\n\nSafety and evidence"
+    assert split_safety_note(text) == ("Body text.", "Berberine interacts.")

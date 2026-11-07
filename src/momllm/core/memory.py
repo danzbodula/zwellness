@@ -23,10 +23,17 @@ create table if not exists corrections (
 """
 MIN_WORD = 4
 LIMIT = 5
+MIN_UNTOPICAL_OVERLAP = 2
+# Words that appear across every topic, so they can't decide whether a correction applies.
+GENERIC = {
+    "about", "always", "build", "consider", "diet", "dose", "dosing", "help", "herb", "herbal", "herbs",
+    "interactions", "labs", "lifestyle", "patient", "patients", "practitioner", "protocol", "research",
+    "root", "safety", "slowly", "start", "supplement", "supplements", "support", "treatment", "with",
+}  # fmt: skip
 
 
 def _words(text: str) -> set[str]:
-    return {w for w in re.findall(r"\w+", text.lower()) if len(w) >= MIN_WORD}
+    return {w for w in re.findall(r"\w+", text.lower()) if len(w) >= MIN_WORD and w not in GENERIC}
 
 
 class CorrectionStore:
@@ -75,11 +82,15 @@ class CorrectionStore:
                 raise NotFound("That correction doesn't exist.")
 
     def relevant(self, text: str) -> list[dict]:
-        """Finds the corrections that share words with this topic or question."""
+        """Finds the corrections that apply here. A correction with a topic applies only to that topic."""
         wanted = _words(text)
         scored = []
         for item in self.list():
-            overlap = len(wanted & _words(f"{item['topic']} {item['wrong']} {item['correct']}"))
+            if item["topic"]:
+                overlap = len(wanted & _words(item["topic"]))
+            else:
+                overlap = len(wanted & _words(f"{item['wrong']} {item['correct']}"))
+                overlap = overlap if overlap >= MIN_UNTOPICAL_OVERLAP else 0
             if overlap:
                 scored.append((overlap, item["created_at"], item))
         scored.sort(key=lambda s: s[:2], reverse=True)

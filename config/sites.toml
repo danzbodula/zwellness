@@ -1,0 +1,298 @@
+# The site directory: what kind of source each website is.
+# Categories: holistic, research, conventional, contested.
+# search = "wordpress" means the site has a public search API we can use. Checked 7 November 2026.
+# Everything else is only labeled, for results from a web search engine.
+# She can block any site or category, and turn the holistic knob, without editing this file.
+
+[labels]
+holistic = "Holistic practitioner source"
+research = "Research or government source"
+conventional = "Conventional medical source"
+contested = "Contested source: criticized for health misinformation, verify before use"
+unknown = "Unrated website"
+
+# Holistic sites with a public search API, and robots.txt allowing automated access.
+[sites."chriskresser.com"]
+name = "Chris Kresser"
+category = "holistic"
+search = "wordpress"
+
+[sites."kresserinstitute.com"]
+name = "Kresser Institute"
+category = "holistic"
+search = "wordpress"
+
+[sites."theherbalacademy.com"]
+name = "Herbal Academy"
+category = "holistic"
+search = "wordpress"
+
+[sites."ndnr.com"]
+name = "Naturopathic Doctor News and Review"
+category = "holistic"
+search = "wordpress"
+
+[sites."restorativemedicine.org"]
+name = "Association for the Advancement of Restorative Medicine"
+category = "holistic"
+search = "wordpress"
+
+[sites."americanherbalistsguild.com"]
+name = "American Herbalists Guild"
+category = "holistic"
+search = "wordpress"
+
+[sites."commonwealthherbs.com"]
+name = "Commonwealth Holistic Herbalism"
+category = "holistic"
+search = "wordpress"
+
+[sites."chestnutherbs.com"]
+name = "Chestnut School of Herbal Medicine"
+category = "holistic"
+search = "wordpress"
+
+[sites."aanmc.org"]
+name = "Association of Accredited Naturopathic Medical Colleges"
+category = "holistic"
+search = "wordpress"
+
+[sites."www.lymedisease.org"]
+name = "LymeDisease.org"
+category = "holistic"
+search = "wordpress"
+
+[sites."drjockers.com"]
+name = "Dr. Jockers"
+category = "holistic"
+search = "wordpress"
+
+[sites."holisticprimarycare.net"]
+name = "Holistic Primary Care"
+category = "holistic"
+search = "wordpress"
+
+[sites."integrativepractitioner.com"]
+name = "Integrative Practitioner"
+category = "holistic"
+search = "wordpress"
+
+[sites."ayurveda.com"]
+name = "The Ayurvedic Institute"
+category = "holistic"
+search = "wordpress"
+
+[sites."jackkruse.com"]
+name = "Jack Kruse"
+category = "holistic"
+search = "wordpress"
+
+[sites."wellnessmama.com"]
+name = "Wellness Mama"
+category = "holistic"
+search = "wordpress"
+
+[sites."nourishingtraditions.com"]
+name = "Nourishing Traditions"
+category = "holistic"
+search = "wordpress"
+
+[sites."westonaprice.org"]
+name = "Weston A. Price Foundation"
+category = "holistic"
+search = "wordpress"
+
+# Holistic sites without a usable search API, or that refuse automated access. Labeled only.
+[sites."herbalgram.org"]
+name = "American Botanical Council"
+category = "holistic"
+
+[sites."naturopathic.org"]
+name = "American Association of Naturopathic Physicians"
+category = "holistic"
+
+[sites."ifm.org"]
+name = "Institute for Functional Medicine"
+category = "holistic"
+
+[sites."townsendletter.com"]
+name = "Townsend Letter"
+category = "holistic"
+
+[sites."ahna.org"]
+name = "American Holistic Nurses Association"
+category = "holistic"
+
+[sites."banyanbotanicals.com"]
+name = "Banyan Botanicals"
+category = "holistic"
+
+[sites."mountainroseherbs.com"]
+name = "Mountain Rose Herbs"
+category = "holistic"
+
+[sites."learningherbs.com"]
+name = "LearningHerbs"
+category = "holistic"
+
+[sites."rosalee.com"]
+name = "Rosalee de la Forêt"
+category = "holistic"
+
+[sites."drhyman.com"]
+name = "Dr. Mark Hyman"
+category = "holistic"
+
+[sites."mindbodygreen.com"]
+name = "mindbodygreen"
+category = "holistic"
+
+[sites."meandqi.com"]
+name = "Me and Qi"
+category = "holistic"
+
+[sites."sacredlotus.com"]
+name = "Sacred Lotus"
+category = "holistic"
+
+[sites."americandragon.com"]
+name = "American Dragon"
+category = "holistic"
+
+[sites."ilads.org"]
+name = "ILADS"
+category = "holistic"
+
+[sites."survivingmold.com"]
+name = "Surviving Mold"
+category = "holistic"
+
+# Research and government sources.
+[sites."pubmed.ncbi.nlm.nih.gov"]
+name = "PubMed"
+category = "research"
+
+[sites."www.ncbi.nlm.nih.gov"]
+name = "NCBI"
+category = "research"
+
+[sites."europepmc.org"]
+name = "Europe PMC"
+category = "research"
+
+[sites."clinicaltrials.gov"]
+name = "ClinicalTrials.gov"
+category = "research"
+
+[sites."ods.od.nih.gov"]
+name = "NIH Office of Dietary Supplements"
+category = "research"
+
+[sites."www.nccih.nih.gov"]
+name = "NCCIH"
+category = "research"
+
+[sites."medlineplus.gov"]
+name = "MedlinePlus"
+category = "research"
+
+[sites."www.mskcc.org"]
+name = "Memorial Sloan Kettering, About Herbs"
+category = "research"
+
+[sites."www.cochrane.org"]
+name = "Cochrane"
+category = "research"
+
+[sites."www.cochranelibrary.com"]
+name = "Cochrane Library"
+category = "research"
+
+[sites."examine.com"]
+name = "Examine"
+category = "research"
+
+[sites."www.who.int"]
+name = "World Health Organization"
+category = "research"
+
+# Conventional medical sources.
+[sites."en.wikipedia.org"]
+name = "Wikipedia"
+category = "conventional"
+search = "wikipedia"
+
+[sites."www.mayoclinic.org"]
+name = "Mayo Clinic"
+category = "conventional"
+
+[sites."my.clevelandclinic.org"]
+name = "Cleveland Clinic"
+category = "conventional"
+
+[sites."www.webmd.com"]
+name = "WebMD"
+category = "conventional"
+
+[sites."www.healthline.com"]
+name = "Healthline"
+category = "conventional"
+
+[sites."www.verywellhealth.com"]
+name = "Verywell Health"
+category = "conventional"
+
+[sites."www.drugs.com"]
+name = "Drugs.com"
+category = "conventional"
+
+[sites."www.hopkinsmedicine.org"]
+name = "Johns Hopkins Medicine"
+category = "conventional"
+
+[sites."www.health.harvard.edu"]
+name = "Harvard Health"
+category = "conventional"
+
+[sites."www.tmsforacure.org"]
+name = "The Mast Cell Disease Society"
+category = "conventional"
+
+[sites."www.mastcellaction.org"]
+name = "Mast Cell Action"
+category = "conventional"
+
+# Contested: widely criticized for health misinformation. Labeled everywhere they're cited.
+[sites."greenmedinfo.com"]
+name = "GreenMedInfo"
+category = "contested"
+
+[sites."www.naturalnews.com"]
+name = "Natural News"
+category = "contested"
+
+[sites."www.brighteon.com"]
+name = "Brighteon"
+category = "contested"
+
+[sites."brightanswers.ai"]
+name = "BrightAnswers"
+category = "contested"
+
+[sites."www.mercola.com"]
+name = "Mercola"
+category = "contested"
+
+[sites."childrenshealthdefense.org"]
+name = "Children's Health Defense"
+category = "contested"
+
+# Whole-web search engines. Each needs a key she enters in the secrets folder.
+[engines.tavily]
+host = "api.tavily.com"
+
+[engines.brave]
+host = "api.search.brave.com"
+
+[engines.marginalia]
+host = "api2.marginalia-search.com"

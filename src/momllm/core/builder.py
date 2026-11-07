@@ -5,6 +5,7 @@ import secrets
 from datetime import UTC, datetime
 
 from momllm.config import ProtocolSection, Settings
+from momllm.core.answers import plain
 from momllm.core.claims import bullets, check_claim, cited_numbers
 from momllm.core.errors import AppError, NotAllowed, NotFound
 from momllm.core.library import Library, Passage
@@ -33,6 +34,14 @@ def _citation(passage: Passage) -> Citation:
     return Citation(
         title=passage.title, url=passage.url, page=passage.page, section=passage.section, evidence=passage.evidence
     )
+
+
+def _citations(passages: list[Passage]) -> list[Citation]:
+    """Two passages from the same page are one source."""
+    unique: dict[tuple[str, str, str], Citation] = {}
+    for passage in passages:
+        unique.setdefault((passage.title, passage.url, passage.page), _citation(passage))
+    return list(unique.values())
 
 
 class ProtocolBuilder:
@@ -153,12 +162,12 @@ class ProtocolBuilder:
         if "NOTHING USEFUL" in reply:
             return Section(heading=section.heading, note=NOT_COVERED)
         claims = []
-        for line in bullets(reply):
+        for line in bullets(plain(reply)):
             numbers = cited_numbers(line, len(passages))
             claims.append(
                 Claim(
                     text=line,
-                    citations=[_citation(passages[n - 1]) for n in numbers],
+                    citations=_citations([passages[n - 1] for n in numbers]),
                     flags=check_claim(line, passages),
                 )
             )

@@ -15,6 +15,7 @@ from momllm.core.library import Library
 from momllm.core.research.connectors import CONNECTORS
 from momllm.core.research.gate import check_query
 from momllm.core.research.http import ResearchClient
+from momllm.core.research.sites import SiteDirectory
 
 log = logging.getLogger("momllm")
 
@@ -35,7 +36,8 @@ class ResearchDesk:
     def __init__(self, settings: Settings, library: Library, client: ResearchClient | None = None) -> None:
         self.settings = settings
         self.library = library
-        self.client = client or ResearchClient(settings)
+        self.client = client or ResearchClient(settings, SiteDirectory(settings))
+        self.sites = self.client.sites
         self.sources = settings.sources()
         settings.research_path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as db:
@@ -49,10 +51,16 @@ class ResearchDesk:
     def propose(self, query: str, sources: list[str] | None = None, build_id: str | None = None) -> dict:
         """Checks a query and holds it. Proposing sends nothing anywhere."""
         cleaned = check_query(query, self.settings.research.max_query_words)
-        chosen = sources or list(self.sources)
+        active = self.sites.active_sources()
+        chosen = sources or active
         unknown = [s for s in chosen if s not in CONNECTORS or s not in self.sources]
         if unknown:
             raise NotAllowed(f"Unknown source: {', '.join(unknown)}.")
+        off = [s for s in chosen if s not in active]
+        if off:
+            raise NotAllowed(f"These sources are switched off in your settings: {', '.join(off)}.")
+        if not chosen:
+            raise NotAllowed("Every source is switched off in your settings.")
         proposal_id = f"q-{secrets.token_hex(6)}"
         with closing(self._connect()) as db, db:
             db.execute(
@@ -104,8 +112,12 @@ class ResearchDesk:
         query = check_query(proposal["query"], self.settings.research.max_query_words)
         limit = self.settings.research.results_per_source
         results: dict[str, dict] = {}
+        active = self.sites.active_sources()
         for name in proposal["sources"]:
             source = self.sources[name]
+            if name not in active:  # she switched it off after approving
+                results[name] = {"status": "unavailable", "reason": "Switched off in your settings.", "titles": []}
+                continue
             try:
                 findings = CONNECTORS[name](self.client, query, limit)
             except AppError as e:
@@ -116,7 +128,10 @@ class ResearchDesk:
                 continue
             for finding in findings:
                 self.library.add_finding(finding, source)
-            results[name] = {"status": "ok", "titles": [f.title for f in findings]}
+            results[name] = {
+                "status": "ok",
+                "titles": [f"{f.title} ({f.site})" if f.site else f.title for f in findings],
+            }
 
         self._log(query, results)
         with closing(self._connect()) as db, db:

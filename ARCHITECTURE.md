@@ -62,6 +62,29 @@ The front ends sit on top of all this: the CLI and Phase 2 UI call a local API o
 
 The model can only ask. When it wants outside research, the request becomes a proposal she approves word for word. The model itself has no way to send anything.
 
+### Sources and the knob
+
+Research reaches four kinds of source:
+
+| Source | How | Needs a key |
+|---|---|---|
+| Seven research APIs | Their public APIs | No |
+| 18 holistic websites | Each site's own public WordPress search API | No |
+| Wikipedia | Its public API | No |
+| Whole-web search | Tavily, Brave or Marginalia, then pages from allowed sites | Yes, entered by her |
+
+`config\sites.toml` is the site directory. It labels each website as holistic, research, conventional or contested, and marks which sites can be searched directly. Results carry their site's label everywhere they're cited.
+
+Her settings live in `index\source-prefs.json`:
+
+- **Holistic lean, 0 to 10:** sets how much each category counts. At 10, conventional sources switch off. At 0, holistic and contested ones do. Research sources stay on at every setting. The default is 7, holistic first.
+- **Block and allow:** any source, website or whole category. Allowing one website overrides a blocked category.
+- **Unknown websites:** off by default, so web search only reads sites in the directory.
+
+Websites are read only where robots.txt allows automated access. A site that refuses or blocks is reported as unavailable and never worked around. Six holistic sites refused in testing: IFM, naturopathic.org, Townsend Letter, The Mast Cell Disease Society, Chinese Medicine Living, and The Paleo Mom.
+
+Scraping a search engine's results pages isn't used. It breaks those engines' terms, and they block it.
+
 ### Research boundary
 
 - **Research jobs hold no patient data.** They see only the topic she approved.

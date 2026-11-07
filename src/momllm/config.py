@@ -100,6 +100,7 @@ class Source(BaseModel):
     host: str
     shelf: str
     evidence: str
+    category: str = "research"
 
 
 class Settings(BaseModel):
@@ -171,6 +172,17 @@ class Settings(BaseModel):
 
     def evidence_labels(self) -> dict[str, str]:
         return dict(_read_toml(self.config_dir / "sources.toml")["labels"])
+
+    def site_directory(self) -> dict:
+        return _read_toml(self.config_dir / "sites.toml")
+
+    @property
+    def source_prefs_path(self) -> Path:
+        return self.data_root / "index" / "source-prefs.json"
+
+    @property
+    def search_keys_path(self) -> Path:
+        return self.secrets_dir / "search-keys.toml"
 
     @property
     def api_token_path(self) -> Path:

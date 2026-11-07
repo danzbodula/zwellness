@@ -77,6 +77,7 @@ def _number(text: str) -> float | None:
 def position(value: str, reference_range: str) -> str:
     """Works out low or high in code, so it can't be misjudged by the model."""
     number = _number(re.sub(r"[<>≤≥\s]", "", value))
+    reference_range = re.sub(r"(?i)reference|ref\.?|range|[()\[\]:]", "", reference_range).strip()
     if number is None or not reference_range:
         return ""
     if match := RANGE.match(reference_range):

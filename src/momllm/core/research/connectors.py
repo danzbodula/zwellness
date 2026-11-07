@@ -2,11 +2,18 @@
 
 import re
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from html.parser import HTMLParser
+from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
 from momllm.core.research.http import ResearchClient, SourceUnavailable
+
+MAX_PAGE_CHARS = 40_000
+MIN_PAGE_CHARS = 300
+SITE_WORKERS = 6
+PER_SITE = 2
 
 
 @dataclass
@@ -15,17 +22,30 @@ class Finding:
     url: str
     text: str
     year: str = ""
+    site: str = ""  # set for websites, so each page gets its own label
+    evidence: str = ""
+    rank: float = 0.0
 
 
 class _Stripper(HTMLParser):
+    SKIP = {"script", "style", "nav", "footer", "header", "form", "aside", "noscript"}
+
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
+        self._skipping = 0
+
+    def handle_starttag(self, tag: str, attrs: list) -> None:
+        if tag in self.SKIP:
+            self._skipping += 1
 
     def handle_data(self, data: str) -> None:
-        self.parts.append(data)
+        if not self._skipping:
+            self.parts.append(data)
 
     def handle_endtag(self, tag: str) -> None:
+        if tag in self.SKIP and self._skipping:
+            self._skipping -= 1
         if tag in {"p", "li", "h1", "h2", "h3", "h4", "tr", "div"}:
             self.parts.append("\n\n")
 
@@ -33,7 +53,127 @@ class _Stripper(HTMLParser):
 def strip_html(text: str) -> str:
     stripper = _Stripper()
     stripper.feed(text)
-    return "".join(stripper.parts).strip()
+    return re.sub(r"\n{3,}", "\n\n", "".join(stripper.parts)).strip()
+
+
+def _labeled(client: ResearchClient, finding: Finding) -> Finding:
+    host = urlsplit(finding.url).hostname or ""
+    finding.site = client.sites.site_name(host)
+    finding.evidence = client.sites.label(host)
+    finding.rank = client.sites.site_weight(host)
+    return finding
+
+
+def _wordpress_site(client: ResearchClient, domain: str, query: str) -> list[Finding]:
+    """Uses the site's own public search API, then reads each post through the same API."""
+    hits = client.get(
+        f"https://{domain}/wp-json/wp/v2/search", {"search": query, "per_page": PER_SITE, "type": "post"}
+    ).json()
+    findings = []
+    for hit in hits if isinstance(hits, list) else []:
+        link = (hit.get("_links", {}).get("self") or [{}])[0].get("href", "")
+        if urlsplit(link).hostname != urlsplit(f"https://{domain}").hostname:
+            continue
+        try:
+            post = client.get(link, {"_fields": "title,content,link,date"}).json()
+        except (SourceUnavailable, ValueError):
+            continue
+        text = strip_html(post.get("content", {}).get("rendered", ""))[:MAX_PAGE_CHARS]
+        if len(text) >= MIN_PAGE_CHARS:
+            findings.append(
+                _labeled(
+                    client,
+                    Finding(
+                        title=strip_html(post.get("title", {}).get("rendered", "")) or hit.get("title", ""),
+                        url=post.get("link") or hit.get("url", ""),
+                        text=text,
+                        year=str(post.get("date", ""))[:4],
+                    ),
+                )
+            )
+    return findings
+
+
+def holistic_sites(client: ResearchClient, query: str, limit: int) -> list[Finding]:
+    """Searches every holistic site her settings allow. Sites that refuse are skipped."""
+    domains = client.sites.searchable_sites("wordpress")
+
+    def one(domain: str) -> list[Finding]:
+        try:
+            return _wordpress_site(client, domain, query)
+        except (SourceUnavailable, ValueError):
+            return []
+
+    with ThreadPoolExecutor(SITE_WORKERS) as pool:
+        found = [f for batch in pool.map(one, domains) for f in batch]
+    return sorted(found, key=lambda f: f.rank, reverse=True)[: limit * 3]
+
+
+def wikipedia(client: ResearchClient, query: str, limit: int) -> list[Finding]:
+    base = "https://en.wikipedia.org/w/api.php"
+    titles = [
+        hit["title"]
+        for hit in client.get(
+            base, {"action": "query", "list": "search", "srsearch": query, "format": "json", "srlimit": min(limit, 3)}
+        ).json().get("query", {}).get("search", [])
+    ]
+    findings = []
+    for title in titles:
+        pages = client.get(
+            base,
+            {"action": "query", "prop": "extracts", "explaintext": 1, "titles": title, "format": "json"},
+        ).json().get("query", {}).get("pages", {})
+        for page in pages.values():
+            text = page.get("extract", "")[:MAX_PAGE_CHARS]
+            if len(text) >= MIN_PAGE_CHARS:
+                url = f"https://en.wikipedia.org/wiki/{title.replace(' ', '_')}"
+                findings.append(Finding(title=title, url=url, text=text))
+    return findings
+
+
+def _engine_results(client: ResearchClient, query: str, limit: int) -> list[tuple[str, str]]:
+    """Asks whichever engine she has a key for. Returns (title, url) pairs."""
+    keys = client.search_keys()
+    if "tavily" in keys:
+        data = client.post(
+            "https://api.tavily.com/search",
+            {"query": query, "max_results": limit * 3},
+            {"Authorization": f"Bearer {keys['tavily']}"},
+        ).json()
+        return [(r.get("title", ""), r.get("url", "")) for r in data.get("results", [])]
+    if "brave" in keys:
+        data = client.get(
+            "https://api.search.brave.com/res/v1/web/search",
+            {"q": query, "count": limit * 3},
+            {"X-Subscription-Token": keys["brave"]},
+        ).json()
+        return [(r.get("title", ""), r.get("url", "")) for r in data.get("web", {}).get("results", [])]
+    if "marginalia" in keys:
+        data = client.get(
+            "https://api2.marginalia-search.com/search",
+            {"query": query, "count": limit * 3},
+            {"API-Key": keys["marginalia"]},
+        ).json()
+        return [(r.get("title", ""), r.get("url", "")) for r in data.get("results", [])]
+    raise SourceUnavailable("No web search key is set up yet. The README explains how to add one.")
+
+
+def web(client: ResearchClient, query: str, limit: int) -> list[Finding]:
+    """Searches the whole web, then reads only pages from sites her settings allow, best-ranked first."""
+    allowed = [(t, u) for t, u in _engine_results(client, query, limit) if u and client.sites.is_allowed_url(u)]
+    allowed.sort(key=lambda pair: client.sites.site_weight(urlsplit(pair[1]).hostname or ""), reverse=True)
+    findings = []
+    for title, url in allowed[: limit * 2]:
+        try:
+            response = client.get(url)
+        except SourceUnavailable:
+            continue
+        if "html" not in response.headers.get("content-type", ""):
+            continue
+        text = strip_html(response.text)[:MAX_PAGE_CHARS]
+        if len(text) >= MIN_PAGE_CHARS:
+            findings.append(_labeled(client, Finding(title=strip_html(title) or url, url=url, text=text)))
+    return findings[:limit]
 
 
 def clinicaltrials(client: ResearchClient, query: str, limit: int) -> list[Finding]:
@@ -196,6 +336,9 @@ def suppai(client: ResearchClient, query: str, limit: int) -> list[Finding]:
 
 
 CONNECTORS: dict[str, Callable[[ResearchClient, str, int], list[Finding]]] = {
+    "holistic_sites": holistic_sites,
+    "wikipedia": wikipedia,
+    "web": web,
     "clinicaltrials": clinicaltrials,
     "pubmed": pubmed,
     "europepmc": europepmc,

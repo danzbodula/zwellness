@@ -6,6 +6,8 @@ It transcribes scanned notes, answers questions from her sources, researches top
 
 Rules and purpose are in [CLAUDE.md](CLAUDE.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md). The plan is in [ROADMAP.md](ROADMAP.md).
 
+To try it on fake data, double-click `start.cmd` and follow [TRY-IT.md](TRY-IT.md).
+
 ## Setup
 
 This is a Phase 1 developer setup. Use fake data only until the M8 checklist passes.
@@ -33,6 +35,11 @@ uv run momllm serve
 | Command | What it does |
 |---|---|
 | `momllm fp "MCAS mast cell"` | Quick search. Shows the exact words and sends them only if you say yes |
+| `momllm sources` | Lists every source and website, its category, and whether it's on |
+| `momllm sources lean 7` | Turns the holistic knob: 0 conventional only, 5 balanced, 10 holistic only |
+| `momllm sources block <name>` | Blocks a source, website or category, such as `contested` |
+| `momllm sources allow <name>` | Allows it again |
+| `momllm sources unknown true` | Lets web search read websites that aren't in the directory |
 | `momllm protocol "insulin resistance"` | Proposes searches for your approval, writes an article, and asks before saving |
 | `momllm protocol "MCAS" --focus "adult"` | The same, with a focus |
 | `momllm disagree <name> "why it's wrong"` | Remembers the objection, proposes alternative searches, and rewrites the draft |

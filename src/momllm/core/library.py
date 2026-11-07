@@ -264,9 +264,11 @@ class Library:
             if db.execute("select 1 from books where sha256 = ?", (digest,)).fetchone():
                 return 0
         page = Page(index=1, label="", section=finding.title, text=finding.text)
+        title = f"{finding.title} ({finding.site})" if finding.site else finding.title
         return self._index(
-            finding.url, finding.title, "research", digest, [page],
-            shelf=source.shelf, source=source.label, evidence=source.evidence, url=finding.url,
+            finding.url, title, "research", digest, [page],
+            shelf=source.shelf, source=finding.site or source.label,
+            evidence=finding.evidence or source.evidence, url=finding.url,
         )  # fmt: skip
 
     def add_book(self, source: Path, shelf: str = "Books", label: str = "book", url: str = "") -> dict:

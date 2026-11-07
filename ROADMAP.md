@@ -126,7 +126,13 @@ Needs the books folder and formats.
 - [x] Log every outbound query locally.
 - [x] Build `momllm fp "<topic>"`, the quick search.
 - [x] A source that blocks or fails reports "unavailable" and is never worked around.
+- [x] Add holistic site search: 18 sites through their public search APIs, respecting robots.txt.
+- [x] Add Wikipedia, and a whole-web search slot for Tavily, Brave or Marginalia.
+- [ ] Wikipedia refuses requests from Python (403). Wikimedia's policy asks for contact details in the user-agent, which would need the developer's approval to include.
+- [x] Build the site directory, which labels sites as holistic, research, conventional or contested.
+- [x] Build the knob: holistic lean from 0 to 10, and block or allow any source, site or category.
 - [ ] Add the sources on the developer's list.
+- [ ] Optional: build a local index of the holistic sites, so searches never leave the machine.
 
 **Done when:** `fp` searches approved sources, results land on shelves with evidence labels, and guard tests prove patient-handling code has no research client.
 
@@ -313,6 +319,8 @@ Requirements:
 | What's on the developer's list of APIs and sources? | M5a |
 | What is "ima" in the reference picture? | M5a |
 | Will Examine or Cochrane license API access? Any keys are entered by the developer | M5a |
+| Which whole-web search engine, if any? Each needs a key she enters | M5a |
+| Does the site directory label each site the way she would? | M5a |
 | Which functional lab ranges does she use, and from which source? | M5c |
 | Is her practice under $2M in yearly revenue? Chandra OCR 2's free license requires it | M4 |
 | Does this PC support Device Encryption? | M1 |

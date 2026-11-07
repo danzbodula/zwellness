@@ -92,10 +92,24 @@ def test_only_the_research_client_may_call_out():
 
 
 def test_every_host_is_a_listed_source():
-    hosts = {s.host for s in load_settings("dev").sources().values()}
-    for url in re.findall(r"https://([^/\"']+)", (SRC / "core/research/connectors.py").read_text(encoding="utf-8")):
-        site_links = {"pubmed.ncbi.nlm.nih.gov", "europepmc.org", "mor.nlm.nih.gov", "dailymed.nlm.nih.gov"}
-        assert url in hosts or url in site_links, url
+    settings = load_settings("dev")
+    directory = settings.site_directory()
+    hosts = {s.host for s in settings.sources().values()} | {e["host"] for e in directory["engines"].values()}
+    site_links = {"pubmed.ncbi.nlm.nih.gov", "europepmc.org", "mor.nlm.nih.gov", "dailymed.nlm.nih.gov", "supp.ai"}
+    for url in re.findall(r"https://([^/\"'{]+)", (SRC / "core/research/connectors.py").read_text(encoding="utf-8")):
+        assert url in hosts or url in site_links or url in directory["sites"], url
+
+
+def test_every_site_has_a_known_category():
+    directory = load_settings("dev").site_directory()
+    for domain, site in directory["sites"].items():
+        assert site["category"] in directory["labels"], domain
+
+
+def test_search_keys_live_with_the_secrets():
+    """In production that folder sits inside the patient lock, so Claude Code can't read her keys."""
+    settings = load_settings("prod")
+    assert settings.search_keys_path.is_relative_to(settings.notes_dir)
 
 
 def test_every_source_has_a_connector():

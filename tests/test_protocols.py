@@ -81,6 +81,14 @@ def test_answers_stay_on_the_chat_model(services, models):
     assert models.roles == []  # answers go through the agent's chat turn, which is always the chat model
 
 
+def test_same_page_cited_twice_is_listed_once(services, models):
+    plan = shelve(services)
+    models.reply = "- Mast cell quercetin 500 mg daily was studied in adults [1][1]."
+    protocol = services.builder.write(plan["build_id"])
+    claim = next(c for s in protocol.sections for c in s.claims)
+    assert len(claim.citations) == 1
+
+
 def test_uncovered_section_says_so(services):
     plan = services.builder.plan("mast cell")
     protocol = services.builder.write(plan["build_id"])

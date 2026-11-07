@@ -120,7 +120,8 @@ def ask(question: str) -> None:
         typer.secho(result["notice"] + "\n", fg=typer.colors.YELLOW)
     typer.echo(result["answer"])
     if result["safety_note"]:
-        typer.echo(f"\n{result['safety_note']}")
+        typer.secho("\nSafety and evidence", bold=True)
+        typer.echo(result["safety_note"])
     if result["citations"]:
         typer.echo("\nSources:")
         for citation in result["citations"]:
@@ -145,6 +146,7 @@ def _approve_searches(proposals: list[dict]) -> int:
     for proposal in proposals:
         typer.echo(f'\nSearch for: "{proposal["query"]}"')
         typer.echo(f"Sources: {', '.join(proposal['sources'])}")
+        typer.echo("Only these words leave this computer.")
         if typer.confirm("Send this search?"):
             jobs.append(_call("POST", f"/research/proposals/{proposal['id']}/approve")["id"])
     for job in _wait(jobs):
@@ -156,6 +158,62 @@ def _approve_searches(proposals: list[dict]) -> int:
             line = f"  {source}: {found} result(s)" if outcome["status"] == "ok" else f"  {source}: {outcome['reason']}"
             typer.echo(line)
     return len(jobs)
+
+
+sources_app = typer.Typer(help="Choose which sources research uses.", invoke_without_command=True)
+app.add_typer(sources_app, name="sources")
+
+KNOB = {0: "conventional only", 3: "conventional first", 5: "balanced", 7: "holistic first", 10: "holistic only"}
+
+
+def _show_sources(listing: dict) -> None:
+    prefs = listing["prefs"]
+    lean = prefs["lean"]
+    name = KNOB.get(lean) or ("leans conventional" if lean < 5 else "leans holistic")
+    typer.echo(f"Holistic lean: {lean}/10 ({name}). Unknown websites: {'on' if prefs['unknown_sites'] else 'off'}.")
+    if prefs["blocked"]:
+        typer.echo(f"Blocked: {', '.join(prefs['blocked'])}")
+    typer.echo("\nSources:")
+    for s in listing["sources"]:
+        state = "on " if s["weight"] > 0 else "off"
+        typer.echo(f"  {state} {s['name']:<16} {s['category']:<13} {s['label']}")
+    typer.echo("\nWebsites (* = searched directly):")
+    for s in sorted(listing["sites"], key=lambda s: (s["category"], s["name"])):
+        state = "on " if s["weight"] > 0 else "off"
+        mark = "*" if s["searchable"] else " "
+        typer.echo(f"  {state}{mark} {s['category']:<13} {s['name']:<32} {s['label']}")
+    typer.echo("\nChange with: momllm sources lean <0-10>, momllm sources block <name>, momllm sources allow <name>")
+
+
+@sources_app.callback()
+def sources_list(ctx: typer.Context) -> None:
+    """Show every source and website, and whether it's on."""
+    if ctx.invoked_subcommand is None:
+        _show_sources(_call("GET", "/sources"))
+
+
+@sources_app.command("lean")
+def sources_lean(value: int) -> None:
+    """Turn the knob: 0 = conventional only, 5 = balanced, 10 = holistic only."""
+    _show_sources(_call("PUT", "/sources", json={"lean": value}))
+
+
+@sources_app.command("block")
+def sources_block(name: str) -> None:
+    """Block a source, a website, or a whole category such as contested."""
+    _show_sources(_call("PUT", "/sources", json={"block": name}))
+
+
+@sources_app.command("allow")
+def sources_allow(name: str) -> None:
+    """Allow a source, website or category again."""
+    _show_sources(_call("PUT", "/sources", json={"allow": name}))
+
+
+@sources_app.command("unknown")
+def sources_unknown(on: bool) -> None:
+    """Whether web search may read websites that aren't in the directory."""
+    _show_sources(_call("PUT", "/sources", json={"unknown_sites": on}))
 
 
 @app.command()
@@ -283,7 +341,8 @@ def interpret(lab_id: str) -> None:
         typer.secho(record["notice"] + "\n", fg=typer.colors.YELLOW)
     typer.echo(record["interpretation"])
     if record["safety_note"]:
-        typer.echo(f"\n{record['safety_note']}")
+        typer.secho("\nSafety and evidence", bold=True)
+        typer.echo(record["safety_note"])
     for citation in record["citations"]:
         typer.echo(f"  [{citation['number']}] {citation['source']}")
     for flag in record["flags"]:
@@ -341,3 +400,4 @@ def status() -> None:
     typer.echo(f"Protocols:    {result['protocols']}")
     typer.echo(f"Labs:         {result['labs']}")
     typer.echo(f"Corrections:  {result['corrections']}")
+    typer.echo(f"Holistic lean: {result['holistic_lean']}/10. Web search: {result['web_search']}.")

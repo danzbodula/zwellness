@@ -22,6 +22,11 @@ LABS = "Ferritin 18 ng/mL (30-300)\nTSH 2.1 mIU/L (0.4-4.0)\nFake Testperson"
         ("20", ">30", "low"),
         ("positive", "negative", ""),
         ("1,200", "100-900", "high"),
+        ("19", "(2-20)", "in range"),
+        ("104", "(70-99)", "high"),
+        ("180", "(<150)", "high"),
+        ("38", "(>40)", "low"),
+        ("24", "reference 30-100", "low"),
     ],
 )
 def test_position_is_worked_out_in_code(value, reference, expected):
@@ -143,6 +148,17 @@ def test_correction_changes_the_next_answer(services, models):
     system = models.chats[-1][0]["content"]
     assert "Never suggest kava with sertraline" in system
     assert result["corrections_applied"]
+
+
+def test_topic_correction_stays_on_its_topic(services):
+    services.memory.add(correct="Always start quercetin low and build up slowly", topic="quercetin mast cell")
+    assert services.memory.relevant("insulin resistance Herbs and supplements") == []
+    assert services.memory.relevant("quercetin dosing")
+
+
+def test_generic_words_alone_dont_trigger_a_correction(services):
+    services.memory.add(correct="Start herbs low and build up slowly with sensitive patients")
+    assert services.memory.relevant("insulin resistance herbs and supplements") == []
 
 
 def test_unrelated_correction_is_not_applied(services, models):
