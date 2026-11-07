@@ -88,6 +88,23 @@ def test_unknown_host_is_refused(settings):
         ResearchClient(settings).get("https://example.com/anything")
 
 
+def test_nih_fact_sheet_is_read_despite_namespace_and_bom():
+    body = (
+        '﻿<?xml version="1.0" encoding="utf-8"?><Factsheet xmlns="http://tempuri.org/factsheet.xsd">'
+        "<Reviewed>2026-01-06</Reviewed><URL>https://ods.od.nih.gov/factsheets/Magnesium/</URL>"
+        "<Title>Magnesium</Title><Content>&lt;p&gt;Magnesium is a cofactor.&lt;/p&gt;</Content></Factsheet>"
+    )
+
+    class Client:
+        def get(self, url, params=None):
+            return FakeResponse(body, content_type="text/xml; charset=utf8")
+
+    finding = nih_ods(Client(), "magnesium", 5)[0]
+    assert finding.title == "Magnesium"
+    assert finding.text == "Magnesium is a cofactor."
+    assert finding.year == "2026"
+
+
 def test_challenge_page_counts_as_unavailable():
     class Client:
         def get(self, url, params=None):

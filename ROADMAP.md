@@ -2,7 +2,7 @@
 
 The plan, in order. The rules are in [CLAUDE.md](CLAUDE.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Status:** The goal changed: this is now a research, protocol and labs assistant modeled on the "Functional Health Extension" architecture, with notes kept as a scanner workflow. M5a to M5c are being built on fake data. The M1 encryption check is still open. M4 needs her fake notes and categories. The developer is collecting more APIs and sources.
+**Status:** The goal changed: this is now a research, protocol and labs assistant modeled on the "Functional Health Extension" architecture, with notes kept as a scanner workflow. M5a to M5c are built and tested on fake data, and they run end to end on real models and live sources. Protocol quality is the main open problem. The M1 encryption check is still open. M4 needs her fake notes and categories. The developer is collecting more APIs and sources.
 
 A **review gate** means stop and wait for the developer's approval.
 
@@ -110,8 +110,8 @@ Needs the books folder and formats.
 - [x] Build `add-book` and the retrieval and answer flow.
 - [ ] Develop against a public-domain herbal in `dev-data\`, so output can be inspected safely.
 - [x] Keep page numbers through chunking.
-- [ ] Organize sources into shelves: Supplements, Conditions, Protocols, Safety and Interactions, Labs and Biomarkers, Books.
-- [ ] Add saved pages: she saves a page she can legitimately view, and it's searched like a book, with its source and evidence label.
+- [x] Organize sources into shelves: Supplements, Conditions, Protocols, Safety and Interactions, Labs and Biomarkers, Books.
+- [x] Add saved pages: she saves a page she can legitimately view, and it's searched like a book, with its source and evidence label.
 - [ ] Ingest her books with local tools only.
 - [ ] Report what failed to parse, such as scanned PDFs needing OCR, by file name and count only.
 
@@ -119,39 +119,42 @@ Needs the books folder and formats.
 
 ### M5a. Research tools
 
-- [ ] Build connectors for the seven public sources: ClinicalTrials.gov, PubMed, Europe PMC, NIH ODS fact sheets, RxNorm, openFDA, supp.ai.
-- [ ] Make sources a config file, so each one on the developer's list is a small addition.
-- [ ] Build the outbound gate: allowlisted hosts, and no names, standalone numbers, dates or lab values in a query.
-- [ ] Require approval of the exact query words for every search. No auto-approve.
-- [ ] Log every outbound query locally.
-- [ ] Build `momllm fp "<topic>"`, the quick search.
-- [ ] A source that blocks or fails reports "unavailable" and is never worked around.
+- [x] Build connectors for the seven public sources: ClinicalTrials.gov, PubMed, Europe PMC, NIH ODS fact sheets, RxNorm, openFDA, supp.ai.
+- [x] Make sources a config file, so each one on the developer's list is a small addition.
+- [x] Build the outbound gate: allowlisted hosts, and no names, standalone numbers, dates or lab values in a query.
+- [x] Require approval of the exact query words for every search. No auto-approve.
+- [x] Log every outbound query locally.
+- [x] Build `momllm fp "<topic>"`, the quick search.
+- [x] A source that blocks or fails reports "unavailable" and is never worked around.
+- [ ] Add the sources on the developer's list.
 
 **Done when:** `fp` searches approved sources, results land on shelves with evidence labels, and guard tests prove patient-handling code has no research client.
 
 ### M5b. Protocol library and agent loop
 
-- [ ] Build the agent loop: the local model calls tools until the work is done, within a step limit.
-- [ ] Build the four tools: `fp_search`, `fp_protocol`, `fp_protocols`, `fp_save`.
-- [ ] Build protocols from approved research: she approves the searches, then the model writes offline from what came back.
-- [ ] Tie every claim to a returned source. Flag any claim with no citation, and any dose missing from its cited passage.
-- [ ] Write protocols as easy-to-read articles: a title, numbered sections, plain bullets, and a clickable source under each claim, in Markdown and self-contained HTML. Example topics: MCAS, Lyme, insulin resistance, adult methylation.
-- [ ] Keep new work in drafts. Ask "save this to your library?", and nothing enters the library without her yes. The model can only make drafts.
-- [ ] Let her disagree with a draft: the objection goes to memory, alternative searches are proposed for approval, and the section is rewritten. Repeat until she's satisfied. Keep every version.
-- [ ] Let answers and lab interpretation call saved protocols. Drafts aren't guidance.
-- [ ] Build monthly re-research: each protocol remembers its searches and date. `refresh` shows what's due, re-runs the searches, and offers an updated draft listing what changed.
+- [x] Build the agent loop: the local model calls tools until the work is done, within a step limit.
+- [x] Build the four tools: `fp_search`, `fp_protocol`, `fp_protocols`, `fp_save`.
+- [x] Build protocols from approved research: she approves the searches, then the model writes offline from what came back.
+- [x] Tie every claim to a returned source. Flag any claim with no citation, and any dose missing from its cited passage.
+- [x] Write protocols as easy-to-read articles: a title, numbered sections, plain bullets, and a clickable source under each claim, in Markdown and self-contained HTML. Example topics: MCAS, Lyme, insulin resistance, adult methylation.
+- [x] Keep new work in drafts. Ask "save this to your library?", and nothing enters the library without her yes. The model can only make drafts.
+- [x] Let her disagree with a draft: the objection goes to memory, alternative searches are proposed for approval, and the section is rewritten. Repeat until she's satisfied. Keep every version.
+- [x] Let answers and lab interpretation call saved protocols. Drafts aren't guidance.
+- [x] Build monthly re-research: each protocol remembers its searches and date. `refresh` shows what's due, re-runs the searches, and offers an updated draft listing what changed.
+- [ ] Raise protocol quality to practitioner level. Current articles read as literature notes, with little dosing or herbal depth. Needs her books and saved pages, and possibly a stronger writing model.
 
 **Done when:** a protocol can be researched, drafted, disputed, revised, saved, called back up and refreshed, with every claim traceable.
 
 ### M5c. Labs and correction memory
 
-- [ ] Accept labs as text PDFs or typed values. Extract name, value, unit and reference range.
-- [ ] Check every extracted value against the source text. Flag any that aren't there.
-- [ ] Add a review gate: nothing is interpreted until she has reviewed the values.
-- [ ] Interpret reviewed labs offline, from shelves and saved protocols, with holistic reasoning and suggested treatments. No research client in this path.
-- [ ] When research would help, propose a generic topic for her approval.
-- [ ] Build correction memory: `correct` stores what was wrong and what's right, and every later answer, protocol and interpretation applies it.
-- [ ] Let her list, edit and delete corrections. Mark protocols affected by a correction as needing an update.
+- [x] Accept labs as text PDFs or typed values. Extract name, value, unit and reference range.
+- [x] Check every extracted value against the source text. Flag any that aren't there.
+- [x] Add a review gate: nothing is interpreted until she has reviewed the values.
+- [x] Interpret reviewed labs offline, from shelves and saved protocols, with holistic reasoning and suggested treatments. No research client in this path.
+- [x] When research would help, propose a generic topic for her approval.
+- [x] Build correction memory: `correct` stores what was wrong and what's right, and every later answer, protocol and interpretation applies it.
+- [x] Let her list, edit and delete corrections. Mark protocols affected by a correction as needing an update.
+- [ ] Have her judge real interpretations of fake labs, and set which functional ranges to use.
 
 **Done when:** fake labs go from file to reviewed values to a cited interpretation, and a correction visibly changes the next answer.
 
@@ -334,6 +337,8 @@ Requirements:
 | Contested sources | GreenMedInfo and Health Ranger have been widely criticized for health misinformation, and a protocol could inherit a false claim | Saved pages only, visible evidence labels, she approves every protocol |
 | Sources block or change | Examine and GreenMedInfo block automated access, and NIH ODS sometimes challenges requests | Report "unavailable", never work around a block, cache what's fetched |
 | Small model and tools | It may pick wrong tools, loop, or write a protocol that outruns its sources | Step limit, code-level claim and dose checks, tool tasks at M7 |
+| Invented mechanisms | Live test: Qwen3.5 9B stated a false enzyme mechanism with confidence. Dose checks caught its invented doses, but no code check catches a false explanation | She reviews everything, general claims are labeled, consider requiring citations on mechanism claims |
+| Protocol depth | PubMed abstracts rarely carry herbal dosing, so articles read as literature notes | Her books and saved pages are the main fix. A stronger writing model is the second |
 | Treatment suggestions from labs | A wrong suggestion could reach a patient | Reviewed values, cited sources, safety note, she decides every time |
 | Bad correction | One wrong correction would change every later answer | She can list, edit and delete corrections, and answers show which were applied |
 | Community GGUF builds | Chandra OCR 2's GGUF is unofficial, and its vendor lists only Hugging Face and vLLM paths | Test at M4, and drop it if it fails |

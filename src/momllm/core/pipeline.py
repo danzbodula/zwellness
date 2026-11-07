@@ -1,6 +1,5 @@
 """The notes pipeline: scan, transcribe, review, categorize, summarize."""
 
-import json
 import logging
 import os
 import time
@@ -142,18 +141,17 @@ class Pipeline:
         note = self.store.get(note_id)
         require_reviewed(note)
         categories = self.settings.categories()
+        note_text = wrap_note(self.store.read_transcription(note_id))
         messages = [
             {"role": "system", "content": self.settings.prompt("categorize")},
-            {"role": "user", "content": wrap_note(self.store.read_transcription(note_id))},
+            {"role": "user", "content": f"{note_text}\n\nReply with exactly one of: {', '.join(categories)}"},
         ]
-        # A bare enum leaves the model no JSON whitespace to run away in.
-        reply = self.models.chat(messages, max_tokens=60, temperature=0, schema={"enum": categories})
-        try:
-            category = json.loads(reply)
-        except ValueError as e:
-            raise AppError("The model didn't choose one of her categories.") from e
-        if category not in categories:
+        # Plain text, checked here. Gemma returned nothing when constrained to JSON.
+        reply = self.models.chat(messages, max_tokens=20, temperature=0).strip().strip('."*').lower()
+        matches = [c for c in categories if c.lower() == reply]
+        if not matches:
             raise AppError("The model didn't choose one of her categories.")
+        category = matches[0]
         note.category = category
         note.status = Status.CATEGORIZED
         self.store.save(note)

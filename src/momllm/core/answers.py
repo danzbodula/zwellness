@@ -4,7 +4,7 @@ import re
 
 from momllm.config import Settings
 from momllm.core.agent import Agent
-from momllm.core.claims import cited_numbers
+from momllm.core.claims import cited_numbers, strip_citations
 from momllm.core.library import Library, Passage
 from momllm.core.llm import ModelClient
 from momllm.core.memory import CorrectionStore, corrections_block
@@ -61,6 +61,8 @@ class Answerer:
         user = f"{found}\n\nQuestion: {question}" if tools.covered else f"Question: {question}"
 
         reply = self.agent.run([{"role": "system", "content": system}, {"role": "user", "content": user}], tools)
+        if not tools.covered:
+            reply = strip_citations(reply)
         answer, safety_note = split_safety_note(reply)
         citations = citation_list(reply, tools.passages) if tools.covered else []
         return {

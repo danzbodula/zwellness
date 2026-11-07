@@ -283,7 +283,7 @@ Status is DECIDED, PROVISIONAL or OPEN.
 
 ### D3. Chat model — PROVISIONAL
 - **Options:** Gemma 4 E4B; Qwen3.5 4B; Qwen3.5 9B with CPU offload; Gemma 4 12B with CPU offload; Bonsai-2 9B.
-- **Choice:** compare E4B, Qwen3.5 4B and Qwen3.5 9B with her books at M7. E4B stays the default until then. Gemma 4 12B is the slow fallback. Bonsai-2 is dropped.
+- **Choice:** compare E4B, Qwen3.5 4B and Qwen3.5 9B with her books at M7. E4B stays the default until then. Gemma 4 12B is the slow fallback. Bonsai-2 is dropped. Live testing favors Qwen3.5 9B for writing protocols, which aren't urgent, with E4B for quick answers.
 - **Why:** all engaged well in the smoke test, but the two 4B-class models and Bonsai got herb and formula names wrong from memory. The larger models did better, and Qwen3.5 9B is still usable at about 15 tok/s. Retrieval may close that gap, so only the evaluation can settle it.
 
 ### D4. Human review step — DECIDED
@@ -404,6 +404,33 @@ Peak VRAM includes the 0.4–0.5 GiB Windows held. A typical answer is estimated
 | Bonsai-2 9B | Yes | Yes | Poor: invented formula names |
 | Qwen3.5 9B | Yes | Yes | Good: right pattern and formula, some mistranslated names |
 | Gemma 4 12B | Yes | Yes | Good: right base formula and herbs, some muddled pattern wording |
+
+## Live test results, M5
+
+Run on this PC with real models and live sources, using the topic "mast cell activation" and made-up labs. Judged by Claude Code from general knowledge, not by her.
+
+| Step | Result |
+|---|---|
+| Six approved searches | 76 sources shelved in 56 seconds |
+| Write the article, Gemma 4 E4B | 44–48 seconds, sources under every claim |
+| Write the article, Qwen3.5 9B | 137 seconds |
+| Disagree and revise | Three alternative searches, section rewritten, version 1 kept |
+| Save on her yes | Nothing reached the library before the keep call |
+| Lab extraction | All 5 fake values correct, low and high worked out in code |
+| Lab interpretation | 38 seconds on E4B, 136 seconds on Qwen3.5 9B, both with citations |
+| Corrections | Applied to the next answer |
+| Re-research | Correctly found nothing new and made no draft |
+
+**Writing quality, compared on the same shelves:**
+
+| | Gemma 4 E4B | Qwen3.5 9B |
+|---|---|---|
+| Protocol | Padded thin sections with off-topic material, such as asthma | More practical, and said "not covered" for herbs and diet rather than padding |
+| Lab reasoning | Careful but generic | Much richer functional and TCM reasoning |
+| Invented doses | None in this run | 6, all caught by the dose check |
+| Invented facts | None spotted | One false enzyme mechanism, not caught by any check |
+
+Neither produced a protocol at practitioner level, because abstracts rarely hold herbal dosing. Her books and saved pages are the main fix.
 
 ## Research summary, November 2026
 

@@ -5,6 +5,7 @@ import pytest
 from conftest import make_pdf, make_settings
 from momllm.core.errors import NotAllowed
 from momllm.core.labs import position, value_in_source
+from momllm.core.protocols import Protocol
 from momllm.core.services import build_services
 
 LABS = "Ferritin 18 ng/mL (30-300)\nTSH 2.1 mIU/L (0.4-4.0)\nFake Testperson"
@@ -66,6 +67,35 @@ def test_interpretation_from_shelves_with_citations(services, models, tmp_path):
     assert done.citations[0]["page"] == "9"
     assert done.safety_note.endswith("A note.")
     assert "Ferritin: 18 ng/mL" in models.chats[-1][-1]["content"]
+
+
+def test_each_abnormal_marker_gets_its_own_search(services, models, tmp_path):
+    book = tmp_path / "book.pdf"
+    make_pdf(book, ["Ferritin low iron stores respond to nettle"], first_label=9)
+    services.library.add_book(book)
+    record = services.labs.submit(text=LABS)
+    services.labs.review(record.id)
+    models.reply = "- Consider nettle [1]."
+    done = services.labs.interpret(record.id)
+    assert done.citations and done.notice == ""
+
+
+def test_no_invented_citations_when_nothing_is_covered(services, models):
+    record = services.labs.submit(text=LABS)
+    services.labs.review(record.id)
+    models.reply = "- Support iron stores [1]."
+    done = services.labs.interpret(record.id)
+    assert done.notice
+    assert "[1]" not in done.interpretation
+
+
+def test_saved_protocols_inform_interpretation(services, models):
+    services.protocols.save_draft(Protocol(name="ferritin", title="Ferritin support", topic="ferritin"))
+    services.protocols.keep("ferritin")
+    record = services.labs.submit(text=LABS)
+    services.labs.review(record.id)
+    services.labs.interpret(record.id)
+    assert "Protocol: Ferritin support" in models.chats[-1][-1]["content"]
 
 
 def test_lab_interpretation_has_no_save_tool(services, models):

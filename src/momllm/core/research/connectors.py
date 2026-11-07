@@ -119,17 +119,18 @@ def nih_ods(client: ResearchClient, query: str, limit: int) -> list[Finding]:
     if "xml" not in response.headers.get("content-type", ""):
         raise SourceUnavailable("The source returned a challenge page instead of data.")
     try:
-        root = ElementTree.fromstring(response.text)
+        root = ElementTree.fromstring(response.text.lstrip("﻿"))
     except ElementTree.ParseError:
         return []
-    content = root.findtext(".//Content") or ""
+    content = root.findtext("{*}Content") or ""
     if not content:
         return []
     return [
         Finding(
-            title=root.findtext(".//Title") or name,
-            url=root.findtext(".//URL") or f"https://ods.od.nih.gov/factsheets/{name}-HealthProfessional/",
+            title=root.findtext("{*}Title") or name,
+            url=root.findtext("{*}URL") or f"https://ods.od.nih.gov/factsheets/{name}-HealthProfessional/",
             text=strip_html(content),
+            year=(root.findtext("{*}Reviewed") or "")[:4],
         )
     ]
 

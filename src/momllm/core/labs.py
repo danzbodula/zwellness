@@ -14,16 +14,17 @@ from pydantic import BaseModel, Field
 from momllm.config import Settings
 from momllm.core.agent import Agent
 from momllm.core.answers import NOT_COVERED, citation_list, split_safety_note
-from momllm.core.claims import check_claim, bullets
+from momllm.core.claims import bullets, check_claim, strip_citations
 from momllm.core.errors import AppError, NotAllowed, NotFound
 from momllm.core.library import Library, parse_pdf
 from momllm.core.llm import ModelClient
 from momllm.core.memory import CorrectionStore, corrections_block
-from momllm.core.protocols import ProtocolLibrary
+from momllm.core.protocols import ProtocolLibrary, to_tool_text
 from momllm.core.tools import LocalTools
 
 LAB_ID = re.compile(r"^l-[0-9a-f]{12}$")
 MIN_TEXT = 20
+MAX_PROTOCOLS = 2
 RANGE = re.compile(r"^\s*([\d.,]+)\s*[-–]\s*([\d.,]+)")
 UPPER = re.compile(r"^\s*(?:<|≤|under|below)\s*([\d.,]+)", re.IGNORECASE)
 LOWER = re.compile(r"^\s*(?:>|≥|over|above)\s*([\d.,]+)", re.IGNORECASE)
@@ -200,9 +201,11 @@ class LabDesk:
             raise NotAllowed("These labs haven't been reviewed yet, so they can't be interpreted.")
 
         tools = LocalTools(self.library, self.protocols, allow_save=False)
-        outside = [v.name for v in record.values if v.position in {"low", "high"}]
-        topics = " ".join(outside or [v.name for v in record.values])
-        found = tools.fp_search(topics)
+        outside = [v for v in record.values if v.position in {"low", "high"}] or record.values
+        topics = " ".join(v.name for v in outside)
+        # One search per marker. A single query for all of them matches nothing well.
+        found = [tools.fp_search(f"{v.name} {v.position}".strip()) for v in outside]
+        saved = [to_tool_text(p) for p in self.protocols.search(f"{topics} {record.context}")][:MAX_PROTOCOLS]
         corrections = self.memory.relevant(f"{topics} {record.context}")
 
         rows = "\n".join(
@@ -212,15 +215,21 @@ class LabDesk:
         system = "\n\n".join(
             filter(None, [self.settings.prompt("system"), self.settings.prompt("labs_interpret"), corrections_block(corrections)])
         )
-        passages = f"{found}\n\n" if tools.covered else ""
+        reference = [f for f in found if f.startswith("<passage")] if tools.covered else []
+        if not tools.covered:
+            tools.passages.clear()
+        passages = "".join(f"{block}\n\n" for block in reference)
+        protocols = "".join(f"<passage>\n{text}\n</passage>\n\n" for text in saved)
         context = f"<context>\n{record.context}\n</context>\n\n" if record.context else ""
         reply = self.agent.run(
             [
                 {"role": "system", "content": system},
-                {"role": "user", "content": f"{passages}{context}<labs>\n{rows}\n</labs>"},
+                {"role": "user", "content": f"{passages}{protocols}{context}<labs>\n{rows}\n</labs>"},
             ],
             tools,
         )
+        if not tools.covered:
+            reply = strip_citations(reply)
 
         record.interpretation, record.safety_note = split_safety_note(reply)
         record.notice = "" if tools.covered else NOT_COVERED

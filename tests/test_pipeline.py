@@ -1,7 +1,7 @@
 import pytest
 
 from conftest import drop_scan, make_settings, scan_and_wait
-from momllm.core.errors import NotAllowed, NotFound
+from momllm.core.errors import AppError, NotAllowed, NotFound
 from momllm.core.notes import Status
 from momllm.core.services import build_services
 
@@ -92,6 +92,21 @@ def test_note_text_is_wrapped_as_data(services, models):
     services.pipeline.summarize(note_id)
     user_message = models.chats[-1][-1]["content"]
     assert user_message.startswith("<note>") and user_message.endswith("</note>")
+
+
+def test_category_must_be_on_her_list(services, models):
+    note_id = scan_and_wait(services)
+    services.pipeline.approve(note_id, "Some reviewed text")
+    models.category = "Something invented"
+    with pytest.raises(AppError):
+        services.pipeline.categorize(note_id)
+
+
+def test_category_tolerates_case_and_punctuation(services, models):
+    note_id = scan_and_wait(services)
+    services.pipeline.approve(note_id, "Some reviewed text")
+    models.category = "herbal PROTOCOL."
+    assert services.pipeline.categorize(note_id).category == "Herbal protocol"
 
 
 def test_path_traversal_is_refused(services):

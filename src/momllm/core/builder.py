@@ -149,6 +149,8 @@ class ProtocolBuilder:
             max_tokens=900,
             temperature=0.3,
         )
+        if "NOTHING USEFUL" in reply:
+            return Section(heading=section.heading, note=NOT_COVERED)
         claims = []
         for line in bullets(reply):
             numbers = cited_numbers(line, len(passages))

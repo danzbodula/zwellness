@@ -70,7 +70,7 @@ def _place(citation: Citation) -> str:
 
 
 def clean_claim(text: str) -> str:
-    return re.sub(r"\s*\[\d+\]", "", text).strip()
+    return re.sub(r"\s*\[\d+(?:\s*,\s*\d+)*\]", "", text).strip()
 
 
 def render_markdown(p: Protocol) -> str:

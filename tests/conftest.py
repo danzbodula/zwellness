@@ -30,6 +30,7 @@ class FakeModels:
         self.tool_lists: list[list[dict]] = []
         self.scripted_calls: list[dict] = []
         self.fail_reader: str | None = None
+        self.category: str | None = None
         self.alternatives = ["low histamine diet", "quercetin mast cell"]
         self.lab_reply = json.dumps(
             [
@@ -40,8 +41,9 @@ class FakeModels:
 
     def chat(self, messages, *, max_tokens=1200, temperature=0.4, schema=None) -> str:
         self.chats.append(messages)
-        if schema and "enum" in schema:
-            return f'"{schema["enum"][0]}"'
+        choice = re.search(r"Reply with exactly one of: ([^,]+)", messages[-1]["content"])
+        if choice:
+            return self.category or choice.group(1)
         if schema and schema.get("items", {}).get("type") == "object":
             return self.lab_reply
         if schema:

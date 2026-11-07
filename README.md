@@ -1,0 +1,108 @@
+# MomLLM
+
+A local AI assistant for a holistic nurse. The model runs on this PC. Patient data never leaves it.
+
+It transcribes scanned notes, answers questions from her sources, researches topics she approves, writes protocol articles into a growing library, interprets labs, and remembers her corrections.
+
+Rules and purpose are in [CLAUDE.md](CLAUDE.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md). The plan is in [ROADMAP.md](ROADMAP.md).
+
+## Setup
+
+This is a Phase 1 developer setup. Use fake data only until the M8 checklist passes.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-models.ps1
+uv venv --python runtime\python\cpython-3.12.16-windows-x86_64-none\python.exe
+uv sync
+$env:MOMLLM_ENV = "dev"
+uv run pytest
+```
+
+`MOMLLM_ENV` has no default, on purpose. `dev` uses `dev-data\`. `prod` uses `C:\MomLLM-Data` and refuses notes and labs until `hardening_passed` is true in `config\app.toml`.
+
+Start the backend in one window, and run commands in another:
+
+```powershell
+uv run momllm serve
+```
+
+## Commands
+
+### Research and protocols
+
+| Command | What it does |
+|---|---|
+| `momllm fp "MCAS mast cell"` | Quick search. Shows the exact words and sends them only if you say yes |
+| `momllm protocol "insulin resistance"` | Proposes searches for your approval, writes an article, and asks before saving |
+| `momllm protocol "MCAS" --focus "adult"` | The same, with a focus |
+| `momllm disagree <name> "why it's wrong"` | Remembers the objection, proposes alternative searches, and rewrites the draft |
+| `momllm disagree <name> "why" --section "Herbs and supplements"` | The same, for one section |
+| `momllm protocols` | Lists the library and drafts |
+| `momllm protocols <name>` | Reads one protocol, and offers to save it if it's a draft |
+| `momllm refresh` | Re-researches saved protocols older than a month, and offers any update |
+| `momllm refresh <name>` | Re-researches one protocol now |
+| `momllm discard <name>` | Throws away a draft. The saved version stays |
+
+Readable HTML copies are in `protocols\<name>\protocol.html`.
+
+### Questions
+
+| Command | What it does |
+|---|---|
+| `momllm ask "question"` | Answers from shelves and saved protocols, with citations |
+| `momllm add-book <file>` | Adds a book. PDF, EPUB, HTML, text or Markdown |
+| `momllm add-book <file> --shelf Supplements --label examine --url <link>` | Adds a saved page with its shelf, evidence label and link |
+
+Shelves: Books, Supplements, Conditions, Protocols, Safety and Interactions, Labs and Biomarkers.
+
+Labels are in `config\sources.toml`.
+
+### Labs
+
+| Command | What it does |
+|---|---|
+| `momllm labs report.pdf --context "symptoms and medications"` | Extracts values from a text PDF for review |
+| `momllm labs --text "Ferritin 18 ng/mL (30-300)"` | The same, with typed values |
+| `momllm labs-ok <lab-id>` | Confirms the values are right |
+| `momllm interpret <lab-id>` | Interprets reviewed labs offline, with suggested treatments |
+
+### Memory
+
+| Command | What it does |
+|---|---|
+| `momllm correct "what's right" --wrong "what it said" --topic "kava"` | Teaches a correction. It applies to every later answer |
+| `momllm correct "what's right" --protocol-name <name>` | The same, and marks that protocol as needing an update |
+| `momllm memory` | Lists corrections |
+| `momllm forget <id>` | Deletes a correction |
+
+### Notes
+
+| Command | What it does |
+|---|---|
+| `momllm scan` | Processes the inbox. Scans must be JPG or PNG |
+| `momllm notes` | Lists notes with status and flags |
+| `momllm review <note-id>` | Opens the scan and transcription, then asks you to approve the text |
+| `momllm summarize <note-id>` | Categorizes and summarizes a reviewed note |
+
+### General
+
+| Command | What it does |
+|---|---|
+| `momllm serve` | Starts the local API on 127.0.0.1 |
+| `momllm status` | Shows health and counts |
+
+## Adding a research source
+
+1. Get approval to add the host.
+2. Add an entry to `config\sources.toml`.
+3. If the API is new, add a function to `src\momllm\core\research\connectors.py`.
+4. Run `uv run pytest`. The guard tests check that every source has a connector and every host is listed.
+
+## Scripts
+
+| Script | What it does |
+|---|---|
+| `scripts\fetch-models.ps1` | Downloads models and verifies checksums |
+| `scripts\bench-models.ps1` | Measures speed and memory |
+| `scripts\smoke-chat.ps1` | Checks the server binds locally and needs its key, then asks made-up questions |
+| `scripts\make-fake-note.ps1` | Draws a fake note for pipeline testing |

@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from momllm.core.claims import check_claim
+from momllm.core.claims import check_claim, cited_numbers, strip_citations
 from momllm.core.errors import NotAllowed
 from momllm.core.library import Passage
 from momllm.core.protocols import Claim, Protocol, Section, render_html, render_markdown
@@ -33,6 +33,22 @@ def test_dose_must_appear_in_the_cited_passage():
 
 def test_invented_citation_number_counts_as_no_citation():
     assert check_claim("Quercetin helps [9].", [passage("Quercetin")]) == ["no_citation"]
+
+
+def test_comma_citations_are_understood():
+    assert cited_numbers("Quercetin helps [1, 3].", 3) == [1, 3]
+    assert cited_numbers("Quercetin helps [1][2].", 3) == [1, 2]
+
+
+def test_citations_are_removed_when_there_are_no_passages():
+    assert strip_citations("Use nettle [1]. Rest [1, 2].") == "Use nettle. Rest."
+
+
+def test_section_with_nothing_useful_says_so(services, models):
+    plan = shelve(services)
+    models.reply = "NOTHING USEFUL"
+    protocol = services.builder.write(plan["build_id"])
+    assert all(not s.claims for s in protocol.sections)
 
 
 def test_planning_sends_nothing(services, research):

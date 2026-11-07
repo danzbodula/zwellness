@@ -5,7 +5,7 @@ import re
 from momllm.core.flags import DOSE
 from momllm.core.library import Passage
 
-CITATION = re.compile(r"\[(\d+)\]")
+CITATION = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")  # models write both [1] and [1, 2]
 BULLET = re.compile(r"^\s*[-*•]\s+(.*\S)\s*$")
 
 
@@ -14,8 +14,13 @@ def _squash(text: str) -> str:
 
 
 def cited_numbers(text: str, passage_count: int) -> list[int]:
-    numbers = sorted({int(n) for n in CITATION.findall(text)})
+    numbers = sorted({int(n) for group in CITATION.findall(text) for n in group.split(",")})
     return [n for n in numbers if 1 <= n <= passage_count]
+
+
+def strip_citations(text: str) -> str:
+    """Removes citation marks where there are no passages, so nothing points at a source that isn't there."""
+    return re.sub(r"\s*" + CITATION.pattern, "", text)
 
 
 def check_claim(text: str, passages: list[Passage]) -> list[str]:
