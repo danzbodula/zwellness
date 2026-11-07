@@ -1,0 +1,14 @@
+# Large or generated files
+models/
+runtime/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Working data stays out of history, even when fake
+dev-data/
+*.log
+
+# Personal Claude Code settings
+.claude/settings.local.json

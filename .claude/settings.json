@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(//c/MomLLM-Data/**)",
+      "Edit(//c/MomLLM-Data/**)"
+    ]
+  }
+}

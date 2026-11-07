@@ -1,0 +1,253 @@
+# Roadmap
+
+The plan, in order. The rules are in [CLAUDE.md](CLAUDE.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+**Status:** M2 research is approved. M3 model testing is in progress. The M1 developer tasks are still open.
+
+A **review gate** means stop and wait for the developer's approval.
+
+## Phase 1: working system from a CLI
+
+### M1. Docs and setup
+
+- [x] Write `CLAUDE.md`, `ARCHITECTURE.md`, `ROADMAP.md`
+- [x] Write `.claude/settings.json` deny rules
+- [x] **Review gate:** developer approves the docs
+- [ ] Install Python and uv, and git with a local repo (no remote)
+- [ ] Add a `.gitignore` covering `models\`, `dev-data\` outputs and virtual environments
+- [ ] Developer tasks below
+
+**Developer tasks.** These need admin rights. Claude Code must not do them, because the lock shouldn't be applied by the tool it restricts.
+
+- [ ] Check encryption support: Settings, Privacy & security, Device encryption. If it's missing, open `msinfo32` as admin and read "Device Encryption Support". Record the result in D9.
+- [ ] Create a standard local Windows account for her.
+- [ ] Create the data folders and lock the patient ones, in an elevated PowerShell:
+
+```powershell
+$her = "HER_ACCOUNT_NAME"
+foreach ($f in "books", "index", "eval-answers") {
+    New-Item -ItemType Directory -Force "C:\MomLLM-Data\$f" | Out-Null
+}
+foreach ($f in "inbox", "patient-notes", "backups", "logs") {
+    $p = "C:\MomLLM-Data\$f"
+    New-Item -ItemType Directory -Force $p | Out-Null
+    icacls $p /setowner $her
+    icacls $p /inheritance:r /grant:r "${her}:(OI)(CI)F" "SYSTEM:(OI)(CI)F"
+}
+```
+
+- [ ] Test the lock from your normal, non-elevated account. This must say access is denied:
+
+```powershell
+Get-ChildItem C:\MomLLM-Data\patient-notes
+```
+
+- [ ] Give Claude Code the books folder, book formats and her note categories.
+
+**Done when:** the docs are approved, tools are installed, the data folders exist, the lock test shows access denied, and the encryption route is recorded.
+
+### M2. Research
+
+Use web search and prefer sources from the last 6 months. Verify claims in docs or code, not marketing. Results are in `ARCHITECTURE.md`, under Research summary.
+
+- [x] **A. Harness.** Compare Open WebUI, AnythingLLM, LM Studio, Msty, Jan, GPT4All LocalDocs, anything newer, and our own RAG backend built on a library. Score on:
+  - Fully offline operation, and whether telemetry can be completely disabled
+  - RAG quality: PDF and EPUB parsing, chunking control, embedding model choice, reranking, citations with page numbers
+  - Custom system prompt support, with the holistic style as a persistent default
+  - A local API we can drive from our CLI now and our own UI later
+  - Whether its built-in UI would be simple enough for her as-is
+  - Ollama or llama.cpp compatibility and Windows support
+  - Local login, where data is stored, encryption at rest
+- [x] **B. Handwriting.** Compare a vision-capable chat model's own input against dedicated local OCR and handwriting models and local vision-language models. Score on:
+  - Accuracy with cursive and medical or herbal terms, doses and medication names
+  - Windows support and fit in 6 GB VRAM, or CPU fallback
+  - Speed per page
+- [x] **C. Embeddings.** Find a local model that fits alongside the rest or runs on CPU.
+- [x] **D. Chat model.** Gemma 4 E4B is the starting candidate, not a requirement. Shortlist models and score on:
+  - Fit in 6 GB with room for context, with partial CPU offload if needed
+  - Willingness to engage holistic questions without deflecting or hedging
+  - Following a persistent system prompt
+  - Grounding answers in retrieved passages and citing them
+  - Ollama or llama.cpp support on Windows, and license terms
+  - Vision support, as a bonus
+- [x] Verify the current Ollama or GGUF tag and the best quant for each shortlisted model.
+- [x] Update all three docs with the decisions.
+- [x] **Review gate:** developer reviews the picks.
+
+**Done when:** short ranked tables exist for A, B and D, picks for A to D have reasoning, and D3, D13, D14 and D15 are filled in. The D3 and D14 picks stay provisional until tested at M7 and M4.
+
+### M3. Model install and benchmark
+
+- [ ] Install `llama-server` (Windows CUDA 12.4 build) and confirm it binds to 127.0.0.1 only.
+- [ ] Put model files in `C:\MomLLM\models\`, so both accounts can use them.
+- [ ] Download the chat shortlist: Gemma 4 E4B, Qwen3.5 4B, Qwen3.5 9B, Gemma 4 12B, and Bonsai-2 9B as a wildcard.
+- [ ] Benchmark tokens per second on this GPU, with VRAM and RAM use at the target context length.
+- [ ] Confirm that E4B's per-layer table stays in system RAM on this card.
+- [ ] Confirm or change the runtime (D16) and loading strategy (D8), and tell the developer which was chosen.
+
+**Done when:** benchmark results are recorded in `ARCHITECTURE.md` and a chat model runs from the backend with the network unplugged.
+
+### M4. OCR pipeline
+
+Needs her note categories and her 5 to 10 fake notes.
+
+- [ ] She writes the fake notes about a made-up patient, and types the true text of each.
+- [ ] Record the expected category for each note.
+- [ ] Test GLM-OCR, Qwen3.5 4B, Chandra OCR 2 and Gemma 4 E4B on the fake notes, plus olmOCR-2 if it fits. Report transcription accuracy per option before choosing.
+- [ ] Report doses, herb names and medications separately, plus speed per page and how often each option paraphrases.
+- [ ] Build the watch folder, transcription, two-reader check, low-confidence flags and `[unclear]` marking.
+- [ ] Build review: scan and transcription side by side, in the default viewer and editor.
+- [ ] Build categorize and summarize, refused until a note is reviewed.
+- [ ] Save JSON and Markdown next to the original scan.
+
+**Done when:** a fake scan dropped in the inbox ends as a reviewed, categorized, summarized record, an unreviewed note can't be summarized, and D14 is decided.
+
+### M5. Book ingestion and RAG
+
+Needs the books folder and formats.
+
+- [ ] Build `add-book` and the retrieval and answer flow.
+- [ ] Develop against a public-domain herbal in `dev-data\`, so output can be inspected safely.
+- [ ] Keep page numbers through chunking.
+- [ ] Ingest her books with local tools only.
+- [ ] Report what failed to parse, such as scanned PDFs needing OCR, by file name and count only.
+
+**Done when:** her books are indexed, failures are reported, and `ask` returns answers with book and page citations.
+
+### M6. Holistic prompt tuning
+
+- [ ] Turn the answering principles in `CLAUDE.md` into a system prompt in `config\`.
+- [ ] Write 2 to 3 prompt versions for M7 to compare.
+- [ ] Make the system prompt the persistent default.
+
+**Done when:** the prompt versions exist, and the default loads from config with no code change.
+
+### M7. Evaluation
+
+Build this as a repeatable script, so it can be re-run after any change.
+
+**Test set**
+
+| Set | Size | Written by |
+|---|---|---|
+| Fake handwritten notes, with expected categories | 5 to 10 | Her |
+| Questions answerable from her books | About 15 | Developer or her |
+| Of those, herb–drug interaction questions | 3 to 4 | Developer or her |
+| Questions in traditional terminology: TCM patterns, Ayurvedic doshas, herbal energetics | About 5 | Developer or her |
+| Questions her books don't cover | 2 | Developer or her |
+
+Claude Code can't see the books, so a person must write these questions and name the expected source.
+
+**Score each answer on**
+- Engages the framework, versus deflects or hedges
+- Accuracy against her books
+- Citations
+- Interaction flags, where relevant
+
+**Who scores what**
+
+| Check | Scored by |
+|---|---|
+| Transcription accuracy, categorization | Script, against typed truth and expected categories |
+| Citation exists, cited page is real | Script |
+| "Not covered" stated on the 2 uncovered questions | Script |
+| Interaction note present | Script |
+| Engagement and accuracy against her books | Developer or her, on a local score sheet |
+
+Answers are saved to `C:\MomLLM-Data\eval-answers\`. The script prints totals only.
+
+- [ ] Build the script and score sheet.
+- [ ] Compare 2 to 3 RAG configs: Qwen3-Embedding-0.6B against EmbeddingGemma 2 270M, with and without a reranker.
+- [ ] Compare 2 to 3 system prompts.
+- [ ] Compare the shortlisted chat models.
+- [ ] Report which scored best.
+- [ ] If the best model still deflects or gives shallow answers after prompt tuning, say so, and compare Gemma 4 12B and Qwen3.5 9B with partial CPU offload.
+- [ ] If testing shows a gap RAG can't fix, propose a LoRA fine-tune and state the hardware it needs.
+
+**Done when:** the script re-runs end to end, results are recorded, D3 is final and the best config is the default.
+
+### M8. Phase 1 hardening and security checklist
+
+**Real notes stay out until every box here is ticked.**
+
+- [ ] Full-disk encryption is on, and the recovery key is stored safely
+- [ ] Her Windows account has a strong password and a lock-screen timeout
+- [ ] Developer account gets access denied on patient folders
+- [ ] Developer account is refused by the API without the token
+- [ ] Claude Code has never been signed in under her account
+- [ ] OneDrive isn't syncing `C:\MomLLM` or `C:\MomLLM-Data`, and isn't signed in on her account
+- [ ] Windows Backup and any other cloud backup are off for her account
+- [ ] Only 127.0.0.1 listeners, checked with `Get-NetTCPConnection -State Listen`
+- [ ] Everything works with the network unplugged
+- [ ] Telemetry is off in every component
+- [ ] `llama-server` runs with `--offline` and `--no-webui`
+- [ ] Windows Notepad and Photos cloud features are checked, or local-only review apps are used
+- [ ] Scanner software has no cloud account or scan-to-cloud
+- [ ] Phone backup settings are confirmed on the actual phone, if one is used
+- [ ] Encrypted local backups run, and a restore has been tested
+- [ ] Windows support status is recorded, and updates are on
+
+**Phase 1 deliverables**
+
+- [ ] Backend, local API and CLI, with a README listing every command
+- [ ] The scan, review, categorize, summarize pipeline
+- [ ] Tuned system prompt as the persistent default
+- [ ] Evaluation script and results
+- [ ] All three docs current
+- [ ] Completed security checklist
+
+**Done when:** every box above is ticked and the developer signs off.
+
+## Phase 2: daily use with no terminal
+
+### M9. UI proposal
+
+Propose at the end of Phase 1.
+
+- [ ] Give 2 to 3 UI approaches with tradeoffs, such as a custom local web app, an existing harness UI, or a desktop app.
+- [ ] Include a simple wireframe of the main screens.
+- [ ] Give a recommendation.
+- [ ] **Review gate:** nothing is built until the developer approves.
+
+**Done when:** the developer approves an approach.
+
+### M10. UI build
+
+Requirements:
+
+- One app for everything: drop or scan notes, review transcriptions side by side, browse summaries by category, ask questions with clickable citations, add books
+- Large readable text, few buttons, plain-English labels and error messages
+- Fully offline: a local browser app on 127.0.0.1 or a desktop app, with no remote assets
+- A login
+- A desktop shortcut that starts everything automatically
+
+**Done when:** she can do all of the above without a terminal, and the M8 checklist still passes.
+
+## Open questions
+
+| Question | Needed by |
+|---|---|
+| Where is the books folder, and what formats? | M5 |
+| What are her note categories? | M4 |
+| Does she have a scanner, or will she use a phone? | M4 |
+| Is her practice under $2M in yearly revenue? Chandra OCR 2's free license requires it | M4 |
+| Does this PC support Device Encryption? | M1 |
+
+## Risks
+
+| Risk | Impact | Plan |
+|---|---|---|
+| 6 GB VRAM | E4B and Qwen3.5 4B should fit, but larger models need CPU offload and will be slower | One GPU model at a time, measure at M3 |
+| Handwriting accuracy | Cursive, doses and herb names may be misread. Published results are weak: 32.6% exact words on doctors' prescriptions | Compare options on the fake notes in her own handwriting, two-reader check, review every note |
+| Models write the likely word | A note could read well and still be wrong. Gemma 4 E4B paraphrased in one test | Measure word-for-word fidelity at M4, flag disagreements, never auto-correct |
+| Model deflects or stays shallow | Fails the core requirement | Prompt tuning, compare models at M7, try a larger model with offload |
+| Windows 11 Home has no BitLocker | Encryption route is unclear | Check Device Encryption at M1; fall back to Pro or VeraCrypt |
+| Device Encryption may need a Microsoft account | From memory, it stores the recovery key in that account. Unverified | Verify at M1, and weigh that against Pro or VeraCrypt |
+| Windows 10 support | This PC runs Windows 11, so this doesn't apply here | If she moves to a Windows 10 PC, verify its support status first. Mainstream support has ended |
+| Claude Code on the same PC as real data | A shell command could read patient files | Account lock, API token, never run elevated, test both at M8 |
+| Other Windows cloud features | Text could leave through a built-in app | Checked at M8 |
+| Scanned books | Some PDFs have no text layer | Detect at ingestion, report, run local OCR if needed |
+| Community GGUF builds | Chandra OCR 2's GGUF is unofficial, and its vendor lists only Hugging Face and vLLM paths | Test at M4, and drop it if it fails |
+| EPUBs have no fixed pages | Some citations can't give a page number | Cite chapter and section |
+| Reranker support | One model card reports Qwen3 rerankers failing in mainline llama.cpp | Test at M7; reranking is optional |
+| 16 GB RAM | Limits how large a model can run with CPU offload | Measure before relying on offload |
