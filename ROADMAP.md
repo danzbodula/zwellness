@@ -108,7 +108,7 @@ Needs her note categories and her 5 to 10 fake notes. Scanner only: phone photos
 Needs the books folder and formats.
 
 - [x] Build `add-book` and the retrieval and answer flow.
-- [ ] Develop against a public-domain herbal in `dev-data\`, so output can be inspected safely.
+- [x] Develop against a public-domain herbal in `dev-data\`, so output can be inspected safely. Culpeper's *Complete Herbal*.
 - [x] Keep page numbers through chunking.
 - [x] Organize sources into shelves: Supplements, Conditions, Protocols, Safety and Interactions, Labs and Biomarkers, Books.
 - [x] Add saved pages: she saves a page she can legitimately view, and it's searched like a book, with its source and evidence label.
@@ -166,9 +166,10 @@ Needs the books folder and formats.
 
 ### M6. Holistic prompt tuning
 
-- [ ] Turn the answering principles in `CLAUDE.md` into a system prompt in `config\`.
-- [ ] Write 2 to 3 prompt versions for M7 to compare.
-- [ ] Make the system prompt the persistent default.
+- [x] Turn the answering principles in `CLAUDE.md` into a system prompt in `config\`.
+- [x] Write 2 to 3 prompt versions for M7 to compare: `system.md`, and `variants\system-v2.md` (colleague voice) and `system-v3.md` (fixed structure).
+- [x] Make the system prompt the persistent default.
+- [ ] Pick the best version from the evaluation, with her judgment, and make it the default.
 
 **Done when:** the prompt versions exist, and the default loads from config with no code change.
 
@@ -227,7 +228,9 @@ Claude Code can't see the books, so a person must write these questions and name
 
 Answers are saved to `C:\MomLLM-Data\eval-answers\`. The script prints totals only.
 
-- [ ] Build the script and score sheet.
+- [x] Build the script and score sheet: `eval\run_eval.py`, with questions in `eval\questions.toml` and fake labs in `eval\labs.toml`. Totals go to `eval\results\history.jsonl`, and answers stay with the data.
+- [x] Write a development test set from public sources: 21 questions and 3 fake lab panels.
+- [ ] Add her own questions from her books.
 - [ ] Compare 2 to 3 RAG configs: Qwen3-Embedding-0.6B against EmbeddingGemma 2 270M, with and without a reranker.
 - [ ] Compare 2 to 3 system prompts.
 - [ ] Compare models in both roles, using the same retrieved passages and the same tool tasks: quick answers and labs (Gemma 4 E4B, Qwen3.5 4B), and protocol writing (Qwen3.5 9B, Gemma 4 12B).
@@ -258,6 +261,13 @@ Answers are saved to `C:\MomLLM-Data\eval-answers\`. The script prints totals on
 - [ ] OneDrive isn't syncing `C:\MomLLM` or `C:\MomLLM-Data`, and isn't signed in on her account
 - [ ] Windows Backup and any other cloud backup are off for her account
 - [ ] Only 127.0.0.1 listeners, checked with `Get-NetTCPConnection -State Listen`
+- [ ] Run `scripts\check-hardening.ps1` from both accounts, with every automatic check passing
+- [ ] Block the model server from the internet, in an elevated PowerShell, then confirm answers still work:
+
+```powershell
+New-NetFirewallRule -DisplayName "MomLLM model server: no internet" -Direction Outbound -Program "C:\MomLLM\runtime\llama-b12189\llama-server.exe" -Action Block
+```
+
 - [ ] Telemetry is off in every component
 - [ ] `llama-server` runs with `--offline`, `--no-webui` and `--no-slots`
 - [ ] Developer account is refused by `llama-server`, and its key file is readable only by her account

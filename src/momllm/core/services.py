@@ -1,6 +1,7 @@
 """Builds the backend once, for the API to use."""
 
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from momllm.config import Settings
 from momllm.core.answers import Answerer
@@ -18,6 +19,13 @@ from momllm.core.research.desk import ResearchDesk
 from momllm.core.research.http import ResearchClient
 from momllm.core.site_index import SiteIndex
 from momllm.core.sites import SiteDirectory
+
+
+def _older_than(when: str, days: int) -> bool:
+    """True when never done, or done more than this many days ago."""
+    if not when:
+        return True
+    return datetime.fromisoformat(when) < datetime.now(UTC) - timedelta(days=days)
 
 
 @dataclass
@@ -67,6 +75,7 @@ class Services:
                 "articles": (index := self.site_index.summary())["pages"],
                 "last_download": index["last_crawl"],
                 "downloading": self.crawler.running,
+                "due": _older_than(index["last_crawl"], self.settings.protocols.refresh_days),
             },
         }
 

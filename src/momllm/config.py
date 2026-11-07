@@ -124,6 +124,7 @@ class Settings(BaseModel):
     site_index: SiteIndexSettings
     agent: AgentSettings
     protocols: ProtocolSettings
+    prompt_variants: dict[str, str] = {}  # for the evaluation, such as {"system": "variants/system-v2"}
 
     @property
     def data_root(self) -> Path:
@@ -206,7 +207,8 @@ class Settings(BaseModel):
         return self.secrets_dir / "runtime-key"
 
     def prompt(self, name: str) -> str:
-        return (self.config_dir / "prompts" / f"{name}.md").read_text(encoding="utf-8").strip()
+        file = self.prompt_variants.get(name, name)
+        return (self.config_dir / "prompts" / f"{file}.md").read_text(encoding="utf-8").strip()
 
     def categories(self) -> list[str]:
         data = _read_toml(self.config_dir / "categories.toml")

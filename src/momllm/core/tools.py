@@ -57,12 +57,14 @@ class LocalTools:
         self.allow_save = allow_save  # off for labs, because protocols sit outside the patient lock
         self.passages: list[Passage] = []
         self.research_requests: list[str] = []
+        self.calls: list[str] = []  # which tools the model chose, for the evaluation
         self.covered = False
 
     def schemas(self) -> list[dict]:
         return [SEARCH, PROTOCOLS, RESEARCH] + ([SAVE] if self.allow_save else [])
 
     def call(self, name: str, arguments: str) -> str:
+        self.calls.append(name)
         try:
             args = json.loads(arguments or "{}")
             handlers = {"fp_search": self.fp_search, "fp_protocols": self.fp_protocols, "fp_protocol": self.fp_protocol}

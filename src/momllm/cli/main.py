@@ -128,6 +128,8 @@ def ask(question: str) -> None:
             typer.echo(f"  [{citation['number']}] {citation['source']}")
     if result["uncited"]:
         typer.secho("\nThe model cited no passages, so check this answer against her books.", fg=typer.colors.YELLOW)
+    if result["suggested_search"]:
+        typer.echo(f'\nTo research it: momllm fp "{result["suggested_search"]}"')
 
 
 def _finish(job: dict) -> dict:
@@ -137,18 +139,29 @@ def _finish(job: dict) -> dict:
     return finished["result"]
 
 
+def _confirm_one(proposal: dict) -> bool:
+    typer.echo(f'\nSearch for: "{proposal["query"]}"')
+    typer.echo(f"Sources: {', '.join(proposal['sources'])}")
+    typer.echo("Only these words leave this computer.")
+    return typer.confirm("Send this search?")
+
+
 def _approve_searches(proposals: list[dict]) -> int:
     """Shows the exact words of every search. Nothing goes out unless she says yes to each."""
     if not proposals:
         typer.echo("No searches were proposed.")
         return 0
-    jobs = []
-    for proposal in proposals:
-        typer.echo(f'\nSearch for: "{proposal["query"]}"')
-        typer.echo(f"Sources: {', '.join(proposal['sources'])}")
-        typer.echo("Only these words leave this computer.")
-        if typer.confirm("Send this search?"):
-            jobs.append(_call("POST", f"/research/proposals/{proposal['id']}/approve")["id"])
+    chosen = proposals
+    if len(proposals) > 1:
+        typer.echo(f"\n{len(proposals)} searches are proposed. Only these words leave this computer:")
+        for proposal in proposals:
+            typer.echo(f'  "{proposal["query"]}"')
+        typer.echo(f"Sources: {', '.join(proposals[0]['sources'])}")
+        if not typer.confirm("Send all of them?"):
+            chosen = [p for p in proposals if _confirm_one(p)]
+    elif not _confirm_one(proposals[0]):
+        chosen = []
+    jobs = [_call("POST", f"/research/proposals/{p['id']}/approve")["id"] for p in chosen]
     for job in _wait(jobs):
         if job["state"] == "failed":
             typer.secho(job["error"], fg=typer.colors.RED)
@@ -432,3 +445,7 @@ def status() -> None:
     when = index["last_download"][:10] or "never"
     busy = " (downloading now)" if index["downloading"] else ""
     typer.echo(f"Local site index: {index['articles']} articles, last downloaded {when}{busy}.")
+    if index["due"] and not index["downloading"]:
+        typer.secho("The site index is over a month old. Run: momllm crawl", fg=typer.colors.YELLOW)
+    if result["protocols"]["due_for_research"]:
+        typer.secho(f"{result['protocols']['due_for_research']} protocol(s) are due for re-research. Run: momllm refresh", fg=typer.colors.YELLOW)

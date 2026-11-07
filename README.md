@@ -107,6 +107,19 @@ Labels are in `config\sources.toml`.
 3. If the API is new, add a function to `src\momllm\core\research\connectors.py`.
 4. Run `uv run pytest`. The guard tests check that every source has a connector and every host is listed.
 
+## Evaluation
+
+Stop the backend first, because the evaluation starts its own models.
+
+| Command | What it does |
+|---|---|
+| `uv run python eval/run_eval.py` | Runs every question and lab panel, and prints pass rates |
+| `uv run python eval/run_eval.py --label qwen4b --chat-model Qwen3.5-4B-Q4_K_M.gguf` | The same with another chat model |
+| `uv run python eval/run_eval.py --label v2 --system-prompt variants/system-v2` | The same with another system prompt |
+| `uv run python eval/run_eval.py --only framework,interaction` | Only some kinds of question |
+
+Questions are in `eval\questions.toml`, and anyone can add to it. Answers and a score sheet for people to fill in go to `eval-answers\` in the data folder. Totals go to `eval\results\history.jsonl`.
+
 ## Scripts
 
 | Script | What it does |
@@ -115,3 +128,4 @@ Labels are in `config\sources.toml`.
 | `scripts\bench-models.ps1` | Measures speed and memory |
 | `scripts\smoke-chat.ps1` | Checks the server binds locally and needs its key, then asks made-up questions |
 | `scripts\make-fake-note.ps1` | Draws a fake note for pipeline testing |
+| `scripts\check-hardening.ps1` | Checks what it can of the M8 security checklist. Run it yourself, from both accounts |

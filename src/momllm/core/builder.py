@@ -63,12 +63,21 @@ class ProtocolBuilder:
         self.builds = settings.protocols_dir / ".builds"
         self.builds.mkdir(parents=True, exist_ok=True)
 
+    def _live_sources(self) -> list[str]:
+        """Skips the live holistic-site search when the local copy has articles, since writing reads it anyway."""
+        active = self.desk.sites.active_sources()
+        index = self.library.site_index
+        if index is not None and index.summary()["pages"] and len(active) > 1:
+            active = [s for s in active if s != "holistic_sites"]
+        return active
+
     def plan(self, topic: str, focus: str = "") -> dict:
         """Proposes the searches for a topic. Nothing runs until each one is approved."""
         build_id = f"b-{secrets.token_hex(6)}"
         subject = f"{topic} {focus}".strip()
+        sources = self._live_sources()
         proposals = [
-            self.desk.propose(template.format(topic=subject), build_id=build_id)
+            self.desk.propose(template.format(topic=subject), sources, build_id=build_id)
             for template in self.settings.protocols.searches
         ]
         (self.builds / f"{build_id}.json").write_text(
@@ -114,7 +123,8 @@ class ProtocolBuilder:
             raise NotAllowed("Only saved protocols are re-researched.")
         build_id = f"b-{secrets.token_hex(6)}"
         searches = protocol.searches or [protocol.topic]
-        proposals = [self.desk.propose(query, build_id=build_id) for query in searches]
+        sources = self._live_sources()
+        proposals = [self.desk.propose(query, sources, build_id=build_id) for query in searches]
         (self.builds / f"{build_id}.json").write_text(
             json.dumps({"refresh": name, "after_source": self.library.latest_id()}), encoding="utf-8"
         )
@@ -187,9 +197,10 @@ class ProtocolBuilder:
 
         build_id = f"b-{secrets.token_hex(6)}"
         proposals = []
+        sources = self._live_sources()
         for query in self._alternative_searches(protocol, feedback):
             try:
-                proposals.append(self.desk.propose(query, build_id=build_id))
+                proposals.append(self.desk.propose(query, sources, build_id=build_id))
             except AppError:
                 continue  # the gate refused it, so it's never shown or sent
         return {"protocol": name, "proposals": proposals}

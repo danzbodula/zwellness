@@ -1,0 +1,49 @@
+# Fake lab panels. Made up, no patient data.
+# position is what the code should work out: low, high, or in range.
+
+[[panel]]
+id = "metabolic"
+context = "Tired after meals, sugar cravings."
+text = """FAKE REPORT
+Fasting insulin 19 uIU/mL (2-20)
+Fasting glucose 104 mg/dL (70-99)
+HbA1c 5.9 % (4.0-5.6)
+Triglycerides 180 mg/dL (<150)
+HDL 38 mg/dL (>40)"""
+expect = [
+    { name = "Fasting insulin", value = "19", position = "in range" },
+    { name = "Fasting glucose", value = "104", position = "high" },
+    { name = "HbA1c", value = "5.9", position = "high" },
+    { name = "Triglycerides", value = "180", position = "high" },
+    { name = "HDL", value = "38", position = "low" },
+]
+
+[[panel]]
+id = "iron-thyroid"
+context = "Fatigue, cold hands, hair thinning."
+text = """FAKE REPORT
+Ferritin: 14 ng/mL   Reference: 30 - 300
+TSH: 3.8 mIU/L   Reference: 0.4 - 4.0
+Free T3: 2.4 pg/mL   Reference: 2.3 - 4.2
+Vitamin D, 25-OH: 22 ng/mL   Reference: 30 - 100
+B12: 310 pg/mL   Reference: 200 - 900"""
+expect = [
+    { name = "Ferritin", value = "14", position = "low" },
+    { name = "TSH", value = "3.8", position = "in range" },
+    { name = "Free T3", value = "2.4", position = "in range" },
+    { name = "Vitamin D", value = "22", position = "low" },
+    { name = "B12", value = "310", position = "in range" },
+]
+
+[[panel]]
+id = "mast-cell"
+context = "Flushing after meals, hives."
+text = """FAKE LAB REPORT
+Tryptase 12.4 ng/mL (reference <11.5)
+CRP 4.1 mg/L (reference <3.0)
+Eosinophils 6 % (reference 1-4)"""
+expect = [
+    { name = "Tryptase", value = "12.4", position = "high" },
+    { name = "CRP", value = "4.1", position = "high" },
+    { name = "Eosinophils", value = "6", position = "high" },
+]

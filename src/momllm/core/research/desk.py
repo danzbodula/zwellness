@@ -6,6 +6,7 @@ import json
 import logging
 import secrets
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, datetime
 
@@ -111,26 +112,34 @@ class ResearchDesk:
         # The gate runs again here, so a changed record can't slip through.
         query = check_query(proposal["query"], self.settings.research.max_query_words)
         limit = self.settings.research.results_per_source
-        results: dict[str, dict] = {}
         active = self.sites.active_sources()
-        for name in proposal["sources"]:
-            source = self.sources[name]
+
+        def fetch(name: str) -> tuple[str, object]:
             if name not in active:  # she switched it off after approving
-                results[name] = {"status": "unavailable", "reason": "Switched off in your settings.", "titles": []}
-                continue
+                return "unavailable", "Switched off in your settings."
             try:
-                findings = CONNECTORS[name](self.client, query, limit)
+                return "ok", CONNECTORS[name](self.client, query, limit)
             except AppError as e:
-                results[name] = {"status": "unavailable", "reason": e.message, "titles": []}
-                continue
+                return "unavailable", e.message
             except (ValueError, KeyError, StopIteration):
-                results[name] = {"status": "unavailable", "reason": "The reply couldn't be read.", "titles": []}
+                return "unavailable", "The reply couldn't be read."
+
+        # Sources are asked at the same time. Shelving stays one at a time, because it uses the embedder.
+        names = proposal["sources"]
+        with ThreadPoolExecutor(max(1, len(names))) as pool:
+            fetched = dict(zip(names, pool.map(fetch, names)))
+
+        results: dict[str, dict] = {}
+        for name in names:
+            status, payload = fetched[name]
+            if status != "ok":
+                results[name] = {"status": "unavailable", "reason": payload, "titles": []}
                 continue
-            for finding in findings:
-                self.library.add_finding(finding, source)
+            for finding in payload:
+                self.library.add_finding(finding, self.sources[name])
             results[name] = {
                 "status": "ok",
-                "titles": [f"{f.title} ({f.site})" if f.site else f.title for f in findings],
+                "titles": [f"{f.title} ({f.site})" if f.site else f.title for f in payload],
             }
 
         self._log(query, results)

@@ -9,6 +9,7 @@ from momllm.core.library import Library, Passage
 from momllm.core.llm import ModelClient
 from momllm.core.memory import CorrectionStore, corrections_block
 from momllm.core.protocols import ProtocolLibrary
+from momllm.core.site_index import query_terms
 from momllm.core.tools import LocalTools, source_of
 
 NOT_COVERED = "Your library doesn't cover this. This is a general answer, not checked against your sources."
@@ -100,4 +101,6 @@ class Answerer:
             "uncited": tools.covered and not citations,
             "corrections_applied": [c["id"] for c in corrections],
             "research_requests": tools.research_requests,
+            "tools_called": tools.calls,
+            "suggested_search": "" if tools.covered else " ".join(query_terms(question)[:5]),
         }
