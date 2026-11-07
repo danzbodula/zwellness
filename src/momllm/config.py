@@ -47,6 +47,7 @@ class ModelPreset(BaseModel):
 
 class Models(BaseModel):
     chat: ModelPreset
+    writer: ModelPreset
     first_reader: ModelPreset
     second_reader: ModelPreset
 

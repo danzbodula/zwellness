@@ -89,7 +89,7 @@ Files live in `protocols\` as JSON, Markdown and self-contained HTML, with draft
 
 Each protocol stores its searches and the date they last ran. `status` counts what's older than 30 days, and `refresh` re-proposes those same searches for approval. If nothing new comes back, the date is updated and nothing else changes. If new sources appear, an updated draft lists every new and removed claim, and she's asked whether to save it.
 
-Refresh doesn't run unattended, because rule 6 requires approval of every search. Running it on a schedule would need that rule changed.
+Refresh asks first and never runs unattended. The developer chose this, and it matches rule 6.
 
 ### Labs
 
@@ -216,7 +216,8 @@ Confirmed by the M3 benchmark. The chat, handwriting and embedding models may no
 
 | Model | Runs on | Loaded |
 |---|---|---|
-| Chat and summaries (D3) | GPU, with CPU offload if needed | On demand, unloads after an idle timeout |
+| Chat, labs and summaries (D3) | GPU | On demand, until another model is needed |
+| Protocol writing (D3) | GPU with CPU offload, 24 layers | While writing a protocol |
 | Handwriting (D14) | GPU, or CPU fallback | During a scan batch, then unloaded |
 | Embeddings (D15) | CPU | During ingestion and for each question |
 | Reranker, if used | CPU | For each question |
@@ -283,7 +284,7 @@ Status is DECIDED, PROVISIONAL or OPEN.
 
 ### D3. Chat model — PROVISIONAL
 - **Options:** Gemma 4 E4B; Qwen3.5 4B; Qwen3.5 9B with CPU offload; Gemma 4 12B with CPU offload; Bonsai-2 9B.
-- **Choice:** compare E4B, Qwen3.5 4B and Qwen3.5 9B with her books at M7. E4B stays the default until then. Gemma 4 12B is the slow fallback. Bonsai-2 is dropped. Live testing favors Qwen3.5 9B for writing protocols, which aren't urgent, with E4B for quick answers.
+- **Choice:** two roles. Qwen3.5 9B writes protocols, chosen by the developer after live testing, because they aren't urgent. Gemma 4 E4B handles quick answers and labs. Compare both roles again with her books at M7. Gemma 4 12B is the slow fallback. Bonsai-2 is dropped.
 - **Why:** all engaged well in the smoke test, but the two 4B-class models and Bonsai got herb and formula names wrong from memory. The larger models did better, and Qwen3.5 9B is still usable at about 15 tok/s. Retrieval may close that gap, so only the evaluation can settle it.
 
 ### D4. Human review step — DECIDED

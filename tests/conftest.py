@@ -28,6 +28,7 @@ class FakeModels:
         self.reply = "A reply [1].\n\n**Safety and evidence**\nA short note."
         self.chats: list[list[dict]] = []
         self.tool_lists: list[list[dict]] = []
+        self.roles: list[str] = []
         self.scripted_calls: list[dict] = []
         self.fail_reader: str | None = None
         self.category: str | None = None
@@ -39,8 +40,9 @@ class FakeModels:
             ]
         )
 
-    def chat(self, messages, *, max_tokens=1200, temperature=0.4, schema=None) -> str:
+    def chat(self, messages, *, max_tokens=1200, temperature=0.4, schema=None, role="chat") -> str:
         self.chats.append(messages)
+        self.roles.append(role)
         choice = re.search(r"Reply with exactly one of: ([^,]+)", messages[-1]["content"])
         if choice:
             return self.category or choice.group(1)

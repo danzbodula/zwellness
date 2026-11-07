@@ -67,6 +67,20 @@ def test_protocol_is_written_as_a_draft_with_sources(services, models):
     assert claims[0].flags == []
 
 
+def test_protocols_are_written_by_the_writer_model(services, models):
+    plan = shelve(services)
+    models.reply = "- Mast cell quercetin 500 mg daily was studied in adults [1]."
+    services.builder.write(plan["build_id"])
+    assert set(models.roles) == {"writer"}
+
+
+def test_answers_stay_on_the_chat_model(services, models):
+    services.memory.add(correct="Prefer cold infusions", topic="marshmallow")
+    models.scripted_calls = []
+    services.answerer.ask("marshmallow")
+    assert models.roles == []  # answers go through the agent's chat turn, which is always the chat model
+
+
 def test_uncovered_section_says_so(services):
     plan = services.builder.plan("mast cell")
     protocol = services.builder.write(plan["build_id"])

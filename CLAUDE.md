@@ -125,7 +125,8 @@ Labs, corrections and secrets live inside `patient-notes\`, so they inherit its 
 
 | Item | Status |
 |---|---|
-| Chat model | PROVISIONAL. Compare Gemma 4 E4B, Qwen3.5 4B and Qwen3.5 9B at M7, including tool calling |
+| Chat model | PROVISIONAL. Gemma 4 E4B for answers and labs, re-checked at M7 with tool calling |
+| Writer model | DECIDED by the developer. Qwen3.5 9B writes protocols. Re-check at M7 with her books |
 | Runtime | DECIDED. llama.cpp `llama-server`, one process at a time, key enforced |
 | Harness | DECIDED. Our own backend on SQLite, no harness |
 | OCR | PROVISIONAL. Test the shortlist at M4; two readers, disagreements flagged |
@@ -202,7 +203,7 @@ Beyond the hard rules above:
 - Never run Claude Code elevated.
 - Never add a git remote.
 - Never add an outside host without the user's approval in chat.
-- Never run a research query automatically. There is no auto-approve.
+- Never run a research query automatically, including monthly refresh. There is no auto-approve.
 - Never fine-tune before testing shows a gap RAG can't fix. Propose it first, with the hardware it needs.
 - Never build the Phase 2 UI before the user approves the proposal.
 

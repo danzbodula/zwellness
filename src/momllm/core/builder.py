@@ -148,6 +148,7 @@ class ProtocolBuilder:
             [{"role": "system", "content": system}, {"role": "user", "content": user}],
             max_tokens=900,
             temperature=0.3,
+            role="writer",
         )
         if "NOTHING USEFUL" in reply:
             return Section(heading=section.heading, note=NOT_COVERED)

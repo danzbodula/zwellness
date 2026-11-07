@@ -29,7 +29,13 @@ class Reading:
 
 class ModelClient(Protocol):
     def chat(
-        self, messages: list[dict], *, max_tokens: int = 1200, temperature: float = 0.4, schema: dict | None = None
+        self,
+        messages: list[dict],
+        *,
+        max_tokens: int = 1200,
+        temperature: float = 0.4,
+        schema: dict | None = None,
+        role: str = "chat",
     ) -> str: ...
 
     def chat_turn(self, messages: list[dict], tools: list[dict]) -> dict: ...
@@ -131,9 +137,15 @@ class LocalModels:
         self.embedder = ModelServer(settings, settings.runtime.embed_port)
 
     def chat(
-        self, messages: list[dict], *, max_tokens: int = 1200, temperature: float = 0.4, schema: dict | None = None
+        self,
+        messages: list[dict],
+        *,
+        max_tokens: int = 1200,
+        temperature: float = 0.4,
+        schema: dict | None = None,
+        role: str = "chat",
     ) -> str:
-        self.gpu.ensure("chat", preset_args(self.settings.models.chat))
+        self.gpu.ensure(role, preset_args(getattr(self.settings.models, role)))
         body: dict = {"messages": messages, "max_tokens": max_tokens, "temperature": temperature}
         if schema:
             body["response_format"] = {"type": "json_schema", "json_schema": {"name": "result", "schema": schema}}

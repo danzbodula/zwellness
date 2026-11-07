@@ -31,6 +31,11 @@ request_timeout_seconds = 600
 [models.chat]
 path = "C:/MomLLM/models/gemma-4-E4B-it-qat-q4_0.gguf"
 
+# Writes protocols. Slower, but better for work that isn't urgent.
+[models.writer]
+path = "C:/MomLLM/models/Qwen3.5-9B-Q4_K_M.gguf"
+gpu_layers = 24
+
 [models.first_reader]
 path = "C:/MomLLM/models/GLM-OCR-Q8_0.gguf"
 mmproj = "C:/MomLLM/models/GLM-OCR-mmproj-Q8_0.gguf"

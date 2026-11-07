@@ -224,7 +224,7 @@ Answers are saved to `C:\MomLLM-Data\eval-answers\`. The script prints totals on
 - [ ] Build the script and score sheet.
 - [ ] Compare 2 to 3 RAG configs: Qwen3-Embedding-0.6B against EmbeddingGemma 2 270M, with and without a reranker.
 - [ ] Compare 2 to 3 system prompts.
-- [ ] Compare Gemma 4 E4B, Qwen3.5 4B and Qwen3.5 9B, using the same retrieved passages and the same tool tasks.
+- [ ] Compare models in both roles, using the same retrieved passages and the same tool tasks: quick answers and labs (Gemma 4 E4B, Qwen3.5 4B), and protocol writing (Qwen3.5 9B, Gemma 4 12B).
 - [ ] Check every herb and formula name in answers, especially general answers that have no book behind them.
 - [ ] Report which scored best.
 - [ ] If the best model still deflects or gives shallow answers after prompt tuning, say so, and compare Gemma 4 12B with partial CPU offload.
@@ -311,7 +311,6 @@ Requirements:
 | What are her note categories? | M4 |
 | Does she have a scanner? | M4 |
 | What's on the developer's list of APIs and sources? | M5a |
-| Should monthly re-research run unattended, using searches she already approved once? That changes rule 6 | M5b |
 | What is "ima" in the reference picture? | M5a |
 | Will Examine or Cochrane license API access? Any keys are entered by the developer | M5a |
 | Which functional lab ranges does she use, and from which source? | M5c |
