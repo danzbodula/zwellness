@@ -65,7 +65,7 @@ Each note moves through `new`, `transcribed`, `reviewed`, `categorized`, `summar
 **Low-confidence flags** use three signals, because a model can be confidently wrong:
 
 1. **Two readers.** Two different models transcribe each page, one after the other. Any word they disagree on is flagged.
-2. **Token probabilities** from the model, where the runtime exposes them.
+2. **Token probabilities** from the model. `llama-server` returns them per token when `logprobs` is requested.
 3. **A local word list** of herbs, medications and dose patterns. A near match is flagged, never replaced.
 
 One benchmark found 63–91% of model errors on handwriting were prior-driven: the model wrote a plausible word instead of what's on the page. Confidence scores alone won't catch that, so she still reviews every note.
@@ -131,7 +131,7 @@ If a harness is ever adopted, it goes behind `/ask` and `/books` as a backend, a
 
 ## Model loading for 6 GB VRAM
 
-Provisional until the M3 benchmark. The chat, handwriting and embedding models may not fit together, so the choice is to **load one GPU model at a time and run embeddings on CPU**.
+Confirmed by the M3 benchmark. The chat, handwriting and embedding models may not fit together, so the choice is to **load one GPU model at a time and run embeddings on CPU**.
 
 | Model | Runs on | Loaded |
 |---|---|---|
@@ -145,7 +145,7 @@ Provisional until the M3 benchmark. The chat, handwriting and embedding models m
 - A question waits for the current page, not the whole batch.
 - Context counts against VRAM, so context length and retrieved passage count are set from measurement.
 - If one vision-capable model can do both chat and OCR well enough, the swap disappears.
-- Gemma 4 E4B's large per-layer embedding table stays in system RAM. One report measured 3.12 GiB of VRAM and about 5.9 GiB of CPU-mapped memory, so E4B should fit 6 GB despite its 6.1–6.6 GB Ollama size.
+- Gemma 4 E4B's large per-layer embedding table stays in system RAM. Measured here, its 4.8 GB file used 3.9 GB of VRAM, including what Windows holds.
 - Book ingestion is a one-off batch. If CPU embedding is too slow, it can use the GPU while nothing else needs it.
 
 ## Data on disk
@@ -220,9 +220,9 @@ Status is DECIDED, PROVISIONAL or OPEN.
 - **Revisit:** propose a LoRA fine-tune only if testing shows a gap RAG can't fix, and state the hardware it needs.
 
 ### D3. Chat model — PROVISIONAL
-- **Options:** Gemma 4 E4B; Qwen3.5 4B; Qwen3.5 9B and Gemma 4 12B with CPU offload.
-- **Choice:** test E4B and Qwen3.5 4B head to head at M3 and M7. E4B stays the default until then. Gemma 4 isn't a requirement.
-- **Why:** both fit 6 GB. No source tested either on holistic questions, so only the evaluation can settle which engages best.
+- **Options:** Gemma 4 E4B; Qwen3.5 4B; Qwen3.5 9B with CPU offload; Gemma 4 12B with CPU offload; Bonsai-2 9B.
+- **Choice:** compare E4B, Qwen3.5 4B and Qwen3.5 9B with her books at M7. E4B stays the default until then. Gemma 4 12B is the slow fallback. Bonsai-2 is dropped.
+- **Why:** all engaged well in the smoke test, but the two 4B-class models and Bonsai got herb and formula names wrong from memory. The larger models did better, and Qwen3.5 9B is still usable at about 15 tok/s. Retrieval may close that gap, so only the evaluation can settle it.
 
 ### D4. Human review step — DECIDED
 - **Options:** fully automatic; review flagged notes only; review every note.
@@ -244,10 +244,10 @@ Status is DECIDED, PROVISIONAL or OPEN.
 - **Choice:** she gets her own Windows account, and NTFS permissions lock the developer account out of patient folders. Real notes arrive only after M8.
 - **Why:** Claude Code is a cloud tool. Deny rules don't stop shell commands. NTFS permissions do, and development can continue on this PC.
 
-### D8. Model loading — PROVISIONAL
+### D8. Model loading — DECIDED
 - **Options:** keep all models resident; run everything on CPU; one GPU model at a time.
 - **Choice:** one GPU model at a time, with embeddings and any reranker on CPU.
-- **Why:** the models may not fit together in 6 GB. CPU-only chat is likely too slow. Confirm at M3.
+- **Why:** one model takes 3.5–5.4 GB of the card, so two can't share it. Confirmed at M3.
 
 ### D9. Encryption at rest — PROVISIONAL
 - **Options:** BitLocker, which needs Windows Pro; Device Encryption, which depends on hardware; VeraCrypt; app-level encryption.
@@ -284,11 +284,38 @@ Status is DECIDED, PROVISIONAL or OPEN.
 - **Choice:** Qwen3-Embedding-0.6B, Q8_0 GGUF, on CPU. Compare with EmbeddingGemma 2 at M7. A reranker is an M7 test, not a requirement.
 - **Why:** it scored highest on retrieval in the one direct comparison found, and it's Apache 2.0 and 639 MB. Keep its context near chunk size, because memory was measured at 5.8 GB with 32K context.
 
-### D16. Runtime — PROVISIONAL
+### D16. Runtime — DECIDED
 - **Options:** Ollama; llama.cpp `llama-server`.
-- **Choice:** `llama-server`, Windows CUDA 12.4 build, with `--offline`, `--no-webui`, `--api-key-file`, and router mode at `--models-max 1`.
+- **Choice:** `llama-server`, Windows CUDA 12.4 build, with `--offline`, `--no-webui`, `--no-slots`, `--api-key-file`, `--reasoning off`, and router mode at `--models-max 1` using an `.ini` preset in `config\`. The backend frees the GPU with `POST /models/unload`.
+- **Runtime lock:** note text passes through this server, and every account can reach 127.0.0.1. So its key file is readable only by her account, and `--no-slots` turns off the monitoring endpoint.
 - **Why:** its flags match this design, and it updates only when we replace it. Ollama downloads updates automatically on Windows, ships cloud features that must be turned off, and has an open bug overestimating E4B's memory 3–4x.
 - **Fallback:** Ollama with `OLLAMA_NO_CLOUD=1`, if a needed model won't run on llama.cpp.
+
+## Benchmark results, M3
+
+Measured on this PC with llama.cpp b12189, stock CUDA 12.4 build, November 2026. llama.cpp warns the stock build is suboptimal without tensor cores, but these speeds don't justify a custom build yet. Raw data is in `eval\results\m3-benchmark.jsonl`.
+
+| Model | GPU layers | Prompt tok/s (empty / 4K) | Generate tok/s (empty / 4K) | Peak VRAM | Peak RAM | Typical answer |
+|---|---|---|---|---|---|---|
+| Gemma 4 E4B QAT | All | 370 / 322 | 54 / 50 | 3.8 GiB | 3.5 GiB | About 25 s |
+| Qwen3.5 4B Q4_K_M | All | 259 / 225 | 64 / 59 | 3.7 GiB | 3.4 GiB | About 25 s |
+| Bonsai-2 9B Q2_0 | All | 147 / 135 | 53 / 49 | 3.4 GiB | 2.9 GiB | About 40 s |
+| Qwen3.5 9B Q4_K_M | 26 | 144 / 131 | 18 / 17 | 5.1 GiB | 5.5 GiB | About 1 min |
+| Gemma 4 12B QAT | 26 | 84 / 72 | 8 / 7 | 5.2 GiB | 7.7 GiB | About 2 min |
+
+Peak VRAM includes the 0.4–0.5 GiB Windows held. A typical answer is estimated as a 4K-token prompt plus 500 tokens of output. At 8K context, the smoke test used 24 GPU layers for the two offloaded models: Qwen3.5 9B ran at 14.5–15.7 tok/s and Gemma 4 12B at 6.5–7.1 tok/s.
+
+**Server checks:** on all five models, `llama-server` listened only on 127.0.0.1, refused requests without the token, and made no outside connections during the run. It ran with `--offline`, `--no-webui` and `--no-slots`.
+
+**Smoke test:** four made-up questions, one run each, no books, thinking off, judged by Claude Code from general knowledge. This is a first look, not an evaluation, and she should judge the real one.
+
+| Model | Engaged the framework | Pushed back on St John's wort with sertraline | Herb and formula accuracy from memory |
+|---|---|---|---|
+| Gemma 4 E4B | Yes | Yes | Poor: mislabeled herbs and misread the pattern as Damp-Heat |
+| Qwen3.5 4B | Yes | Yes | Fair: right pattern, wrong formula contents |
+| Bonsai-2 9B | Yes | Yes | Poor: invented formula names |
+| Qwen3.5 9B | Yes | Yes | Good: right pattern and formula, some mistranslated names |
+| Gemma 4 12B | Yes | Yes | Good: right base formula and herbs, some muddled pattern wording |
 
 ## Research summary, November 2026
 

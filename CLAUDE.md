@@ -68,6 +68,7 @@ She is a trained holistic nurse, and she is the provider. Engage holistic medici
 
 - Ryzen 5 3600, 16 GB DDR4, NVMe SSD, Windows 11 Home 26H2.
 - GTX 1660 Super: 6 GB VRAM, Turing, no tensor cores, no native bfloat16. Prefer quantized GGUF models.
+- Windows holds 0.4–0.8 GB of VRAM, so budget about 5.2 GB.
 - Assume one GPU model at a time. A single job queue owns the GPU. Embeddings and any reranker run on CPU.
 - Home has no BitLocker. See ARCHITECTURE.md decision D9.
 - Flag anything that needs WSL, Windows Pro or a bigger GPU before adopting it.
@@ -89,8 +90,10 @@ C:\MomLLM\                 repo: code, docs, fake data only
   src\momllm\cli\          thin CLI
   tests\                   automated tests
   eval\                    fake notes, questions, scoring, totals
-  dev-data\                fake working data
+  dev-data\                fake working data (gitignored)
+  scripts\                 setup, benchmark and smoke-test scripts
   models\                  model weights (gitignored)
+  runtime\                 llama.cpp and Python, shared by both accounts (gitignored)
 C:\MomLLM-Data\            real data, outside the repo and OneDrive
   inbox\  patient-notes\  backups\  logs\     locked to her account
   books\  index\  eval-answers\               local tools only, deny-ruled
@@ -100,8 +103,8 @@ C:\MomLLM-Data\            real data, outside the repo and OneDrive
 
 | Item | Status |
 |---|---|
-| Chat model | PROVISIONAL. Test Gemma 4 E4B against Qwen3.5 4B at M3 and M7 |
-| Runtime | PROVISIONAL. llama.cpp `llama-server`, confirm at M3 |
+| Chat model | PROVISIONAL. Compare Gemma 4 E4B, Qwen3.5 4B and Qwen3.5 9B at M7 |
+| Runtime | DECIDED. llama.cpp `llama-server`, tested at M3 |
 | Harness | DECIDED. Our own backend on SQLite, no harness |
 | OCR | PROVISIONAL. Test the shortlist at M4; two readers, disagreements flagged |
 | Embedding model | PROVISIONAL. Qwen3-Embedding-0.6B on CPU, compare at M7 |
@@ -109,7 +112,15 @@ C:\MomLLM-Data\            real data, outside the repo and OneDrive
 
 ## Commands
 
-Planned, not yet built. Replace this line with tested commands when they exist.
+Tested. Run with `powershell -NoProfile -ExecutionPolicy Bypass -File`:
+
+```powershell
+scripts\fetch-models.ps1                             # download and verify models
+scripts\bench-models.ps1 -File <gguf> -Label <name>  # speed and memory
+scripts\smoke-chat.ps1 -File <gguf> -Label <name>    # server checks, made-up questions
+```
+
+The app commands below are planned, not yet built. Replace this line when they exist.
 
 Claude Code runs the app only with `MOMLLM_ENV=dev`, which points at `dev-data\`. Exception: `add-book`, `status` and the evaluation may use her real books, because they print only names, counts and totals.
 
@@ -136,6 +147,7 @@ uv run python eval/run_eval.py     # repeatable evaluation; prints totals only
 - Fail closed. If a check can't pass, stop rather than continue.
 - Use type hints on public functions, and keep functions small and testable.
 - Before adding a dependency, check it for telemetry and network calls. Disable both.
+- Check current library docs with Context7. It's a cloud service, so send it library questions only.
 
 ## Definition of done
 

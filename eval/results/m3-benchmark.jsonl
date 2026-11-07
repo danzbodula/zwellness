@@ -1,0 +1,28 @@
+﻿{"label":"Qwen3.5 4B","file":"Qwen3.5-4B-Q4_K_M.gguf","ngl":99,"kind":"prompt","depth":0,"tokens_per_second":259.3,"peak_vram_mib":3814,"baseline_vram_mib":425,"peak_ram_gib":3.39}
+{"label":"Qwen3.5 4B","file":"Qwen3.5-4B-Q4_K_M.gguf","ngl":99,"kind":"generate","depth":0,"tokens_per_second":64.0,"peak_vram_mib":3814,"baseline_vram_mib":425,"peak_ram_gib":3.39}
+{"label":"Qwen3.5 4B","file":"Qwen3.5-4B-Q4_K_M.gguf","ngl":99,"kind":"prompt","depth":4096,"tokens_per_second":225.3,"peak_vram_mib":3814,"baseline_vram_mib":425,"peak_ram_gib":3.39}
+{"label":"Qwen3.5 4B","file":"Qwen3.5-4B-Q4_K_M.gguf","ngl":99,"kind":"generate","depth":4096,"tokens_per_second":58.9,"peak_vram_mib":3814,"baseline_vram_mib":425,"peak_ram_gib":3.39}
+{"label":"Gemma 4 E4B QAT","file":"gemma-4-E4B-it-qat-q4_0.gguf","ngl":99,"kind":"prompt","depth":0,"tokens_per_second":369.7,"peak_vram_mib":3921,"baseline_vram_mib":423,"peak_ram_gib":3.45}
+{"label":"Gemma 4 E4B QAT","file":"gemma-4-E4B-it-qat-q4_0.gguf","ngl":99,"kind":"generate","depth":0,"tokens_per_second":53.9,"peak_vram_mib":3921,"baseline_vram_mib":423,"peak_ram_gib":3.45}
+{"label":"Gemma 4 E4B QAT","file":"gemma-4-E4B-it-qat-q4_0.gguf","ngl":99,"kind":"prompt","depth":4096,"tokens_per_second":321.6,"peak_vram_mib":3921,"baseline_vram_mib":423,"peak_ram_gib":3.45}
+{"label":"Gemma 4 E4B QAT","file":"gemma-4-E4B-it-qat-q4_0.gguf","ngl":99,"kind":"generate","depth":4096,"tokens_per_second":50.0,"peak_vram_mib":3921,"baseline_vram_mib":423,"peak_ram_gib":3.45}
+{"label":"Bonsai-2 9B Q2_0","file":"Ternary-Bonsai-2-9B-Q2_0.gguf","ngl":99,"kind":"prompt","depth":0,"tokens_per_second":146.9,"peak_vram_mib":3467,"baseline_vram_mib":426,"peak_ram_gib":2.86}
+{"label":"Bonsai-2 9B Q2_0","file":"Ternary-Bonsai-2-9B-Q2_0.gguf","ngl":99,"kind":"generate","depth":0,"tokens_per_second":52.6,"peak_vram_mib":3467,"baseline_vram_mib":426,"peak_ram_gib":2.86}
+{"label":"Bonsai-2 9B Q2_0","file":"Ternary-Bonsai-2-9B-Q2_0.gguf","ngl":99,"kind":"prompt","depth":4096,"tokens_per_second":134.8,"peak_vram_mib":3467,"baseline_vram_mib":426,"peak_ram_gib":2.86}
+{"label":"Bonsai-2 9B Q2_0","file":"Ternary-Bonsai-2-9B-Q2_0.gguf","ngl":99,"kind":"generate","depth":4096,"tokens_per_second":49.4,"peak_vram_mib":3467,"baseline_vram_mib":426,"peak_ram_gib":2.86}
+{"label":"Qwen3.5 9B","file":"Qwen3.5-9B-Q4_K_M.gguf","ngl":21,"kind":"prompt","depth":0,"tokens_per_second":139.6,"peak_vram_mib":4530,"baseline_vram_mib":425,"peak_ram_gib":5.57}
+{"label":"Qwen3.5 9B","file":"Qwen3.5-9B-Q4_K_M.gguf","ngl":21,"kind":"generate","depth":0,"tokens_per_second":12.2,"peak_vram_mib":4530,"baseline_vram_mib":425,"peak_ram_gib":5.57}
+{"label":"Qwen3.5 9B","file":"Qwen3.5-9B-Q4_K_M.gguf","ngl":21,"kind":"prompt","depth":4096,"tokens_per_second":130.2,"peak_vram_mib":4530,"baseline_vram_mib":425,"peak_ram_gib":5.57}
+{"label":"Qwen3.5 9B","file":"Qwen3.5-9B-Q4_K_M.gguf","ngl":21,"kind":"generate","depth":4096,"tokens_per_second":10.6,"peak_vram_mib":4530,"baseline_vram_mib":425,"peak_ram_gib":5.57}
+{"label":"Qwen3.5 9B","file":"Qwen3.5-9B-Q4_K_M.gguf","ngl":26,"kind":"prompt","depth":0,"tokens_per_second":144.0,"peak_vram_mib":5206,"baseline_vram_mib":426,"peak_ram_gib":5.52}
+{"label":"Qwen3.5 9B","file":"Qwen3.5-9B-Q4_K_M.gguf","ngl":26,"kind":"generate","depth":0,"tokens_per_second":18.3,"peak_vram_mib":5206,"baseline_vram_mib":426,"peak_ram_gib":5.52}
+{"label":"Qwen3.5 9B","file":"Qwen3.5-9B-Q4_K_M.gguf","ngl":26,"kind":"prompt","depth":4096,"tokens_per_second":130.7,"peak_vram_mib":5206,"baseline_vram_mib":426,"peak_ram_gib":5.52}
+{"label":"Qwen3.5 9B","file":"Qwen3.5-9B-Q4_K_M.gguf","ngl":26,"kind":"generate","depth":4096,"tokens_per_second":17.0,"peak_vram_mib":5206,"baseline_vram_mib":426,"peak_ram_gib":5.52}
+{"label":"Gemma 4 12B QAT","file":"gemma-4-12b-it-qat-q4_0.gguf","ngl":21,"kind":"prompt","depth":0,"tokens_per_second":76.0,"peak_vram_mib":4767,"baseline_vram_mib":466,"peak_ram_gib":7.72}
+{"label":"Gemma 4 12B QAT","file":"gemma-4-12b-it-qat-q4_0.gguf","ngl":21,"kind":"generate","depth":0,"tokens_per_second":6.2,"peak_vram_mib":4767,"baseline_vram_mib":466,"peak_ram_gib":7.72}
+{"label":"Gemma 4 12B QAT","file":"gemma-4-12b-it-qat-q4_0.gguf","ngl":21,"kind":"prompt","depth":4096,"tokens_per_second":72.0,"peak_vram_mib":4767,"baseline_vram_mib":466,"peak_ram_gib":7.72}
+{"label":"Gemma 4 12B QAT","file":"gemma-4-12b-it-qat-q4_0.gguf","ngl":21,"kind":"generate","depth":4096,"tokens_per_second":5.1,"peak_vram_mib":4767,"baseline_vram_mib":466,"peak_ram_gib":7.72}
+{"label":"Gemma 4 12B QAT","file":"gemma-4-12b-it-qat-q4_0.gguf","ngl":26,"kind":"prompt","depth":0,"tokens_per_second":84.0,"peak_vram_mib":5371,"baseline_vram_mib":511,"peak_ram_gib":7.65}
+{"label":"Gemma 4 12B QAT","file":"gemma-4-12b-it-qat-q4_0.gguf","ngl":26,"kind":"generate","depth":0,"tokens_per_second":7.9,"peak_vram_mib":5371,"baseline_vram_mib":511,"peak_ram_gib":7.65}
+{"label":"Gemma 4 12B QAT","file":"gemma-4-12b-it-qat-q4_0.gguf","ngl":26,"kind":"prompt","depth":4096,"tokens_per_second":71.6,"peak_vram_mib":5371,"baseline_vram_mib":511,"peak_ram_gib":7.65}
+{"label":"Gemma 4 12B QAT","file":"gemma-4-12b-it-qat-q4_0.gguf","ngl":26,"kind":"generate","depth":4096,"tokens_per_second":6.8,"peak_vram_mib":5371,"baseline_vram_mib":511,"peak_ram_gib":7.65}

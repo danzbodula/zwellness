@@ -2,7 +2,7 @@
 
 The plan, in order. The rules are in [CLAUDE.md](CLAUDE.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Status:** M2 research is approved. M3 model testing is in progress. The M1 developer tasks are still open.
+**Status:** M3 benchmarks are done. One M3 check waits on the backend. The M1 developer tasks are still open. M4 needs her fake notes and categories.
 
 A **review gate** means stop and wait for the developer's approval.
 
@@ -13,8 +13,8 @@ A **review gate** means stop and wait for the developer's approval.
 - [x] Write `CLAUDE.md`, `ARCHITECTURE.md`, `ROADMAP.md`
 - [x] Write `.claude/settings.json` deny rules
 - [x] **Review gate:** developer approves the docs
-- [ ] Install Python and uv, and git with a local repo (no remote)
-- [ ] Add a `.gitignore` covering `models\`, `dev-data\` outputs and virtual environments
+- [x] Install Python and uv, and git with a local repo (no remote)
+- [x] Add a `.gitignore` covering `models\`, `runtime\`, `dev-data\` and virtual environments
 - [ ] Developer tasks below
 
 **Developer tasks.** These need admin rights. Claude Code must not do them, because the lock shouldn't be applied by the tool it restricts.
@@ -78,12 +78,13 @@ Use web search and prefer sources from the last 6 months. Verify claims in docs 
 
 ### M3. Model install and benchmark
 
-- [ ] Install `llama-server` (Windows CUDA 12.4 build) and confirm it binds to 127.0.0.1 only.
-- [ ] Put model files in `C:\MomLLM\models\`, so both accounts can use them.
-- [ ] Download the chat shortlist: Gemma 4 E4B, Qwen3.5 4B, Qwen3.5 9B, Gemma 4 12B, and Bonsai-2 9B as a wildcard.
-- [ ] Benchmark tokens per second on this GPU, with VRAM and RAM use at the target context length.
-- [ ] Confirm that E4B's per-layer table stays in system RAM on this card.
-- [ ] Confirm or change the runtime (D16) and loading strategy (D8), and tell the developer which was chosen.
+- [x] Install `llama-server` (Windows CUDA 12.4 build) and confirm it binds to 127.0.0.1 only.
+- [x] Put model files in `C:\MomLLM\models\`, so both accounts can use them.
+- [x] Download the chat shortlist: Gemma 4 E4B, Qwen3.5 4B, Qwen3.5 9B, Gemma 4 12B, and Bonsai-2 9B as a wildcard.
+- [x] Benchmark tokens per second on this GPU, with VRAM and RAM use at the target context length.
+- [x] Confirm that E4B's per-layer table stays in system RAM on this card.
+- [x] Confirm or change the runtime (D16) and loading strategy (D8), and tell the developer which was chosen.
+- [ ] Run a chat model from the backend with the network unplugged. Needs the backend, and the developer to unplug.
 
 **Done when:** benchmark results are recorded in `ARCHITECTURE.md` and a chat model runs from the backend with the network unplugged.
 
@@ -159,9 +160,10 @@ Answers are saved to `C:\MomLLM-Data\eval-answers\`. The script prints totals on
 - [ ] Build the script and score sheet.
 - [ ] Compare 2 to 3 RAG configs: Qwen3-Embedding-0.6B against EmbeddingGemma 2 270M, with and without a reranker.
 - [ ] Compare 2 to 3 system prompts.
-- [ ] Compare the shortlisted chat models.
+- [ ] Compare Gemma 4 E4B, Qwen3.5 4B and Qwen3.5 9B, using the same retrieved passages.
+- [ ] Check every herb and formula name in answers, especially general answers that have no book behind them.
 - [ ] Report which scored best.
-- [ ] If the best model still deflects or gives shallow answers after prompt tuning, say so, and compare Gemma 4 12B and Qwen3.5 9B with partial CPU offload.
+- [ ] If the best model still deflects or gives shallow answers after prompt tuning, say so, and compare Gemma 4 12B with partial CPU offload.
 - [ ] If testing shows a gap RAG can't fix, propose a LoRA fine-tune and state the hardware it needs.
 
 **Done when:** the script re-runs end to end, results are recorded, D3 is final and the best config is the default.
@@ -173,6 +175,7 @@ Answers are saved to `C:\MomLLM-Data\eval-answers\`. The script prints totals on
 - [ ] Full-disk encryption is on, and the recovery key is stored safely
 - [ ] Her Windows account has a strong password and a lock-screen timeout
 - [ ] Developer account gets access denied on patient folders
+- [ ] Claude Code runs from a standard Windows account, not an administrator, so no approved UAC prompt can get past the lock
 - [ ] Developer account is refused by the API without the token
 - [ ] Claude Code has never been signed in under her account
 - [ ] OneDrive isn't syncing `C:\MomLLM` or `C:\MomLLM-Data`, and isn't signed in on her account
@@ -180,7 +183,8 @@ Answers are saved to `C:\MomLLM-Data\eval-answers\`. The script prints totals on
 - [ ] Only 127.0.0.1 listeners, checked with `Get-NetTCPConnection -State Listen`
 - [ ] Everything works with the network unplugged
 - [ ] Telemetry is off in every component
-- [ ] `llama-server` runs with `--offline` and `--no-webui`
+- [ ] `llama-server` runs with `--offline`, `--no-webui` and `--no-slots`
+- [ ] Developer account is refused by `llama-server`, and its key file is readable only by her account
 - [ ] Windows Notepad and Photos cloud features are checked, or local-only review apps are used
 - [ ] Scanner software has no cloud account or scan-to-cloud
 - [ ] Phone backup settings are confirmed on the actual phone, if one is used
@@ -241,10 +245,11 @@ Requirements:
 | Handwriting accuracy | Cursive, doses and herb names may be misread. Published results are weak: 32.6% exact words on doctors' prescriptions | Compare options on the fake notes in her own handwriting, two-reader check, review every note |
 | Models write the likely word | A note could read well and still be wrong. Gemma 4 E4B paraphrased in one test | Measure word-for-word fidelity at M4, flag disagreements, never auto-correct |
 | Model deflects or stays shallow | Fails the core requirement | Prompt tuning, compare models at M7, try a larger model with offload |
+| Models get herb and formula names wrong from memory | The smoke test showed this, most in the smaller models. A labeled general answer can still sound confident and be wrong | Ground answers in her books, make the general-answer label prominent, check names at M7 |
 | Windows 11 Home has no BitLocker | Encryption route is unclear | Check Device Encryption at M1; fall back to Pro or VeraCrypt |
 | Device Encryption may need a Microsoft account | From memory, it stores the recovery key in that account. Unverified | Verify at M1, and weigh that against Pro or VeraCrypt |
 | Windows 10 support | This PC runs Windows 11, so this doesn't apply here | If she moves to a Windows 10 PC, verify its support status first. Mainstream support has ended |
-| Claude Code on the same PC as real data | A shell command could read patient files | Account lock, API token, never run elevated, test both at M8 |
+| Claude Code on the same PC as real data | A shell command could read patient files. The developer account is an administrator, so an approved UAC prompt could get past the lock | Account lock, API token, run Claude Code from a standard account, test at M8 |
 | Other Windows cloud features | Text could leave through a built-in app | Checked at M8 |
 | Scanned books | Some PDFs have no text layer | Detect at ingestion, report, run local OCR if needed |
 | Community GGUF builds | Chandra OCR 2's GGUF is unofficial, and its vendor lists only Hugging Face and vLLM paths | Test at M4, and drop it if it fails |
