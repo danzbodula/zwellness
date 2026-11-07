@@ -60,6 +60,13 @@ results_per_source = 5
 timeout_seconds = 30
 user_agent = "MomLLM research tool"
 
+[site_index]
+max_posts_per_site = 1500
+per_page = 25
+delay_seconds = 1.0
+workers = 4
+results = 6
+
 [agent]
 max_steps = 5
 

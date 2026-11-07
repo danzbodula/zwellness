@@ -217,6 +217,33 @@ def sources_unknown(on: bool) -> None:
 
 
 @app.command()
+def crawl(site: list[str] = typer.Option(None, help="Only these sites"), max_posts: int | None = None) -> None:
+    """Download holistic sites' articles so searches run on this PC. Sends no search words."""
+    listing = _call("GET", "/sources")
+    sites = site or [s["name"] for s in listing["sites"] if s["searchable"] and s["weight"] > 0 and s["name"] != "en.wikipedia.org"]
+    typer.echo(f"This downloads articles from {len(sites)} holistic website(s): {', '.join(sites)}")
+    typer.echo("No search words are sent. It waits between requests and follows each site's robots.txt.")
+    typer.echo("The first download takes a while. Later ones fetch only what changed.")
+    if not typer.confirm("Start the download?"):
+        typer.echo("Nothing was downloaded.")
+        return
+    _call("POST", "/sites/crawl", json={"sites": site or None, "max_posts": max_posts})
+    last = -1
+    while True:
+        state = _call("GET", "/sites/crawl")
+        if state["saved"] != last:
+            typer.echo(f"  {state['saved']} article(s) so far")
+            last = state["saved"]
+        if not state["running"]:
+            break
+        time.sleep(5)
+    typer.echo("\nDone:")
+    for domain, progress in state["sites"].items():
+        typer.echo(f"  {domain:<32} {progress['saved']:>5} new or changed  {progress['status']}")
+    typer.echo(f"Articles in the local index: {state['index']['pages']}")
+
+
+@app.command()
 def fp(topic: str) -> None:
     """Quick search, such as: momllm fp "MCAS mast cell". You approve the exact words first."""
     proposal = _call("POST", "/research/proposals", json={"query": topic})
@@ -401,3 +428,7 @@ def status() -> None:
     typer.echo(f"Labs:         {result['labs']}")
     typer.echo(f"Corrections:  {result['corrections']}")
     typer.echo(f"Holistic lean: {result['holistic_lean']}/10. Web search: {result['web_search']}.")
+    index = result["site_index"]
+    when = index["last_download"][:10] or "never"
+    busy = " (downloading now)" if index["downloading"] else ""
+    typer.echo(f"Local site index: {index['articles']} articles, last downloaded {when}{busy}.")

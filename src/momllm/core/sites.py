@@ -1,4 +1,7 @@
-"""The site directory and her source settings: the holistic knob, blocks and allows."""
+"""The site directory and her source settings: the holistic knob, blocks and allows.
+
+No network code here, so patient-side code may use it to filter local search.
+"""
 
 import json
 from urllib.parse import urlsplit
@@ -138,6 +141,11 @@ class SiteDirectory:
 
     def is_allowed_url(self, url: str) -> bool:
         return self.site_weight(urlsplit(url).hostname or "") > 0
+
+    def allowed_site_weights(self) -> dict[str, float]:
+        prefs = self.prefs()
+        weights = {domain: self.site_weight(domain, prefs) for domain in self.sites}
+        return {domain: w for domain, w in weights.items() if w > 0}
 
     def listing(self) -> dict:
         prefs = self.prefs()

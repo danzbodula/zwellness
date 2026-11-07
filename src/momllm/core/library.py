@@ -71,7 +71,9 @@ class Passage:
     url: str = ""
 
 
-SHELVES = ["Books", "Supplements", "Conditions", "Protocols", "Safety and Interactions", "Labs and Biomarkers"]
+SHELVES = [
+    "Books", "Supplements", "Conditions", "Protocols", "Safety and Interactions", "Labs and Biomarkers", "Websites",
+]  # fmt: skip
 
 
 class BookError(AppError):
@@ -214,11 +216,21 @@ def chunk_text(text: str, size: int) -> list[str]:
     return chunks
 
 
+def _interleave(first: list[Passage], second: list[Passage]) -> list[Passage]:
+    merged: list[Passage] = []
+    for pair in zip(first, second):
+        merged.extend(pair)
+    longer = first if len(first) > len(second) else second
+    merged.extend(longer[min(len(first), len(second)) :])
+    return merged
+
+
 class Library:
-    def __init__(self, settings: Settings, models: ModelClient) -> None:
+    def __init__(self, settings: Settings, models: ModelClient, site_index=None) -> None:
         self.settings = settings
         self.config = settings.library
         self.models = models
+        self.site_index = site_index  # the local copy of holistic sites, searched on this PC
         settings.books_dir.mkdir(parents=True, exist_ok=True)
         settings.index_path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as db:
@@ -356,6 +368,11 @@ class Library:
     def search(self, question: str, shelf: str | None = None) -> tuple[list[Passage], bool]:
         """Hybrid search: keywords catch exact Latin names and drugs, vectors catch meaning."""
         passages, covered = self._search(question)
+        if self.site_index is not None:
+            site_passages, site_covered = self.site_index.search(question)
+            first, second = (passages, site_passages) if covered or not site_covered else (site_passages, passages)
+            passages = _interleave(first, second)[: self.config.top_k + 2]
+            covered = covered or site_covered
         if shelf in SHELVES:
             passages = [p for p in passages if p.shelf == shelf]
         return passages, covered and bool(passages)

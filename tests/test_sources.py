@@ -5,7 +5,7 @@ from conftest import FakeResponse
 from momllm.core.errors import NotAllowed
 from momllm.core.research.connectors import holistic_sites, web
 from momllm.core.research.http import ResearchClient, SourceUnavailable
-from momllm.core.research.sites import SiteDirectory, weight
+from momllm.core.sites import SiteDirectory, weight
 
 
 @pytest.fixture

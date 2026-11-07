@@ -26,12 +26,13 @@ No patient data ever leaves this machine. These rules are non-negotiable. The de
 4. **Develop on fake data only.** Use `dev-data\` and `eval\`. *A bug can't leak what was never there.*
 5. **The model never touches the network.** It runs offline and acts only through tools. *A model can't leak what it can't send.*
 6. **Research goes out only as a generic topic she approved, word for word.** No names, numbers, dates or lab values. It reaches only sources and sites her settings allow, and only where a site's robots.txt allows automated access. *Every outbound query is a path off the machine, so each one is checked, approved and logged.*
-7. **Keep patient data and the network apart in code.** Anything holding notes or labs gets no research client. It can only propose a topic for her to approve. *A filter can fail. A missing connection can't.*
-8. **Bind every service to 127.0.0.1,** never 0.0.0.0. *Anything wider exposes patient data to the network.*
-9. **Keep real data in `C:\MomLLM-Data` only.** Never in the repo, OneDrive or any synced folder. *Sync is an upload.*
-10. **Keep patient content out of logs, errors and file names.** Use opaque IDs. *Logs get pasted into debugging sessions.*
-11. **No telemetry, CDN assets or cloud AI at runtime.** *Each one is an unapproved path off the machine.*
-12. **Admit no real note or lab until the M8 hardening checklist passes.** *Encryption and the account lock must exist first.*
+7. **The local site index downloads only when she starts it.** It fetches articles from allowed holistic sites, sends no search words, respects robots.txt, and waits between requests. Searching it never leaves the machine. *A download that carries no topic reveals nothing about her work.*
+8. **Keep patient data and the network apart in code.** Anything holding notes or labs gets no research client. It can only propose a topic for her to approve. *A filter can fail. A missing connection can't.*
+9. **Bind every service to 127.0.0.1,** never 0.0.0.0. *Anything wider exposes patient data to the network.*
+10. **Keep real data in `C:\MomLLM-Data` only.** Never in the repo, OneDrive or any synced folder. *Sync is an upload.*
+11. **Keep patient content out of logs, errors and file names.** Use opaque IDs. *Logs get pasted into debugging sessions.*
+12. **No telemetry, CDN assets or cloud AI at runtime.** *Each one is an unapproved path off the machine.*
+13. **Admit no real note or lab until the M8 hardening checklist passes.** *Encryption and the account lock must exist first.*
 
 ### Protection layers, strongest first
 
@@ -160,6 +161,7 @@ uv run momllm fp "<topic>"              # quick search, approved word for word
 uv run momllm sources                   # see sources, the holistic lean, and blocks
 uv run momllm sources lean <0-10>       # turn the holistic knob
 uv run momllm sources block <name>      # block a source, site or category
+uv run momllm crawl                     # download holistic sites for local search
 uv run momllm protocol "<topic>"        # research a topic, write an article, ask before saving
 uv run momllm disagree <name> "<why>"   # dispute a draft, research alternatives, rewrite
 uv run momllm protocols [<name>]        # read the library and drafts

@@ -75,6 +75,11 @@ class SourceSetting(BaseModel):
     unknown_sites: bool | None = None
 
 
+class CrawlRequest(BaseModel):
+    sites: list[str] | None = None
+    max_posts: int | None = None
+
+
 class NewCorrection(BaseModel):
     correct: str
     wrong: str = ""
@@ -200,6 +205,14 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
         if body.unknown_sites is not None:
             sites.set_unknown(body.unknown_sites)
         return sites.listing()
+
+    @app.get("/sites/crawl")
+    def crawl_status() -> dict:
+        return services.crawler.status()
+
+    @app.post("/sites/crawl")
+    def start_crawl(body: CrawlRequest) -> dict:
+        return services.crawler.start(body.sites, body.max_posts)
 
     @app.post("/research/proposals")
     def propose(body: SearchProposal) -> dict:

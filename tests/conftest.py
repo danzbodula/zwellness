@@ -12,7 +12,7 @@ import pytest
 from momllm.config import Settings, load_settings
 from momllm.core.llm import Reading
 from momllm.core.research.http import SourceUnavailable
-from momllm.core.research.sites import SiteDirectory
+from momllm.core.sites import SiteDirectory
 from momllm.core.services import Services, build_services
 
 
@@ -85,7 +85,10 @@ def make_settings(tmp_path: Path, hardening_passed: bool = True) -> Settings:
     pipeline = settings.pipeline.model_copy(update={"stable_seconds": -1, "watch_inbox": False})
     # The fake embeddings are bags of words, so they score far lower than a real model.
     library = settings.library.model_copy(update={"coverage_min_similarity": 0.1})
-    return settings.model_copy(update={"environment": environment, "pipeline": pipeline, "library": library})
+    site_index = settings.site_index.model_copy(update={"delay_seconds": 0, "workers": 2})
+    return settings.model_copy(
+        update={"environment": environment, "pipeline": pipeline, "library": library, "site_index": site_index}
+    )
 
 
 @pytest.fixture
@@ -120,6 +123,9 @@ class FakeResearchClient:
 
     def search_keys(self) -> dict:
         return {}
+
+    def crawl_delay(self, url: str) -> float:
+        return 0.0
 
     def post(self, url: str, body: dict, headers: dict | None = None) -> FakeResponse:
         self.requests.append((url, body))

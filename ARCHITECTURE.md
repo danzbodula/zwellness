@@ -85,6 +85,19 @@ Websites are read only where robots.txt allows automated access. A site that ref
 
 Scraping a search engine's results pages isn't used. It breaks those engines' terms, and they block it.
 
+### Local site index
+
+A local copy of the holistic sites' articles, searched entirely on this PC.
+
+- **Download:** `momllm crawl` reads each allowed site's public WordPress API, 25 articles at a time. It waits between requests, honors robots.txt and its crawl delay, and sends no search words. Later runs fetch only articles changed since the last one. It runs only when she starts it.
+- **Search:** keyword search with SQLite full-text search, weighting titles above body text. Embedding every article on this CPU would take about a day, while keywords take milliseconds. Each article is split into chunks, so results are passages rather than whole pages.
+- **Use:** every shelf search also searches the index: questions, lab interpretation and protocol writing. Her knob and block list apply, so a blocked site is never returned.
+- **Coverage:** a passage counts as covering a question when it contains most of the question's meaningful words.
+- **Where:** `index\sites.sqlite`. It holds public articles and no patient data.
+- **Model cleanup:** the model server is tied to the backend with a Windows job object, so closing the backend window always frees the graphics card.
+
+First download, 7 November 2026: 12,822 articles from 16 sites in 14 minutes, 410 MB. NDNR's robots.txt refused the article list, and Weston A. Price redirected to an insecure address, so both were skipped. Questions answered from the index took 25–37 seconds, with every source a holistic site, and no search words left the PC.
+
 ### Research boundary
 
 - **Research jobs hold no patient data.** They see only the topic she approved.

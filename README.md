@@ -40,6 +40,8 @@ uv run momllm serve
 | `momllm sources block <name>` | Blocks a source, website or category, such as `contested` |
 | `momllm sources allow <name>` | Allows it again |
 | `momllm sources unknown true` | Lets web search read websites that aren't in the directory |
+| `momllm crawl` | Downloads the holistic sites' articles for local search. Sends no search words. Later runs fetch only changes |
+| `momllm crawl --site chriskresser.com --max-posts 200` | The same, for chosen sites, with a limit |
 | `momllm protocol "insulin resistance"` | Proposes searches for your approval, writes an article, and asks before saving |
 | `momllm protocol "MCAS" --focus "adult"` | The same, with a focus |
 | `momllm disagree <name> "why it's wrong"` | Remembers the objection, proposes alternative searches, and rewrites the draft |

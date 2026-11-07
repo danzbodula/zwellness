@@ -13,8 +13,11 @@ from momllm.core.memory import CorrectionStore
 from momllm.core.notes import NoteStore, Status
 from momllm.core.pipeline import Pipeline
 from momllm.core.protocols import ProtocolLibrary
+from momllm.core.research.crawler import SiteCrawler
 from momllm.core.research.desk import ResearchDesk
 from momllm.core.research.http import ResearchClient
+from momllm.core.site_index import SiteIndex
+from momllm.core.sites import SiteDirectory
 
 
 @dataclass
@@ -31,6 +34,8 @@ class Services:
     labs: LabDesk
     desk: ResearchDesk
     builder: ProtocolBuilder
+    site_index: SiteIndex
+    crawler: SiteCrawler
 
     def status(self) -> dict:
         """Health and counts only. Nothing here may contain patient or book content."""
@@ -58,6 +63,11 @@ class Services:
             "searches_waiting": len(self.desk.list("waiting")),
             "holistic_lean": self.desk.sites.prefs().lean,
             "web_search": "ready" if self.desk.client.search_keys() else "needs a key",
+            "site_index": {
+                "articles": (index := self.site_index.summary())["pages"],
+                "last_download": index["last_crawl"],
+                "downloading": self.crawler.running,
+            },
         }
 
     def close(self) -> None:
@@ -70,16 +80,20 @@ def build_services(
     settings: Settings, models: ModelClient | None = None, research_client: ResearchClient | None = None
 ) -> Services:
     models = models or LocalModels(settings)
+    client = research_client or ResearchClient(settings, SiteDirectory(settings))
     store = NoteStore(settings.notes_dir)
     jobs = JobQueue()
     pipeline = Pipeline(settings, store, models, jobs)
-    library = Library(settings, models)
+    site_index = SiteIndex(settings, client.sites)
+    library = Library(settings, models, site_index)
     protocols = ProtocolLibrary(settings.protocols_dir)
     memory = CorrectionStore(settings.memory_path)
     answerer = Answerer(settings, library, protocols, memory, models)
     labs = LabDesk(settings, library, protocols, memory, models)
-    desk = ResearchDesk(settings, library, research_client)
+    desk = ResearchDesk(settings, library, client)
     builder = ProtocolBuilder(settings, library, protocols, memory, models, desk)
+    crawler = SiteCrawler(settings, client, site_index)
     return Services(
-        settings, models, store, jobs, pipeline, library, protocols, memory, answerer, labs, desk, builder
-    )
+        settings, models, store, jobs, pipeline, library, protocols, memory, answerer, labs, desk, builder,
+        site_index, crawler,
+    )  # fmt: skip

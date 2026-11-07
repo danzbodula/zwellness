@@ -55,7 +55,10 @@ def _imports(path: Path) -> list[str]:
     return names
 
 
-PATIENT_MODULES = ["pipeline", "labs", "notes", "memory", "answers", "agent", "tools", "flags", "claims"]
+PATIENT_MODULES = [
+    "pipeline", "labs", "notes", "memory", "answers", "agent", "tools", "flags", "claims",
+    "library", "site_index", "sites",
+]  # fmt: skip
 
 
 @pytest.mark.parametrize("module", PATIENT_MODULES)
@@ -116,6 +119,17 @@ def test_every_source_has_a_connector():
     from momllm.core.research.connectors import CONNECTORS
 
     assert set(load_settings("dev").sources()) <= set(CONNECTORS)
+
+
+def test_crawl_only_starts_from_her_command():
+    """No scheduler, timer or startup hook may start a download."""
+    for path in SRC.rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        if "crawler.start(" in text or ".crawl_site(" in text:
+            assert path.name in {"app.py", "crawler.py"}, path
+    app = (SRC / "api/app.py").read_text(encoding="utf-8")
+    assert app.count("crawler.start(") == 1
+    assert "lifespan" in app and "crawler" not in app.split("async def lifespan")[1].split("app = FastAPI")[0]
 
 
 def test_no_auto_approve_exists():

@@ -132,7 +132,7 @@ Needs the books folder and formats.
 - [x] Build the site directory, which labels sites as holistic, research, conventional or contested.
 - [x] Build the knob: holistic lean from 0 to 10, and block or allow any source, site or category.
 - [ ] Add the sources on the developer's list.
-- [ ] Optional: build a local index of the holistic sites, so searches never leave the machine.
+- [x] Build a local index of the holistic sites, so searches never leave the machine. `crawl` downloads politely and incrementally, and every shelf search uses it. First download: 12,822 articles.
 
 **Done when:** `fp` searches approved sources, results land on shelves with evidence labels, and guard tests prove patient-handling code has no research client.
 

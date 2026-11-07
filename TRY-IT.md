@@ -35,7 +35,17 @@ momllm sources block pubmed
 
 You can block a single website, a source such as `pubmed`, or a whole category: `holistic`, `research`, `conventional` or `contested`. Allowing one website overrides a blocked category for just that site.
 
-## 3. Quick search
+## 3. Download the holistic sites, once
+
+```
+momllm crawl
+```
+
+This copies articles from the holistic websites onto this PC, so searching them never leaves the computer. It sends no search words, waits between requests, and follows each site's rules. The first run takes a while. Run it again monthly to pick up new articles, and later runs only fetch what changed.
+
+After that, `ask`, `interpret` and `protocol` all search the local copy automatically, with no approval prompts, because nothing goes out.
+
+## 4. Quick search of the live web
 
 ```
 momllm fp "berberine insulin resistance"
@@ -48,7 +58,7 @@ It shows the exact words before anything leaves the computer. Type `y` to send o
 
 Try typing a patient detail, such as `momllm fp "my client ferritin 18"`, and watch it refuse.
 
-## 4. Ask a question
+## 5. Ask a question
 
 ```
 momllm ask "How might berberine help insulin resistance, and what should I watch for?"
@@ -56,7 +66,7 @@ momllm ask "How might berberine help insulin resistance, and what should I watch
 
 Answers cite sources with their labels. If nothing on the shelves covers the question, it says so and gives a labeled general answer.
 
-## 5. Build a protocol
+## 6. Build a protocol
 
 ```
 momllm protocol "insulin resistance"
@@ -81,7 +91,7 @@ momllm protocols insulin-resistance      read one, and save it if it's a draft
 momllm refresh                           re-research anything older than a month
 ```
 
-## 6. Labs
+## 7. Labs
 
 ```
 momllm labs --text "FAKE: Fasting insulin 19 uIU/mL (2-20); Fasting glucose 104 mg/dL (70-99); HbA1c 5.9 % (4.0-5.6)" --context "Tired after meals"
@@ -94,7 +104,7 @@ momllm labs-ok <lab-id>
 momllm interpret <lab-id>
 ```
 
-## 7. Teach it
+## 8. Teach it
 
 ```
 momllm correct "Always pair berberine with food, and start low." --topic "berberine"

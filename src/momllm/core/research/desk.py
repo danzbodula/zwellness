@@ -15,7 +15,7 @@ from momllm.core.library import Library
 from momllm.core.research.connectors import CONNECTORS
 from momllm.core.research.gate import check_query
 from momllm.core.research.http import ResearchClient
-from momllm.core.research.sites import SiteDirectory
+from momllm.core.sites import SiteDirectory
 
 log = logging.getLogger("momllm")
 

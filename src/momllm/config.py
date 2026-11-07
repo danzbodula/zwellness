@@ -84,6 +84,14 @@ class AgentSettings(BaseModel):
     max_steps: int
 
 
+class SiteIndexSettings(BaseModel):
+    max_posts_per_site: int
+    per_page: int
+    delay_seconds: float
+    workers: int
+    results: int
+
+
 class ProtocolSection(BaseModel):
     heading: str
     ask: str
@@ -113,6 +121,7 @@ class Settings(BaseModel):
     pipeline: PipelineSettings
     library: LibrarySettings
     research: ResearchSettings
+    site_index: SiteIndexSettings
     agent: AgentSettings
     protocols: ProtocolSettings
 
@@ -153,6 +162,10 @@ class Settings(BaseModel):
     def memory_path(self) -> Path:
         """Inside patient-notes, because a correction may mention a case."""
         return self.notes_dir / ".memory" / "corrections.sqlite"
+
+    @property
+    def site_index_path(self) -> Path:
+        return self.data_root / "index" / "sites.sqlite"
 
     @property
     def research_path(self) -> Path:

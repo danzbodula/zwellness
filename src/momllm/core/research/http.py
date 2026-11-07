@@ -12,7 +12,7 @@ import httpx
 
 from momllm.config import Settings
 from momllm.core.errors import AppError
-from momllm.core.research.sites import SiteDirectory
+from momllm.core.sites import SiteDirectory
 
 MAX_REDIRECTS = 3
 MAX_PAGE_BYTES = 3_000_000
@@ -61,6 +61,14 @@ class ResearchClient:
                 parser.disallow_all = True
             self._robots[origin] = parser
         return parser.can_fetch(self.user_agent, url)
+
+    def crawl_delay(self, url: str) -> float:
+        """The wait a site asks for in robots.txt, or zero."""
+        self._robots_allow(url)
+        parts = urlsplit(url)
+        parser = self._robots.get(f"{parts.scheme}://{parts.netloc}")
+        delay = parser.crawl_delay(self.user_agent) if parser else None
+        return float(delay or 0)
 
     def get(self, url: str, params: dict | None = None, headers: dict | None = None) -> httpx.Response:
         """Follows a few redirects by hand, checking every hop."""
