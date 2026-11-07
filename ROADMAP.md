@@ -20,8 +20,8 @@ A **review gate** means stop and wait for the developer's approval.
 **Developer tasks.** These need admin rights. Claude Code must not do them, because the lock shouldn't be applied by the tool it restricts.
 
 - [ ] Check encryption support: Settings, Privacy & security, Device encryption. If it's missing, open `msinfo32` as admin and read "Device Encryption Support". Record the result in D9.
-- [ ] Create a standard local Windows account for her.
-- [ ] Create the data folders and lock the patient ones, in an elevated PowerShell:
+- [x] Create a standard local Windows account for her. The account is named `mom`.
+- [x] Create the data folders and lock the patient ones, in an elevated PowerShell:
 
 ```powershell
 $her = "HER_ACCOUNT_NAME"
@@ -36,7 +36,7 @@ foreach ($f in "inbox", "patient-notes", "backups", "logs") {
 }
 ```
 
-- [ ] Test the lock from your normal, non-elevated account. This must say access is denied:
+- [x] Test the lock from your normal, non-elevated account. This must say access is denied:
 
 ```powershell
 Get-ChildItem C:\MomLLM-Data\patient-notes
