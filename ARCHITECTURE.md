@@ -4,47 +4,109 @@ Design detail and decision records. The rules are in [CLAUDE.md](CLAUDE.md). The
 
 ## Components
 
+The target is the "Functional Health Extension" reference picture: an isolated model, an agent loop, custom tools, external research and a knowledge base. Ours differs in one way that matters: the model is local, not rented, and patient data has no route to the research side.
+
 ```mermaid
-flowchart TB
-    subgraph FE["Front ends: no logic"]
-        CLI["CLI: momllm"]
-        UI["Phase 2 UI"]
+flowchart LR
+    subgraph M["1. The model"]
+        LLM["Local LLM<br/>no internet, no file access"]
     end
 
-    API["Local API on 127.0.0.1<br/>token required"]
-
-    subgraph CORE["Backend core"]
-        PIPE["Notes pipeline<br/>watch, OCR, review,<br/>categorize, summarize"]
-        LIB["Library<br/>ingestion, retrieval, answers"]
-        QUEUE["GPU job queue"]
+    subgraph T["2. The tools"]
+        S["fp_search"]
+        P["fp_protocol"]
+        L["fp_protocols"]
+        V["fp_save"]
     end
 
-    subgraph RUN["llama-server on 127.0.0.1"]
-        CHAT["Chat model: GPU"]
-        HW["Handwriting model: GPU"]
+    subgraph R["3. The research"]
+        GATE["Outbound gate<br/>topic only, approved, logged"]
+        SRC["ClinicalTrials.gov, PubMed,<br/>Europe PMC, NIH ODS,<br/>RxNorm, openFDA, supp.ai"]
     end
 
-    EMB["Embedding model: CPU"]
-    CONF["Config files"]
-
-    subgraph DATA["C:\MomLLM-Data"]
-        NOTES["inbox, patient-notes"]
-        BOOKS["books, index"]
+    subgraph K["4. Knowledge base"]
+        SHELVES["Shelves"]
+        LIBRARY["Protocol library"]
+        MEM["Her corrections"]
     end
 
-    CLI --> API
-    UI --> API
-    API --> PIPE
-    API --> LIB
-    PIPE --> QUEUE
-    LIB --> QUEUE
-    QUEUE --> CHAT
-    QUEUE --> HW
-    LIB --> EMB
-    PIPE --> NOTES
-    LIB --> BOOKS
-    CONF --> CORE
+    subgraph PT["Patient side: no network"]
+        NOTES["Notes pipeline"]
+        LABS["Lab interpretation"]
+    end
+
+    LLM <-->|"agent loop"| T
+    S --> SHELVES
+    L --> LIBRARY
+    V --> LIBRARY
+    P --> GATE
+    S --> GATE
+    GATE --> SRC
+    SRC -->|"pages"| SHELVES
+    MEM --> LLM
+    LABS --> LLM
+    NOTES --> LLM
+    LABS -.->|"proposes a topic for approval"| GATE
 ```
+
+The front ends sit on top of all this: the CLI and Phase 2 UI call a local API on 127.0.0.1 with a token, and a single job queue owns the GPU.
+
+### How the four tools work
+
+| Tool | Does | Reaches outside? |
+|---|---|---|
+| `fp_search(query, sources?)` | Searches shelves. Approved searches also hit sources and shelve the results | Only after approval |
+| `fp_protocol(query, focus?)` | Gathers material across shelves and approved sources, then drafts a protocol | Only after approval |
+| `fp_protocols(name?)` | Reads the saved library | No |
+| `fp_save(name, content)` | Saves a draft for her to review. Only her yes moves it to the library | No |
+
+The model can only ask. When it wants outside research, the request becomes a proposal she approves word for word. The model itself has no way to send anything.
+
+### Research boundary
+
+- **Research jobs hold no patient data.** They see only the topic she approved.
+- **Patient jobs hold no research client.** Notes and labs code can't import it, and a guard test enforces that. It can only propose a topic, which she reads before anything runs.
+- **The gate** rejects standalone numbers, dates, emails, overlong queries and non-allowlisted hosts. `B12`, `D3` and `omega-3` pass, because they're names.
+- **Approval is per query**, shown word for word. There is no auto-approve.
+- **Every query is logged** locally, with the time, sources and result counts.
+- **Fetched text is untrusted.** It's wrapped as data and never followed as instructions.
+- **A blocked source reports "unavailable".** It's never worked around.
+
+### Protocols
+
+1. She names a topic, such as MCAS or insulin resistance.
+2. The system proposes searches, and she approves them.
+3. Results land on shelves, and the model writes offline from retrieved passages, one section at a time, to fit the context limit.
+4. Code checks the draft: every claim needs a citation, and every dose must appear in its cited passage.
+5. She reads the article. It has a title, numbered sections, plain bullets, and a clickable source with its evidence label under each claim.
+6. If she disagrees, the objection goes to memory, alternative searches are proposed for approval, and the section is rewritten. This repeats until she's satisfied. Old versions are kept.
+7. She's asked whether to save it. Nothing enters the library without her yes, and the model can only make drafts.
+8. Saved protocols are guidance. Drafts aren't.
+
+Files live in `protocols\` as JSON, Markdown and self-contained HTML, with drafts in `protocols\.drafts\`. Protocols are generic and hold no patient data, so they live outside the patient lock.
+
+### Monthly re-research
+
+Each protocol stores its searches and the date they last ran. `status` counts what's older than 30 days, and `refresh` re-proposes those same searches for approval. If nothing new comes back, the date is updated and nothing else changes. If new sources appear, an updated draft lists every new and removed claim, and she's asked whether to save it.
+
+Refresh doesn't run unattended, because rule 6 requires approval of every search. Running it on a schedule would need that rule changed.
+
+### Labs
+
+1. She submits a text PDF or typed values, with optional context such as symptoms and medications.
+2. The model extracts name, value, unit and range. Code checks every value against the source text and flags any that aren't there.
+3. She reviews the values. Nothing is interpreted before that.
+4. Interpretation runs offline from shelves, approved protocols and her corrections: patterns, reasoning, suggested treatments, citations and a safety note.
+5. If research would help, it proposes a generic topic. Any resulting search runs as a separate job with no access to the labs.
+
+### Correction memory
+
+- `correct` stores what was suggested, what's wrong and what's right, with its topic.
+- Relevant corrections are added to every later prompt, and they outrank all sources.
+- Answers show which corrections were applied.
+- A correction about a protocol marks it as needing an update.
+- She can list, edit and delete them.
+- They live inside the patient lock, because a correction may mention a case.
 
 ## Data flows
 
@@ -118,8 +180,27 @@ Long tasks return a job ID.
 | POST | `/notes/{id}/categorize` | Assign a category; refused unless reviewed |
 | POST | `/notes/{id}/summarize` | Summarize; refused unless reviewed |
 | POST | `/ask` | Answer, citations, coverage flag, safety note |
-| GET | `/books` | Books and their parse status |
-| POST | `/books` | Add a book |
+| GET | `/books` | Books, saved pages and research on shelves |
+| POST | `/books` | Add a book or saved page to a shelf |
+| POST | `/research/proposals` | Check a query with the gate and hold it for approval |
+| GET | `/research/proposals` | Queries waiting for approval |
+| POST | `/research/proposals/{id}/approve` | Run one approved query |
+| POST | `/protocols/build` | Propose the searches for a topic |
+| POST | `/protocols/build/{id}/write` | Draft the protocol from approved research |
+| GET | `/protocols`, `/protocols/{name}` | Read the library and drafts |
+| POST | `/protocols/{name}/keep` | Save a draft to the library, on her yes |
+| DELETE | `/protocols/{name}/draft` | Discard a draft |
+| POST | `/protocols/{name}/disagree` | Remember her objection and propose alternatives |
+| POST | `/protocols/{name}/revise` | Rewrite around her objection |
+| GET | `/protocols/refresh/due` | Protocols due for re-research |
+| POST | `/protocols/{name}/refresh` | Propose the same searches again |
+| POST | `/protocols/refresh/{id}/finish` | Compare, and make an updated draft if anything is new |
+| POST | `/labs` | Submit labs for extraction |
+| GET | `/labs/{id}` | Extracted values and flags |
+| PUT | `/labs/{id}/values` | Save reviewed values |
+| POST | `/labs/{id}/interpret` | Interpret reviewed labs |
+| GET, POST | `/corrections` | List or add corrections |
+| PUT, DELETE | `/corrections/{id}` | Edit or remove a correction |
 | GET | `/jobs/{id}` | Progress of a long task |
 | GET | `/status` | Health, loaded model, queue, counts |
 
@@ -141,7 +222,7 @@ Confirmed by the M3 benchmark. The chat, handwriting and embedding models may no
 | Reranker, if used | CPU | For each question |
 
 - A single job queue in the backend owns the GPU, so OCR and chat never compete for VRAM.
-- The runtime is `llama-server` in router mode with `--models-max 1` (D16).
+- The backend starts and stops one `llama-server` at a time (D16).
 - A question waits for the current page, not the whole batch.
 - Context counts against VRAM, so context length and retrieved passage count are set from measurement.
 - If one vision-capable model can do both chat and OCR well enough, the swap disappears.
@@ -155,7 +236,8 @@ Confirmed by the M3 benchmark. The chat, handwriting and embedding models may no
 | `C:\MomLLM\` | Code, docs, config, fake data | Both accounts | Full-disk |
 | `C:\MomLLM\models\` | Model weights, gitignored | Both accounts | Full-disk |
 | `C:\MomLLM-Data\inbox\` | New scans | Her account only | Full-disk |
-| `C:\MomLLM-Data\patient-notes\` | Scans and all derived records | Her account only | Full-disk |
+| `C:\MomLLM-Data\patient-notes\` | Scans, derived records, labs, corrections and secrets | Her account only | Full-disk |
+| `C:\MomLLM-Data\protocols\` | Saved protocols, with no patient data | Local tools, deny-ruled | Full-disk |
 | `C:\MomLLM-Data\logs\` | App logs, no patient content by rule | Her account only | Full-disk |
 | `C:\MomLLM-Data\backups\` | Staging for backups | Her account only | Full-disk, plus the backup itself |
 | `C:\MomLLM-Data\books\` | Her library | Local tools, deny-ruled | Full-disk |
@@ -182,36 +264,16 @@ The watcher waits until a new file stops growing, gives it a note ID, moves it t
 
 **Phase 1 review** opens the scan in an image viewer and the transcription in a text editor. **Phase 2 review** is one side-by-side screen. The M8 checklist confirms the viewer and editor have no cloud features.
 
-### If a phone is used
-
-A spare phone with no accounts signed in is cleanest. Turning off backup on her everyday phone stops it for her personal photos too. Menu names vary by version, so re-check these on the actual phone at M8.
-
-**iPhone**
-1. Settings, your name, iCloud, Photos: turn sync off.
-2. Google Photos, if installed: profile picture, Photos settings, Backup: turn off.
-3. OneDrive, if installed: Settings, Camera Upload: turn off.
-4. Connect by USB cable, unlock the phone and tap Trust.
-5. In File Explorer, open Apple iPhone, Internal Storage, DCIM. Copy the photos to `inbox\`.
-6. Delete them from the phone, then from Recently Deleted.
-
-**Android**
-1. Google Photos: profile picture, Photos settings, Backup: turn off.
-2. OneDrive, if installed: Me, Settings, Camera Upload: turn off.
-3. Turn off any manufacturer gallery sync, such as Samsung Cloud.
-4. Connect by USB cable and choose File Transfer on the phone.
-5. In File Explorer, open the phone's DCIM\Camera folder. Copy the photos to `inbox\`.
-6. Delete them from the phone, then from Trash.
-
-Never move note photos by email, text message or a cloud link.
+Phone capture is out of scope. Never move scans by email, text message or a cloud link.
 
 ## Decision records
 
 Status is DECIDED, PROVISIONAL or OPEN.
 
-### D1. Local-only — DECIDED
-- **Options:** cloud APIs; hybrid local and cloud; fully local.
-- **Choice:** fully local and offline at runtime. Installs and model downloads may use the internet.
-- **Why:** patient data may never leave the machine. A hybrid would need perfect routing every time. Smaller models are the accepted cost.
+### D1. Local model, approved research — DECIDED, revised
+- **Options:** cloud APIs; hybrid local and cloud; fully offline; local model with approved topic-only research.
+- **Choice:** the model and all patient data stay local. Research tools may reach allowlisted public sources with a generic topic she approved word for word.
+- **Why:** patient data may never leave the machine, which remains absolute. The developer wants live research, as in the reference picture, and a search for "MCAS mast cell" carries no patient data. Fully offline was the original choice and was changed by the developer in chat.
 
 ### D2. RAG over fine-tuning — DECIDED
 - **Options:** fine-tune on her books; RAG; both.
@@ -286,10 +348,36 @@ Status is DECIDED, PROVISIONAL or OPEN.
 
 ### D16. Runtime — DECIDED
 - **Options:** Ollama; llama.cpp `llama-server`.
-- **Choice:** `llama-server`, Windows CUDA 12.4 build, with `--offline`, `--no-webui`, `--no-slots`, `--api-key-file`, `--reasoning off`, and router mode at `--models-max 1` using an `.ini` preset in `config\`. The backend frees the GPU with `POST /models/unload`.
+- **Choice:** `llama-server`, Windows CUDA 12.4 build, with `--offline`, `--no-webui`, `--no-slots`, `--api-key-file` and `--reasoning off`. The backend starts one process at a time on a fixed port, and stopping it frees the GPU.
+- **Not router mode:** testing showed its child processes accept requests with no key on a random port, which breaks the lock.
 - **Runtime lock:** note text passes through this server, and every account can reach 127.0.0.1. So its key file is readable only by her account, and `--no-slots` turns off the monitoring endpoint.
 - **Why:** its flags match this design, and it updates only when we replace it. Ollama downloads updates automatically on Windows, ships cloud features that must be turned off, and has an open bug overestimating E4B's memory 3–4x.
 - **Fallback:** Ollama with `OLLAMA_NO_CLOUD=1`, if a needed model won't run on llama.cpp.
+
+### D17. Approval for research — DECIDED
+- **Options:** automatic with a filter; approve each query; topics only.
+- **Choice:** every search is approved word for word, and only generic topics go out. Labs are interpreted offline.
+- **Why:** in an automatic design the model writes queries while holding patient labs, leaving a filter as the only barrier. Keeping patient code away from the network is stronger.
+
+### D18. Sources — DECIDED
+- **Options:** build every source in the picture; open sources only; open sources plus saved pages.
+- **Choice:** seven public sources now, in `config\sources.toml`. For the rest, she saves pages she can legitimately view, and they're searched like her books. The developer is collecting more.
+- **Why:** checked November 2026: GreenMedInfo and Examine block automated access and show no public API, no Cochrane or Health Ranger API was found, and "ima" couldn't be identified. Working around a block isn't an option. GreenMedInfo and Health Ranger have also been widely criticized for health misinformation, so they get a visible label.
+
+### D19. Agent and protocols — DECIDED
+- **Options:** fixed pipeline; free agent; agent for answers and a checked pipeline for protocols.
+- **Choice:** an agent loop with a step limit for answers and lab work. Protocols use a staged build with code-level checks.
+- **Why:** Gemma 4 E4B called a tool correctly in testing, but small models get names and doses wrong from memory, so anything saved as guidance needs checks that don't depend on the model.
+
+### D20. Labs — DECIDED
+- **Options:** interpret straight from the file; extract, check, review, then interpret.
+- **Choice:** extract, check each value against the source, have her review, then interpret offline.
+- **Why:** this mirrors the review gate on notes. An invented value would produce a confident wrong interpretation.
+
+### D21. Correction memory — DECIDED
+- **Options:** fine-tune on corrections; edit the system prompt by hand; a searchable correction store.
+- **Choice:** a local store. Relevant corrections join each prompt and outrank sources.
+- **Why:** it works immediately, she can see and undo it, and it needs no training.
 
 ## Benchmark results, M3
 

@@ -1,0 +1,138 @@
+import json
+
+import pytest
+
+from conftest import make_pdf, make_settings
+from momllm.core.errors import NotAllowed
+from momllm.core.labs import position, value_in_source
+from momllm.core.services import build_services
+
+LABS = "Ferritin 18 ng/mL (30-300)\nTSH 2.1 mIU/L (0.4-4.0)\nFake Testperson"
+
+
+@pytest.mark.parametrize(
+    "value, reference, expected",
+    [
+        ("18", "30-300", "low"),
+        ("350", "30-300", "high"),
+        ("120", "30-300", "in range"),
+        ("6.1", "<5.7", "high"),
+        ("5.2", "<5.7", "in range"),
+        ("20", ">30", "low"),
+        ("positive", "negative", ""),
+        ("1,200", "100-900", "high"),
+    ],
+)
+def test_position_is_worked_out_in_code(value, reference, expected):
+    assert position(value, reference) == expected
+
+
+def test_value_must_match_the_whole_number():
+    assert value_in_source("18", "Ferritin 18 ng/mL")
+    assert not value_in_source("8", "Ferritin 18 ng/mL")
+    assert not value_in_source("1.8", "Ferritin 18 ng/mL")
+
+
+def test_extracted_values_are_checked_against_the_source(services, models):
+    models.lab_reply = json.dumps([{"name": "Ferritin", "value": "81", "unit": "ng/mL", "reference_range": "30-300"}])
+    record = services.labs.submit(text=LABS)
+    assert record.values[0].in_source is False
+    with pytest.raises(NotAllowed):
+        services.labs.review(record.id)
+
+
+def test_labs_are_refused_before_hardening(tmp_path, models):
+    services = build_services(make_settings(tmp_path, hardening_passed=False), models)
+    with pytest.raises(NotAllowed):
+        services.labs.submit(text=LABS)
+
+
+def test_unreviewed_labs_cannot_be_interpreted(services, models):
+    record = services.labs.submit(text=LABS)
+    with pytest.raises(NotAllowed):
+        services.labs.interpret(record.id)
+    assert models.tool_lists == []
+
+
+def test_interpretation_from_shelves_with_citations(services, models, tmp_path):
+    book = tmp_path / "book.pdf"
+    make_pdf(book, ["Ferritin TSH low iron stores respond to nettle and molasses"], first_label=9)
+    services.library.add_book(book)
+    record = services.labs.submit(text=LABS, context="Tired after meals")
+    services.labs.review(record.id)
+    models.reply = "Pattern of low iron stores.\n\n- Consider nettle [1].\n\n**Safety and evidence**\nA note."
+    done = services.labs.interpret(record.id)
+    assert done.status == "interpreted"
+    assert done.citations[0]["page"] == "9"
+    assert done.safety_note.endswith("A note.")
+    assert "Ferritin: 18 ng/mL" in models.chats[-1][-1]["content"]
+
+
+def test_lab_interpretation_has_no_save_tool(services, models):
+    record = services.labs.submit(text=LABS)
+    services.labs.review(record.id)
+    services.labs.interpret(record.id)
+    names = {t["function"]["name"] for t in models.tool_lists[-1]}
+    assert names == {"fp_search", "fp_protocols", "fp_protocol"}
+
+
+def test_lab_interpretation_never_reaches_research(services, models, research):
+    record = services.labs.submit(text=LABS)
+    services.labs.review(record.id)
+    models.scripted_calls = [
+        {"id": "1", "function": {"name": "fp_protocol", "arguments": '{"query": "low ferritin herbs"}'}}
+    ]
+    done = services.labs.interpret(record.id)
+    assert done.research_suggestions == ["low ferritin herbs"]
+    assert research.requests == []
+
+
+def test_scanned_lab_pdf_is_refused(services, tmp_path):
+    path = tmp_path / "labs.pdf"
+    make_pdf(path, [""])
+    with pytest.raises(NotAllowed):
+        services.labs.submit(path=str(path))
+
+
+def test_labs_are_stored_inside_the_patient_lock(services):
+    record = services.labs.submit(text=LABS)
+    folder = services.settings.labs_dir / record.id
+    assert folder.is_relative_to(services.settings.notes_dir)
+
+
+def test_her_edited_values_replace_extraction(services, models):
+    models.lab_reply = json.dumps([{"name": "Ferritin", "value": "81", "unit": "", "reference_range": "30-300"}])
+    record = services.labs.submit(text=LABS)
+    done = services.labs.review(record.id, [{"name": "Ferritin", "value": "18", "reference_range": "30-300"}])
+    assert done.values[0].position == "low"
+
+
+def test_correction_changes_the_next_answer(services, models):
+    services.memory.add(correct="Never suggest kava with sertraline", wrong="Kava is fine", topic="kava anxiety")
+    result = services.answerer.ask("Is kava useful for anxiety")
+    system = models.chats[-1][0]["content"]
+    assert "Never suggest kava with sertraline" in system
+    assert result["corrections_applied"]
+
+
+def test_unrelated_correction_is_not_applied(services, models):
+    services.memory.add(correct="Prefer cold infusions", topic="marshmallow root")
+    assert services.answerer.ask("Zzz qqq xxx")["corrections_applied"] == []
+
+
+def test_deleted_correction_stops_applying(services, models):
+    item = services.memory.add(correct="Prefer cold infusions", topic="marshmallow")
+    services.memory.delete(item["id"])
+    assert services.answerer.ask("marshmallow preparation")["corrections_applied"] == []
+
+
+def test_correction_applies_to_lab_interpretation(services, models):
+    services.memory.add(correct="Check iron panel before suggesting iron", topic="ferritin")
+    record = services.labs.submit(text=LABS)
+    services.labs.review(record.id)
+    done = services.labs.interpret(record.id)
+    assert done.corrections_applied
+
+
+def test_corrections_are_stored_inside_the_patient_lock(services):
+    assert services.settings.memory_path.is_relative_to(services.settings.notes_dir)

@@ -1,0 +1,71 @@
+# Starter list of herbs and medications, used only to flag near matches.
+# A near match is shown for review and never replaces what was written.
+# Grow this from her books and her own vocabulary.
+angelica
+arnica
+ashwagandha
+astragalus
+atractylodes
+black cohosh
+boswellia
+bupleurum
+calendula
+chamomile
+codonopsis
+dandelion
+dong quai
+echinacea
+elderberry
+fennel
+feverfew
+garlic
+ginger
+ginkgo
+ginseng
+goldenseal
+gotu kola
+hawthorn
+hops
+kava
+lavender
+lemon balm
+licorice
+marshmallow
+meadowsweet
+milk thistle
+motherwort
+mullein
+nettle
+oatstraw
+passionflower
+peppermint
+poria
+rehmannia
+reishi
+rhodiola
+sage
+saw palmetto
+schisandra
+skullcap
+slippery elm
+st john's wort
+triphala
+turmeric
+valerian
+vitex
+yarrow
+amlodipine
+atorvastatin
+digoxin
+escitalopram
+fluoxetine
+levothyroxine
+lisinopril
+lithium
+metformin
+metoprolol
+omeprazole
+prednisone
+sertraline
+simvastatin
+warfarin

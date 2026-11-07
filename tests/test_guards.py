@@ -1,0 +1,120 @@
+"""Guards for the hard rules. A failure here means a rule in CLAUDE.md was broken."""
+
+import ast
+import importlib.util
+import re
+from pathlib import Path
+
+import pytest
+
+from momllm.config import ConfigError, load_settings
+
+SRC = Path(__file__).resolve().parents[1] / "src" / "momllm"
+
+
+def test_no_environment_means_no_start(monkeypatch):
+    monkeypatch.delenv("MOMLLM_ENV", raising=False)
+    with pytest.raises(ConfigError):
+        load_settings()
+
+
+def test_real_notes_are_off_until_hardening():
+    assert load_settings("prod").environment.hardening_passed is False
+
+
+def test_services_bind_to_localhost_only(tmp_path):
+    source = (SRC.parents[1] / "config" / "app.toml").read_text(encoding="utf-8")
+    (tmp_path / "app.toml").write_text(source.replace('host = "127.0.0.1"', 'host = "0.0.0.0"'), encoding="utf-8")
+    with pytest.raises(ConfigError):
+        load_settings("dev", tmp_path)
+
+
+def test_placeholder_categories_are_refused_in_production():
+    with pytest.raises(ConfigError):
+        load_settings("prod").categories()
+
+
+def test_cli_never_imports_the_backend():
+    for path in (SRC / "cli").glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                names = [node.module or ""]
+            assert not any(n.startswith(("momllm.core", "momllm.api")) for n in names), path
+
+
+def _imports(path: Path) -> list[str]:
+    names = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names += [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names.append(node.module or "")
+    return names
+
+
+PATIENT_MODULES = ["pipeline", "labs", "notes", "memory", "answers", "agent", "tools", "flags", "claims"]
+
+
+@pytest.mark.parametrize("module", PATIENT_MODULES)
+def test_patient_code_has_no_route_to_research(module):
+    """Rule 7. Checked through imports, so an indirect route fails too."""
+    seen: set[str] = set()
+    waiting = [f"momllm.core.{module}"]
+    while waiting:
+        name = waiting.pop()
+        if name in seen or not name.startswith("momllm."):
+            continue
+        seen.add(name)
+        path = SRC.parent / (name.replace(".", "/") + ".py")
+        if path.exists():
+            waiting += _imports(path)
+    forbidden = [n for n in seen if n.startswith(("momllm.core.research", "momllm.core.builder"))]
+    assert not forbidden, f"{module} reaches {forbidden}"
+
+
+def test_no_outside_urls_outside_the_research_package():
+    allowed = {"http://www.w3.org"}
+    for path in SRC.rglob("*.py"):
+        if "research" in path.parts:
+            continue
+        for url in re.findall(r"https?://[^\s\"'{]+", path.read_text(encoding="utf-8")):
+            assert any(url.startswith(a) for a in allowed), f"{path}: {url}"
+
+
+def test_only_the_research_client_may_call_out():
+    """httpx calls elsewhere must be local model or API traffic."""
+    for path in SRC.rglob("*.py"):
+        if "httpx" in _imports(path):
+            assert path.name in {"http.py", "llm.py", "main.py"}, path
+
+
+def test_every_host_is_a_listed_source():
+    hosts = {s.host for s in load_settings("dev").sources().values()}
+    for url in re.findall(r"https://([^/\"']+)", (SRC / "core/research/connectors.py").read_text(encoding="utf-8")):
+        site_links = {"pubmed.ncbi.nlm.nih.gov", "europepmc.org", "mor.nlm.nih.gov", "dailymed.nlm.nih.gov"}
+        assert url in hosts or url in site_links, url
+
+
+def test_every_source_has_a_connector():
+    from momllm.core.research.connectors import CONNECTORS
+
+    assert set(load_settings("dev").sources()) <= set(CONNECTORS)
+
+
+def test_no_auto_approve_exists():
+    source = (SRC / "core/research/desk.py").read_text(encoding="utf-8")
+    assert "auto" not in source.lower()
+
+
+def test_runtime_is_started_with_hardened_flags():
+    from momllm.core.llm import HARDENED_FLAGS
+
+    assert {"--offline", "--no-webui", "--no-slots"} <= set(HARDENED_FLAGS)
+
+
+def test_no_telemetry_sdk_is_installed():
+    # FastAPI's tracing hooks only export if an OpenTelemetry SDK is present.
+    assert importlib.util.find_spec("opentelemetry.sdk") is None

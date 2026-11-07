@@ -1,0 +1,4 @@
+# Her note categories go here. These are placeholders for development.
+# Production refuses to categorize until status is changed to "final".
+status = "placeholder"
+categories = ["Intake", "Follow-up", "Herbal protocol", "Other"]

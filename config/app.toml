@@ -1,0 +1,94 @@
+# Main settings. Paths, models and behavior live here, not in code.
+# MOMLLM_ENV picks the environment. There is no default, on purpose.
+
+[environments.dev]
+data_root = "C:/MomLLM/dev-data"
+secrets_dir = "secrets"
+hardening_passed = true    # fake data only
+
+[environments.prod]
+data_root = "C:/MomLLM-Data"
+secrets_dir = "patient-notes/.secrets"
+hardening_passed = false   # set true only after the M8 checklist passes
+
+[api]
+host = "127.0.0.1"
+port = 8930
+
+[runtime]
+server = "C:/MomLLM/runtime/llama-b12189/llama-server.exe"
+host = "127.0.0.1"
+chat_port = 8931
+embed_port = 8932
+embed_model = "C:/MomLLM/models/Qwen3-Embedding-0.6B-Q8_0.gguf"
+embed_context = 2048
+embed_threads = 4
+start_timeout_seconds = 180
+request_timeout_seconds = 600
+
+# One GPU model runs at a time. The backend starts and stops llama-server itself,
+# because router mode's child processes don't enforce the API key.
+[models.chat]
+path = "C:/MomLLM/models/gemma-4-E4B-it-qat-q4_0.gguf"
+
+[models.first_reader]
+path = "C:/MomLLM/models/GLM-OCR-Q8_0.gguf"
+mmproj = "C:/MomLLM/models/GLM-OCR-mmproj-Q8_0.gguf"
+prompt = "Text Recognition:"
+
+[models.second_reader]
+path = "C:/MomLLM/models/Qwen3.5-4B-Q4_K_M.gguf"
+mmproj = "C:/MomLLM/models/Qwen3.5-4B-mmproj-F16.gguf"
+prompt = "Transcribe this handwritten note exactly, word for word. Keep the original line breaks. Do not correct, explain or summarize anything. If a word can't be read, write [unclear]. Output only the transcription."
+
+[pipeline]
+watch_inbox = true
+watch_seconds = 5
+stable_seconds = 2
+image_extensions = [".jpg", ".jpeg", ".png"]
+low_probability = 0.5
+word_list = "C:/MomLLM/config/word_list.txt"
+
+[research]
+max_query_words = 10
+results_per_source = 5
+timeout_seconds = 30
+user_agent = "MomLLM research tool"
+
+[agent]
+max_steps = 5
+
+[protocols]
+refresh_days = 30
+searches =["{topic}", "{topic} supplements", "{topic} herbal", "{topic} diet", "{topic} biomarkers", "{topic} interactions"]
+
+[[protocols.sections]]
+heading = "Root-cause framework"
+ask = "root causes, mechanisms and contributing factors of {topic}"
+
+[[protocols.sections]]
+heading = "Labs and markers"
+ask = "labs, biomarkers and testing for {topic}"
+
+[[protocols.sections]]
+heading = "Herbs and supplements"
+ask = "herbs, supplements and traditional dosing for {topic}"
+
+[[protocols.sections]]
+heading = "Diet and lifestyle"
+ask = "diet and lifestyle approaches for {topic}"
+
+[[protocols.sections]]
+heading = "Safety and interactions"
+ask = "safety, contraindications and drug interactions in {topic}"
+
+[library]
+book_extensions = [".pdf", ".epub", ".html", ".htm", ".txt", ".md"]
+chunk_chars = 1600
+min_chars_per_page = 40
+embedding_dimensions = 1024
+embed_batch = 16
+top_k = 6
+candidates = 30
+coverage_min_similarity = 0.45
+query_instruction = "Given a question about holistic health, retrieve passages from reference books that answer it"

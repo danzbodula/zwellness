@@ -1,0 +1,343 @@
+"""The momllm command. Every command except serve calls the local API."""
+
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import httpx
+import typer
+
+from momllm.config import ConfigError, Settings, load_settings
+
+app = typer.Typer(no_args_is_help=True, add_completion=False, help="Local assistant for clinical notes and her books.")
+
+ASK_TIMEOUT_SECONDS = 900
+
+
+def _fail(message: str) -> typer.Exit:
+    typer.secho(message, fg=typer.colors.RED, err=True)
+    return typer.Exit(code=1)
+
+
+def _settings() -> Settings:
+    try:
+        return load_settings()
+    except ConfigError as e:
+        raise _fail(str(e)) from e
+
+
+def _call(method: str, path: str, timeout: float = 60, **kwargs) -> dict | list:
+    settings = _settings()
+    if not settings.api_token_path.exists():
+        raise _fail("The backend hasn't started yet. Run: momllm serve")
+    token = settings.api_token_path.read_text(encoding="utf-8").strip()
+    url = f"http://{settings.api.host}:{settings.api.port}{path}"
+    try:
+        response = httpx.request(
+            method, url, headers={"Authorization": f"Bearer {token}"}, timeout=timeout, **kwargs
+        )
+    except httpx.ConnectError as e:
+        raise _fail("The backend isn't running. Run: momllm serve") from e
+    except httpx.TimeoutException as e:
+        raise _fail("The backend took too long to answer.") from e
+    if response.status_code >= 400:
+        raise _fail(response.json().get("detail", "That didn't work."))
+    return response.json()
+
+
+def _wait(job_ids: list[str]) -> list[dict]:
+    finished = []
+    for job_id in job_ids:
+        while True:
+            job = _call("GET", f"/jobs/{job_id}")
+            if job["state"] in ("done", "failed"):
+                finished.append(job)
+                break
+            time.sleep(1)
+    return finished
+
+
+@app.command()
+def serve() -> None:
+    """Start the local API on 127.0.0.1."""
+    settings = _settings()
+    typer.echo(f"Starting on {settings.api.host}:{settings.api.port} ({settings.env_name}). Press Ctrl+C to stop.")
+    subprocess.run([sys.executable, "-m", "momllm.api"], check=False)
+
+
+@app.command()
+def scan() -> None:
+    """Process the inbox and wait for both readers."""
+    result = _call("POST", "/notes/scan")
+    typer.echo(f"Accepted {result['accepted']} scan(s). Skipped {result['skipped']} unsupported file(s).")
+    failed = [j for j in _wait(result["jobs"]) if j["state"] == "failed"]
+    for job in failed:
+        typer.secho(job["error"], fg=typer.colors.RED)
+    typer.echo("Done. Run 'momllm notes' to see what's ready for review.")
+
+
+@app.command()
+def notes(status: str | None = None, category: str | None = None) -> None:
+    """List notes by ID, status and category."""
+    params = {k: v for k, v in {"status": status, "category": category}.items() if v}
+    for note in _call("GET", "/notes", params=params):
+        typer.echo(f"{note['id']}  {note['status']:<12} {note['category'] or '-':<20} {len(note['flags'])} flag(s)")
+
+
+@app.command()
+def review(note_id: str) -> None:
+    """Open the scan and transcription side by side, then approve the corrected text."""
+    note = _call("GET", f"/notes/{note_id}")
+    _call("POST", f"/notes/{note_id}/open-review")
+    typer.echo("The scan and transcription are open. Correct the text, save it, then come back here.")
+    for flag in note["flags"]:
+        detail = f" ({flag['detail']})" if flag["detail"] else ""
+        typer.echo(f"  Check: {flag['word']}{detail} [{flag['reason']}]")
+    if typer.confirm("Is the saved transcription correct?"):
+        _call("PUT", f"/notes/{note_id}/transcription", json={})
+        typer.echo("Marked as reviewed.")
+    else:
+        typer.echo("Not approved. Nothing changed.")
+
+
+@app.command()
+def summarize(note_id: str) -> None:
+    """Categorize and summarize a reviewed note."""
+    job = _call("POST", f"/notes/{note_id}/summarize")
+    finished = _wait([job["id"]])[0]
+    if finished["state"] == "failed":
+        raise _fail(finished["error"])
+    note = _call("GET", f"/notes/{note_id}")
+    typer.echo(f"Category: {note['category']}\n\n{note['summary']}")
+
+
+@app.command()
+def ask(question: str) -> None:
+    """Answer a question from her books, with citations."""
+    result = _call("POST", "/ask", json={"question": question}, timeout=ASK_TIMEOUT_SECONDS)
+    if result["notice"]:
+        typer.secho(result["notice"] + "\n", fg=typer.colors.YELLOW)
+    typer.echo(result["answer"])
+    if result["safety_note"]:
+        typer.echo(f"\n{result['safety_note']}")
+    if result["citations"]:
+        typer.echo("\nSources:")
+        for citation in result["citations"]:
+            typer.echo(f"  [{citation['number']}] {citation['source']}")
+    if result["uncited"]:
+        typer.secho("\nThe model cited no passages, so check this answer against her books.", fg=typer.colors.YELLOW)
+
+
+def _finish(job: dict) -> dict:
+    finished = _wait([job["id"]])[0]
+    if finished["state"] == "failed":
+        raise _fail(finished["error"])
+    return finished["result"]
+
+
+def _approve_searches(proposals: list[dict]) -> int:
+    """Shows the exact words of every search. Nothing goes out unless she says yes to each."""
+    if not proposals:
+        typer.echo("No searches were proposed.")
+        return 0
+    jobs = []
+    for proposal in proposals:
+        typer.echo(f'\nSearch for: "{proposal["query"]}"')
+        typer.echo(f"Sources: {', '.join(proposal['sources'])}")
+        if typer.confirm("Send this search?"):
+            jobs.append(_call("POST", f"/research/proposals/{proposal['id']}/approve")["id"])
+    for job in _wait(jobs):
+        if job["state"] == "failed":
+            typer.secho(job["error"], fg=typer.colors.RED)
+            continue
+        for source, outcome in job["result"]["results"].items():
+            found = len(outcome["titles"])
+            line = f"  {source}: {found} result(s)" if outcome["status"] == "ok" else f"  {source}: {outcome['reason']}"
+            typer.echo(line)
+    return len(jobs)
+
+
+@app.command()
+def fp(topic: str) -> None:
+    """Quick search, such as: momllm fp "MCAS mast cell". You approve the exact words first."""
+    proposal = _call("POST", "/research/proposals", json={"query": topic})
+    if _approve_searches([proposal]):
+        done = _call("GET", f"/research/proposals/{proposal['id']}")
+        for source, outcome in done["results"].items():
+            for title in outcome["titles"]:
+                typer.echo(f"  [{source}] {title}")
+        typer.echo("Saved to the shelves.")
+
+
+@app.command()
+def protocol(topic: str, focus: str = "") -> None:
+    """Research a topic and write a protocol article. You approve every search."""
+    plan = _call("POST", "/protocols/build", json={"topic": topic, "focus": focus})
+    _approve_searches(plan["proposals"])
+    typer.echo("\nWriting the protocol. This runs offline from what's on the shelves.")
+    result = _finish(_call("POST", f"/protocols/build/{plan['build_id']}/write"))
+    _show_protocol(result["name"])
+
+
+def _show_protocol(name: str) -> None:
+    found = _call("GET", f"/protocols/{name}")
+    typer.echo(found["article"])
+    typer.echo(f"Claims to check: {found['flagged_claims']}. Readable copy: {found['file']}")
+    if found["is_draft"]:
+        _offer_save(name, found["flagged_claims"])
+
+
+def _offer_save(name: str, flagged: int) -> None:
+    """Nothing enters the library without her yes."""
+    typer.echo(f"To disagree first: momllm disagree {name} \"what's wrong\"")
+    if not typer.confirm("Save this to your protocol library?"):
+        typer.echo("Left as a draft. Nothing was added to the library.")
+        return
+    accept = bool(flagged) and typer.confirm(f"{flagged} claim(s) still need checking. Save anyway?")
+    if flagged and not accept:
+        typer.echo("Left as a draft.")
+        return
+    result = _call("POST", f"/protocols/{name}/keep", json={"accept_flags": accept})
+    typer.echo(f"Saved to your library: {result['name']}, version {result['version']}.")
+
+
+@app.command()
+def protocols(name: str | None = None) -> None:
+    """List the library and drafts, or read one."""
+    if name:
+        _show_protocol(name)
+        return
+    listing = _call("GET", "/protocols")
+    for group, items in (("Library", listing["saved"]), ("Drafts", listing["drafts"])):
+        typer.echo(f"{group}:")
+        for item in items:
+            typer.echo(f"  {item['name']:<36} v{item['version']}  researched {item['last_researched'][:10] or 'never'}")
+
+
+@app.command()
+def refresh(name: str | None = None) -> None:
+    """Re-research saved protocols that are due, and offer any update for review."""
+    due = [{"name": name}] if name else _call("GET", "/protocols/refresh/due")
+    if not due:
+        typer.echo("Everything was researched within the last month.")
+        return
+    for item in due:
+        typer.echo(f"\nRe-researching {item['name']}. You approve each search.")
+        plan = _call("POST", f"/protocols/{item['name']}/refresh")
+        _approve_searches(plan["proposals"])
+        result = _finish(_call("POST", f"/protocols/refresh/{plan['build_id']}/finish"))
+        typer.echo(f"New sources: {result['new_sources']}")
+        if not result["draft"]:
+            typer.echo("Nothing new. The saved protocol is unchanged.")
+            continue
+        for change in result["changes"]:
+            typer.echo(f"  {change}")
+        _show_protocol(item["name"])
+
+
+@app.command()
+def discard(name: str) -> None:
+    """Throw away a draft. The saved version, if any, stays."""
+    _call("DELETE", f"/protocols/{name}/draft")
+    typer.echo("Draft discarded.")
+
+
+@app.command()
+def disagree(name: str, feedback: str, section: str = "") -> None:
+    """Disagree with a draft. It's remembered, alternatives are researched, and the draft is rewritten."""
+    result = _call("POST", f"/protocols/{name}/disagree", json={"feedback": feedback, "section": section}, timeout=300)
+    typer.echo("Saved to memory. Here are alternative searches:")
+    _approve_searches(result["proposals"])
+    _finish(_call("POST", f"/protocols/{name}/revise"))
+    _show_protocol(name)
+
+
+@app.command()
+def labs(file: Path | None = None, text: str | None = None, context: str = "") -> None:
+    """Submit labs as a text PDF, a text file, or typed values, and extract them for review."""
+    body = {"text": text, "path": str(file.resolve()) if file else None, "context": context}
+    record = _finish(_call("POST", "/labs", json=body))
+    _show_values(record)
+    typer.echo(f"\nIf these are right, run: momllm labs-ok {record['id']}")
+
+
+def _show_values(record: dict) -> None:
+    for v in record["values"]:
+        warning = "" if v["in_source"] else "  NOT FOUND IN SOURCE"
+        typer.echo(f"  {v['name']}: {v['value']} {v['unit']} [{v['reference_range']}] {v['position']}{warning}")
+
+
+@app.command("labs-ok")
+def labs_ok(lab_id: str) -> None:
+    """Confirm the extracted values are right."""
+    _call("PUT", f"/labs/{lab_id}/values", json={})
+    typer.echo(f"Reviewed. Now run: momllm interpret {lab_id}")
+
+
+@app.command()
+def interpret(lab_id: str) -> None:
+    """Interpret reviewed labs, offline, with suggested treatments."""
+    record = _finish(_call("POST", f"/labs/{lab_id}/interpret"))
+    if record["notice"]:
+        typer.secho(record["notice"] + "\n", fg=typer.colors.YELLOW)
+    typer.echo(record["interpretation"])
+    if record["safety_note"]:
+        typer.echo(f"\n{record['safety_note']}")
+    for citation in record["citations"]:
+        typer.echo(f"  [{citation['number']}] {citation['source']}")
+    for flag in record["flags"]:
+        typer.secho(f"Check: {flag}", fg=typer.colors.YELLOW)
+    for topic in record["research_suggestions"]:
+        typer.echo(f'Suggested research topic: "{topic}". To run it: momllm fp "{topic}"')
+
+
+@app.command()
+def correct(what_is_right: str, wrong: str = "", topic: str = "", protocol_name: str | None = None) -> None:
+    """Teach it a correction. It applies to every later answer."""
+    body = {"correct": what_is_right, "wrong": wrong, "topic": topic, "protocol": protocol_name}
+    item = _call("POST", "/corrections", json=body)
+    typer.echo(f"Remembered as {item['id']}.")
+
+
+@app.command()
+def memory() -> None:
+    """List her corrections."""
+    for item in _call("GET", "/corrections"):
+        typer.echo(f"{item['id']}  {item['topic'] or '-'}: {item['correct']}")
+
+
+@app.command()
+def forget(correction_id: str) -> None:
+    """Delete a correction."""
+    _call("DELETE", f"/corrections/{correction_id}")
+    typer.echo("Forgotten.")
+
+
+@app.command("add-book")
+def add_book(path: Path, shelf: str = "Books", label: str = "book", url: str = "") -> None:
+    """Add a book or saved page to a shelf. Reports the file name and counts only."""
+    body = {"path": str(path.resolve()), "shelf": shelf, "label": label, "url": url}
+    job = _call("POST", "/books", json=body)
+    finished = _wait([job["id"]])[0]
+    if finished["state"] == "failed":
+        raise _fail(finished["error"])
+    result = finished["result"]
+    typer.echo(f"{result['file']}: {result['status']}, {result['chunks']} chunks")
+    if result.get("error"):
+        typer.secho(result["error"], fg=typer.colors.RED)
+
+
+@app.command()
+def status() -> None:
+    """Show health, queue and counts."""
+    result = _call("GET", "/status")
+    typer.echo(f"Environment:  {result['environment']}")
+    typer.echo(f"Real data:    {'allowed' if result['real_data_allowed'] else 'not allowed yet'}")
+    typer.echo(f"Model loaded: {result['loaded_model'] or 'none'}")
+    typer.echo(f"Jobs waiting: {result['jobs_waiting']}")
+    typer.echo(f"Notes:        {result['notes']}")
+    typer.echo(f"Sources:      {result['sources']}")
+    typer.echo(f"Protocols:    {result['protocols']}")
+    typer.echo(f"Labs:         {result['labs']}")
+    typer.echo(f"Corrections:  {result['corrections']}")

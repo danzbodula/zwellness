@@ -1,0 +1,1 @@
+Answer using the numbered passages from her reference books below. Cite each point with the passage number in square brackets, like [2]. Only name herbs, formulas and doses that appear in the passages. If the passages only partly answer the question, say which part they don't cover.

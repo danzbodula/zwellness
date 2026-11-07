@@ -1,0 +1,410 @@
+"""Her books: parsing, chunking, the index, and hybrid search."""
+
+import hashlib
+import logging
+import re
+import shutil
+import sqlite3
+import zipfile
+from contextlib import closing
+from dataclasses import dataclass
+from html.parser import HTMLParser
+from pathlib import Path, PurePosixPath
+from xml.etree import ElementTree
+
+import pypdfium2 as pdfium
+import sqlite_vec
+
+from momllm.config import Settings
+from momllm.core.errors import AppError, NotFound
+from momllm.core.llm import ModelClient
+
+log = logging.getLogger("momllm")
+
+RRF_K = 60
+
+SCHEMA = """
+create table if not exists books (
+    id integer primary key,
+    file text not null,
+    title text not null,
+    format text not null,
+    sha256 text not null unique,
+    pages integer not null default 0,
+    chunks integer not null default 0,
+    status text not null,
+    error text,
+    shelf text not null default 'Books',
+    source text not null default '',
+    evidence text not null default '',
+    url text not null default ''
+);
+create table if not exists chunks (
+    id integer primary key,
+    book_id integer not null references books(id),
+    page_index integer not null,
+    page_label text not null,
+    section text not null,
+    text text not null
+);
+create virtual table if not exists chunks_fts using fts5(text, content='chunks', content_rowid='id');
+"""
+
+
+@dataclass
+class Page:
+    index: int
+    label: str
+    section: str
+    text: str
+
+
+@dataclass
+class Passage:
+    title: str
+    page: str
+    section: str
+    text: str
+    similarity: float
+    shelf: str = "Books"
+    evidence: str = ""
+    url: str = ""
+
+
+SHELVES = ["Books", "Supplements", "Conditions", "Protocols", "Safety and Interactions", "Labs and Biomarkers"]
+
+
+class BookError(AppError):
+    """A book couldn't be read. The message is safe to show and to store."""
+
+
+def parse_pdf(path: Path) -> tuple[str, list[Page]]:
+    try:
+        document = pdfium.PdfDocument(path)
+    except pdfium.PdfiumError as e:
+        raise BookError("This PDF can't be opened. It may be damaged or password protected.") from e
+    with closing(document):
+        title = (document.get_metadata_value("Title") or "").strip() or path.stem
+        pages = []
+        for index in range(len(document)):
+            page = document[index]
+            textpage = page.get_textpage()
+            text = textpage.get_text_bounded()
+            textpage.close()
+            page.close()
+            # Cite the printed page number where the PDF has one.
+            label = document.get_page_label(index) or str(index + 1)
+            pages.append(Page(index=index + 1, label=label, section="", text=text))
+    return title, pages
+
+
+class _TextExtractor(HTMLParser):
+    SKIP = {"script", "style", "head"}
+    BLOCKS = {"p", "div", "li", "br", "h1", "h2", "h3", "h4", "tr", "section"}
+    HEADINGS = {"h1", "h2", "h3"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.heading = ""
+        self._skipping = 0
+        self._in_heading = False
+
+    def handle_starttag(self, tag: str, attrs: list) -> None:
+        if tag in self.SKIP:
+            self._skipping += 1
+        if tag in self.HEADINGS and not self.heading:
+            self._in_heading = True
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self.SKIP and self._skipping:
+            self._skipping -= 1
+        if tag in self.BLOCKS:
+            self.parts.append("\n\n")
+        if tag in self.HEADINGS:
+            self._in_heading = False
+
+    def handle_data(self, data: str) -> None:
+        if self._skipping:
+            return
+        self.parts.append(data)
+        if self._in_heading:
+            self.heading += data
+
+
+def parse_epub(path: Path) -> tuple[str, list[Page]]:
+    """EPUBs have no fixed pages, so each spine item is cited by its section."""
+    try:
+        archive = zipfile.ZipFile(path)
+    except zipfile.BadZipFile as e:
+        raise BookError("This EPUB can't be opened. It may be damaged.") from e
+    with archive:
+        try:
+            container = ElementTree.fromstring(archive.read("META-INF/container.xml"))
+            rootfile = next(e for e in container.iter() if e.tag.endswith("rootfile"))
+            opf_path = PurePosixPath(rootfile.attrib["full-path"])
+            opf = ElementTree.fromstring(archive.read(str(opf_path)))
+        except (KeyError, StopIteration, ElementTree.ParseError) as e:
+            raise BookError("This EPUB's structure can't be read.") from e
+
+        title = next((e.text for e in opf.iter() if e.tag.endswith("}title") and e.text), path.stem)
+        manifest = {e.attrib["id"]: e.attrib["href"] for e in opf.iter() if e.tag.endswith("}item")}
+        spine = [e.attrib["idref"] for e in opf.iter() if e.tag.endswith("}itemref")]
+
+        pages = []
+        for index, item_id in enumerate(spine, start=1):
+            href = manifest.get(item_id)
+            if href is None:
+                continue
+            member = str(opf_path.parent / href)
+            if member not in archive.namelist():
+                continue
+            extractor = _TextExtractor()
+            extractor.feed(archive.read(member).decode("utf-8", errors="ignore"))
+            section = " ".join(extractor.heading.split()) or f"Part {index}"
+            pages.append(Page(index=index, label="", section=section, text="".join(extractor.parts)))
+    return title.strip(), pages
+
+
+def parse_page(path: Path) -> tuple[str, list[Page]]:
+    """A saved web page or text file. Saved pages are cited by their title."""
+    raw = path.read_text(encoding="utf-8", errors="ignore")
+    if path.suffix.lower() in {".html", ".htm"}:
+        extractor = _TextExtractor()
+        extractor.feed(raw)
+        title, text = " ".join(extractor.heading.split()) or path.stem, "".join(extractor.parts)
+    else:
+        title, text = path.stem, raw
+    return title, [Page(index=1, label="", section=title, text=text)]
+
+
+def parse_file(path: Path) -> tuple[str, list[Page]]:
+    suffix = path.suffix.lower()
+    if suffix == ".pdf":
+        return parse_pdf(path)
+    if suffix == ".epub":
+        return parse_epub(path)
+    return parse_page(path)
+
+
+def chunk_text(text: str, size: int) -> list[str]:
+    """Splits text at paragraph, then sentence, boundaries. Chunks never cross a page."""
+    paragraphs = [" ".join(p.split()) for p in re.split(r"\n\s*\n|\r\n\s*\r\n", text)]
+    pieces: list[str] = []
+    for paragraph in filter(None, paragraphs):
+        if len(paragraph) <= size:
+            pieces.append(paragraph)
+        else:
+            pieces.extend(re.split(r"(?<=[.!?])\s+", paragraph))
+
+    chunks: list[str] = []
+    current = ""
+    for piece in pieces:
+        while len(piece) > size:
+            chunks.extend(filter(None, [current]))
+            current = ""
+            chunks.append(piece[:size])
+            piece = piece[size:]
+        if current and len(current) + len(piece) + 1 > size:
+            chunks.append(current)
+            current = ""
+        current = f"{current} {piece}".strip()
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+class Library:
+    def __init__(self, settings: Settings, models: ModelClient) -> None:
+        self.settings = settings
+        self.config = settings.library
+        self.models = models
+        settings.books_dir.mkdir(parents=True, exist_ok=True)
+        settings.index_path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(self._connect()) as db:
+            db.executescript(SCHEMA)
+            db.execute(
+                "create virtual table if not exists vec_chunks using vec0("
+                f"chunk_id integer primary key, embedding float[{self.config.embedding_dimensions}] "
+                "distance_metric=cosine)"
+            )
+            db.commit()
+
+    def _connect(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.settings.index_path)
+        db.row_factory = sqlite3.Row
+        db.enable_load_extension(True)
+        sqlite_vec.load(db)
+        db.enable_load_extension(False)
+        return db
+
+    def books(self) -> list[dict]:
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                "select file, title, format, pages, chunks, status, error, shelf, source, evidence, url "
+                "from books order by shelf, title"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def latest_id(self) -> int:
+        with closing(self._connect()) as db:
+            return db.execute("select coalesce(max(id), 0) from books").fetchone()[0]
+
+    def added_after(self, book_id: int) -> list[str]:
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                "select title from books where status = 'indexed' and id > ?", (book_id,)
+            ).fetchall()
+        return [r["title"] for r in rows]
+
+    def add_finding(self, finding, source) -> int:
+        """Shelves one research result. Results seen before are skipped."""
+        digest = hashlib.sha256(finding.text.encode("utf-8")).hexdigest()
+        with closing(self._connect()) as db:
+            if db.execute("select 1 from books where sha256 = ?", (digest,)).fetchone():
+                return 0
+        page = Page(index=1, label="", section=finding.title, text=finding.text)
+        return self._index(
+            finding.url, finding.title, "research", digest, [page],
+            shelf=source.shelf, source=source.label, evidence=source.evidence, url=finding.url,
+        )  # fmt: skip
+
+    def add_book(self, source: Path, shelf: str = "Books", label: str = "book", url: str = "") -> dict:
+        """Parses and indexes one book or saved page. Failures are recorded so they can be reported."""
+        if not source.is_file():
+            raise NotFound("That file doesn't exist.")
+        suffix = source.suffix.lower()
+        if suffix not in self.config.book_extensions:
+            raise BookError(f"Only {', '.join(self.config.book_extensions)} files can be added.")
+        if shelf not in SHELVES:
+            raise BookError(f"Shelf must be one of: {', '.join(SHELVES)}.")
+        labels = self.settings.evidence_labels()
+        if label not in labels:
+            raise BookError(f"Source label must be one of: {', '.join(labels)}.")
+
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        with closing(self._connect()) as db:
+            existing = db.execute("select * from books where sha256 = ?", (digest,)).fetchone()
+            if existing and existing["status"] == "indexed":
+                return {"file": existing["file"], "status": "already indexed", "chunks": existing["chunks"]}
+            if existing:
+                db.execute("delete from books where id = ?", (existing["id"],))
+                db.commit()
+
+        stored = self.settings.books_dir / source.name
+        if source.resolve() != stored.resolve():
+            shutil.copy2(source, stored)
+        try:
+            title, pages = parse_file(stored)
+            self._check_has_text(pages)
+            count = self._index(
+                stored.name, title, suffix.lstrip("."), digest, pages,
+                shelf=shelf, source=label, evidence=labels[label], url=url,
+            )  # fmt: skip
+        except BookError as e:
+            self._record_failure(stored, suffix.lstrip("."), digest, e.message)
+            return {"file": stored.name, "status": "failed", "chunks": 0, "error": e.message}
+        return {"file": stored.name, "status": "indexed", "chunks": count}
+
+    def _check_has_text(self, pages: list[Page]) -> None:
+        total = sum(len(p.text.strip()) for p in pages)
+        if not pages or total / len(pages) < self.config.min_chars_per_page:
+            raise BookError("This looks like a scanned book with no text layer. It needs OCR first.")
+
+    def _record_failure(self, stored: Path, kind: str, digest: str, reason: str) -> None:
+        with closing(self._connect()) as db:
+            db.execute(
+                "insert into books (file, title, format, sha256, status, error) "
+                "values (?, ?, ?, ?, 'failed', ?)",
+                (stored.name, stored.stem, kind, digest, reason),
+            )
+            db.commit()
+
+    def _index(
+        self, file: str, title: str, kind: str, digest: str, pages: list[Page],
+        *, shelf: str, source: str, evidence: str, url: str,
+    ) -> int:  # fmt: skip
+        rows = [
+            (page, text) for page in pages for text in chunk_text(page.text, self.config.chunk_chars)
+        ]
+        embeddings: list[list[float]] = []
+        batch = self.config.embed_batch
+        for start in range(0, len(rows), batch):
+            embeddings += self.models.embed([text for _, text in rows[start : start + batch]])
+
+        with closing(self._connect()) as db, db:
+            book_id = db.execute(
+                "insert into books (file, title, format, sha256, pages, chunks, status, shelf, source, evidence, url) "
+                "values (?, ?, ?, ?, ?, ?, 'indexed', ?, ?, ?, ?)",
+                (file, title, kind, digest, len(pages), len(rows), shelf, source, evidence, url),
+            ).lastrowid
+            for (page, text), embedding in zip(rows, embeddings, strict=True):
+                chunk_id = db.execute(
+                    "insert into chunks (book_id, page_index, page_label, section, text) values (?, ?, ?, ?, ?)",
+                    (book_id, page.index, page.label, page.section, text),
+                ).lastrowid
+                db.execute("insert into chunks_fts (rowid, text) values (?, ?)", (chunk_id, text))
+                db.execute(
+                    "insert into vec_chunks (chunk_id, embedding) values (?, ?)",
+                    (chunk_id, sqlite_vec.serialize_float32(embedding)),
+                )
+        log.info("Indexed a book: %d pages, %d chunks", len(pages), len(rows))
+        return len(rows)
+
+    def search(self, question: str, shelf: str | None = None) -> tuple[list[Passage], bool]:
+        """Hybrid search: keywords catch exact Latin names and drugs, vectors catch meaning."""
+        passages, covered = self._search(question)
+        if shelf in SHELVES:
+            passages = [p for p in passages if p.shelf == shelf]
+        return passages, covered and bool(passages)
+
+    def _search(self, question: str) -> tuple[list[Passage], bool]:
+        instruction = self.config.query_instruction
+        vector = self.models.embed([f"Instruct: {instruction}\nQuery: {question}"])[0]
+        limit = self.config.candidates
+        with closing(self._connect()) as db:
+            nearest = db.execute(
+                "select chunk_id, distance from vec_chunks where embedding match ? and k = ?",
+                (sqlite_vec.serialize_float32(vector), limit),
+            ).fetchall()
+            similarity = {r["chunk_id"]: 1 - r["distance"] for r in nearest}
+
+            terms = re.findall(r"\w{3,}", question)
+            keyword_ids: list[int] = []
+            if terms:
+                match = " OR ".join(f'"{t}"' for t in terms)
+                keyword_ids = [
+                    r["rowid"]
+                    for r in db.execute(
+                        "select rowid from chunks_fts where chunks_fts match ? order by rank limit ?",
+                        (match, limit),
+                    )
+                ]
+
+            scores: dict[int, float] = {}
+            for ranked in ([r["chunk_id"] for r in nearest], keyword_ids):
+                for rank, chunk_id in enumerate(ranked):
+                    scores[chunk_id] = scores.get(chunk_id, 0) + 1 / (RRF_K + rank + 1)
+            best = sorted(scores, key=scores.get, reverse=True)[: self.config.top_k]
+
+            passages = []
+            for chunk_id in best:
+                row = db.execute(
+                    "select c.text, c.page_label, c.section, b.title, b.shelf, b.evidence, b.url from chunks c "
+                    "join books b on b.id = c.book_id where c.id = ?",
+                    (chunk_id,),
+                ).fetchone()
+                passages.append(
+                    Passage(
+                        title=row["title"],
+                        page=row["page_label"],
+                        section=row["section"],
+                        text=row["text"],
+                        similarity=similarity.get(chunk_id, 0.0),
+                        shelf=row["shelf"],
+                        evidence=row["evidence"],
+                        url=row["url"],
+                    )
+                )
+        covered = bool(similarity) and max(similarity.values()) >= self.config.coverage_min_similarity
+        return passages, covered

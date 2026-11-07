@@ -2,7 +2,7 @@
 
 The plan, in order. The rules are in [CLAUDE.md](CLAUDE.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Status:** M3 benchmarks are done. One M3 check waits on the backend. The M1 developer tasks are still open. M4 needs her fake notes and categories.
+**Status:** The goal changed: this is now a research, protocol and labs assistant modeled on the "Functional Health Extension" architecture, with notes kept as a scanner workflow. M5a to M5c are being built on fake data. The M1 encryption check is still open. M4 needs her fake notes and categories. The developer is collecting more APIs and sources.
 
 A **review gate** means stop and wait for the developer's approval.
 
@@ -90,7 +90,7 @@ Use web search and prefer sources from the last 6 months. Verify claims in docs 
 
 ### M4. OCR pipeline
 
-Needs her note categories and her 5 to 10 fake notes.
+Needs her note categories and her 5 to 10 fake notes. Scanner only: phone photos are out of scope.
 
 - [ ] She writes the fake notes about a made-up patient, and types the true text of each.
 - [ ] Record the expected category for each note.
@@ -103,17 +103,57 @@ Needs her note categories and her 5 to 10 fake notes.
 
 **Done when:** a fake scan dropped in the inbox ends as a reviewed, categorized, summarized record, an unreviewed note can't be summarized, and D14 is decided.
 
-### M5. Book ingestion and RAG
+### M5. Knowledge base: books, shelves and RAG
 
 Needs the books folder and formats.
 
-- [ ] Build `add-book` and the retrieval and answer flow.
+- [x] Build `add-book` and the retrieval and answer flow.
 - [ ] Develop against a public-domain herbal in `dev-data\`, so output can be inspected safely.
-- [ ] Keep page numbers through chunking.
+- [x] Keep page numbers through chunking.
+- [ ] Organize sources into shelves: Supplements, Conditions, Protocols, Safety and Interactions, Labs and Biomarkers, Books.
+- [ ] Add saved pages: she saves a page she can legitimately view, and it's searched like a book, with its source and evidence label.
 - [ ] Ingest her books with local tools only.
 - [ ] Report what failed to parse, such as scanned PDFs needing OCR, by file name and count only.
 
-**Done when:** her books are indexed, failures are reported, and `ask` returns answers with book and page citations.
+**Done when:** her books are indexed, failures are reported, and `ask` returns answers with source and page citations.
+
+### M5a. Research tools
+
+- [ ] Build connectors for the seven public sources: ClinicalTrials.gov, PubMed, Europe PMC, NIH ODS fact sheets, RxNorm, openFDA, supp.ai.
+- [ ] Make sources a config file, so each one on the developer's list is a small addition.
+- [ ] Build the outbound gate: allowlisted hosts, and no names, standalone numbers, dates or lab values in a query.
+- [ ] Require approval of the exact query words for every search. No auto-approve.
+- [ ] Log every outbound query locally.
+- [ ] Build `momllm fp "<topic>"`, the quick search.
+- [ ] A source that blocks or fails reports "unavailable" and is never worked around.
+
+**Done when:** `fp` searches approved sources, results land on shelves with evidence labels, and guard tests prove patient-handling code has no research client.
+
+### M5b. Protocol library and agent loop
+
+- [ ] Build the agent loop: the local model calls tools until the work is done, within a step limit.
+- [ ] Build the four tools: `fp_search`, `fp_protocol`, `fp_protocols`, `fp_save`.
+- [ ] Build protocols from approved research: she approves the searches, then the model writes offline from what came back.
+- [ ] Tie every claim to a returned source. Flag any claim with no citation, and any dose missing from its cited passage.
+- [ ] Write protocols as easy-to-read articles: a title, numbered sections, plain bullets, and a clickable source under each claim, in Markdown and self-contained HTML. Example topics: MCAS, Lyme, insulin resistance, adult methylation.
+- [ ] Keep new work in drafts. Ask "save this to your library?", and nothing enters the library without her yes. The model can only make drafts.
+- [ ] Let her disagree with a draft: the objection goes to memory, alternative searches are proposed for approval, and the section is rewritten. Repeat until she's satisfied. Keep every version.
+- [ ] Let answers and lab interpretation call saved protocols. Drafts aren't guidance.
+- [ ] Build monthly re-research: each protocol remembers its searches and date. `refresh` shows what's due, re-runs the searches, and offers an updated draft listing what changed.
+
+**Done when:** a protocol can be researched, drafted, disputed, revised, saved, called back up and refreshed, with every claim traceable.
+
+### M5c. Labs and correction memory
+
+- [ ] Accept labs as text PDFs or typed values. Extract name, value, unit and reference range.
+- [ ] Check every extracted value against the source text. Flag any that aren't there.
+- [ ] Add a review gate: nothing is interpreted until she has reviewed the values.
+- [ ] Interpret reviewed labs offline, from shelves and saved protocols, with holistic reasoning and suggested treatments. No research client in this path.
+- [ ] When research would help, propose a generic topic for her approval.
+- [ ] Build correction memory: `correct` stores what was wrong and what's right, and every later answer, protocol and interpretation applies it.
+- [ ] Let her list, edit and delete corrections. Mark protocols affected by a correction as needing an update.
+
+**Done when:** fake labs go from file to reviewed values to a cited interpretation, and a correction visibly changes the next answer.
 
 ### M6. Holistic prompt tuning
 
@@ -137,13 +177,30 @@ Build this as a repeatable script, so it can be re-run after any change.
 | Questions in traditional terminology: TCM patterns, Ayurvedic doshas, herbal energetics | About 5 | Developer or her |
 | Questions her books don't cover | 2 | Developer or her |
 
+| Fake lab panels, with expected values and interpretation notes | 5 | Her |
+| Protocol topics, such as MCAS and insulin resistance, reviewed by her | 3 | Developer or her |
+| Corrections, each with a follow-up question that should now change | 5 | Her |
+| Tool-calling tasks: does the model pick the right tool and stop | 10 | Developer |
+
 Claude Code can't see the books, so a person must write these questions and name the expected source.
 
 **Score each answer on**
 - Engages the framework, versus deflects or hedges
-- Accuracy against her books
-- Citations
+- Accuracy against her sources
+- Citations, with every claim tied to a returned source
+- Herb, formula and dose accuracy
 - Interaction flags, where relevant
+
+**Score each lab interpretation on**
+- Values extracted correctly, with none invented
+- Holistic reasoning a practitioner would accept
+- Suggestions tied to sources, with safety notes
+
+**Score each protocol on**
+- Every claim cited, with no dose missing from its source
+- Would she use it, with what changes
+
+**Score memory on:** does the correction hold on the follow-up, and on related topics
 
 **Who scores what**
 
@@ -153,14 +210,18 @@ Claude Code can't see the books, so a person must write these questions and name
 | Citation exists, cited page is real | Script |
 | "Not covered" stated on the 2 uncovered questions | Script |
 | Interaction note present | Script |
-| Engagement and accuracy against her books | Developer or her, on a local score sheet |
+| Lab values match the fake panel, invented values are flagged | Script |
+| Doses in protocols appear in cited passages | Script |
+| Tool choice and stopping | Script |
+| Outbound gate blocks a set of patient-like queries | Script |
+| Engagement and accuracy against her sources, lab reasoning, protocol quality | Developer or her, on a local score sheet |
 
 Answers are saved to `C:\MomLLM-Data\eval-answers\`. The script prints totals only.
 
 - [ ] Build the script and score sheet.
 - [ ] Compare 2 to 3 RAG configs: Qwen3-Embedding-0.6B against EmbeddingGemma 2 270M, with and without a reranker.
 - [ ] Compare 2 to 3 system prompts.
-- [ ] Compare Gemma 4 E4B, Qwen3.5 4B and Qwen3.5 9B, using the same retrieved passages.
+- [ ] Compare Gemma 4 E4B, Qwen3.5 4B and Qwen3.5 9B, using the same retrieved passages and the same tool tasks.
 - [ ] Check every herb and formula name in answers, especially general answers that have no book behind them.
 - [ ] Report which scored best.
 - [ ] If the best model still deflects or gives shallow answers after prompt tuning, say so, and compare Gemma 4 12B with partial CPU offload.
@@ -170,7 +231,14 @@ Answers are saved to `C:\MomLLM-Data\eval-answers\`. The script prints totals on
 
 ### M8. Phase 1 hardening and security checklist
 
-**Real notes stay out until every box here is ticked.**
+**Real notes and labs stay out until every box here is ticked.**
+
+- [ ] Every outbound connection goes to an allowlisted host, checked with a firewall log during a real search
+- [ ] The outbound query log matches what was approved, word for word
+- [ ] Everything except research works with the network unplugged
+- [ ] A firewall rule blocks `llama-server` from the internet entirely
+- [ ] Labs and corrections sit inside the locked `patient-notes\` folder, and the developer account is denied
+- [ ] Contested sources show their evidence label everywhere they're cited
 
 - [ ] Full-disk encryption is on, and the recovery key is stored safely
 - [ ] Her Windows account has a strong password and a lock-screen timeout
@@ -181,13 +249,11 @@ Answers are saved to `C:\MomLLM-Data\eval-answers\`. The script prints totals on
 - [ ] OneDrive isn't syncing `C:\MomLLM` or `C:\MomLLM-Data`, and isn't signed in on her account
 - [ ] Windows Backup and any other cloud backup are off for her account
 - [ ] Only 127.0.0.1 listeners, checked with `Get-NetTCPConnection -State Listen`
-- [ ] Everything works with the network unplugged
 - [ ] Telemetry is off in every component
 - [ ] `llama-server` runs with `--offline`, `--no-webui` and `--no-slots`
 - [ ] Developer account is refused by `llama-server`, and its key file is readable only by her account
 - [ ] Windows Notepad and Photos cloud features are checked, or local-only review apps are used
 - [ ] Scanner software has no cloud account or scan-to-cloud
-- [ ] Phone backup settings are confirmed on the actual phone, if one is used
 - [ ] Encrypted local backups run, and a restore has been tested
 - [ ] Windows support status is recorded, and updates are on
 
@@ -195,6 +261,9 @@ Answers are saved to `C:\MomLLM-Data\eval-answers\`. The script prints totals on
 
 - [ ] Backend, local API and CLI, with a README listing every command
 - [ ] The scan, review, categorize, summarize pipeline
+- [ ] Research tools, the `fp` quick search and the outbound gate
+- [ ] Protocol library with the four tools and agent loop
+- [ ] Lab interpretation and correction memory
 - [ ] Tuned system prompt as the persistent default
 - [ ] Evaluation script and results
 - [ ] All three docs current
@@ -219,9 +288,13 @@ Propose at the end of Phase 1.
 
 Requirements:
 
-- One app for everything: drop or scan notes, review transcriptions side by side, browse summaries by category, ask questions with clickable citations, add books
+- One app for everything: scan notes, review transcriptions side by side, browse summaries by category, ask questions with clickable citations, add books and saved pages
+- Submit labs, review the values, and read the interpretation
+- A quick search box, the same as `fp`, with an approve button showing the exact words
+- Browse, build, approve and call protocols
+- A "that's wrong" button on every suggestion, and a page to manage corrections
 - Large readable text, few buttons, plain-English labels and error messages
-- Fully offline: a local browser app on 127.0.0.1 or a desktop app, with no remote assets
+- Local: a browser app on 127.0.0.1 or a desktop app, with no remote assets
 - A login
 - A desktop shortcut that starts everything automatically
 
@@ -233,7 +306,12 @@ Requirements:
 |---|---|
 | Where is the books folder, and what formats? | M5 |
 | What are her note categories? | M4 |
-| Does she have a scanner, or will she use a phone? | M4 |
+| Does she have a scanner? | M4 |
+| What's on the developer's list of APIs and sources? | M5a |
+| Should monthly re-research run unattended, using searches she already approved once? That changes rule 6 | M5b |
+| What is "ima" in the reference picture? | M5a |
+| Will Examine or Cochrane license API access? Any keys are entered by the developer | M5a |
+| Which functional lab ranges does she use, and from which source? | M5c |
 | Is her practice under $2M in yearly revenue? Chandra OCR 2's free license requires it | M4 |
 | Does this PC support Device Encryption? | M1 |
 
@@ -252,6 +330,12 @@ Requirements:
 | Claude Code on the same PC as real data | A shell command could read patient files. The developer account is an administrator, so an approved UAC prompt could get past the lock | Account lock, API token, run Claude Code from a standard account, test at M8 |
 | Other Windows cloud features | Text could leave through a built-in app | Checked at M8 |
 | Scanned books | Some PDFs have no text layer | Detect at ingestion, report, run local OCR if needed |
+| Research is a path off the machine | A patient detail in a query would leak it | Topics only, exact-word approval, outbound gate, query log, and no research client in patient code |
+| Contested sources | GreenMedInfo and Health Ranger have been widely criticized for health misinformation, and a protocol could inherit a false claim | Saved pages only, visible evidence labels, she approves every protocol |
+| Sources block or change | Examine and GreenMedInfo block automated access, and NIH ODS sometimes challenges requests | Report "unavailable", never work around a block, cache what's fetched |
+| Small model and tools | It may pick wrong tools, loop, or write a protocol that outruns its sources | Step limit, code-level claim and dose checks, tool tasks at M7 |
+| Treatment suggestions from labs | A wrong suggestion could reach a patient | Reviewed values, cited sources, safety note, she decides every time |
+| Bad correction | One wrong correction would change every later answer | She can list, edit and delete corrections, and answers show which were applied |
 | Community GGUF builds | Chandra OCR 2's GGUF is unofficial, and its vendor lists only Hugging Face and vLLM paths | Test at M4, and drop it if it fails |
 | EPUBs have no fixed pages | Some citations can't give a page number | Cite chapter and section |
 | Reranker support | One model card reports Qwen3 rerankers failing in mainline llama.cpp | Test at M7; reranking is optional |

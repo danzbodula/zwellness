@@ -6,6 +6,12 @@ $dest = Join-Path (Split-Path $PSScriptRoot -Parent) 'models'
 New-Item -ItemType Directory -Force $dest | Out-Null
 
 $files = @(
+    @{ Repo = 'Qwen/Qwen3-Embedding-0.6B-GGUF'; File = 'Qwen3-Embedding-0.6B-Q8_0.gguf'; Save = 'Qwen3-Embedding-0.6B-Q8_0.gguf'
+       Sha = '06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439' }
+    @{ Repo = 'ggml-org/GLM-OCR-GGUF'; File = 'GLM-OCR-Q8_0.gguf'; Save = 'GLM-OCR-Q8_0.gguf'
+       Sha = '45bc244a6446aff850521dc41f18bc8d7105ad5f0c2c8c28af04e7cc4f4d50b1' }
+    @{ Repo = 'ggml-org/GLM-OCR-GGUF'; File = 'mmproj-GLM-OCR-Q8_0.gguf'; Save = 'GLM-OCR-mmproj-Q8_0.gguf'
+       Sha = '9c4b58e33e316ed142eb5dcb41abec3844d3e6e5dc361ffb782c3fa9d175141f' }
     @{ Repo = 'unsloth/Qwen3.5-4B-GGUF'; File = 'Qwen3.5-4B-Q4_K_M.gguf'; Save = 'Qwen3.5-4B-Q4_K_M.gguf'
        Sha = '00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4' }
     @{ Repo = 'unsloth/Qwen3.5-4B-GGUF'; File = 'mmproj-F16.gguf'; Save = 'Qwen3.5-4B-mmproj-F16.gguf'

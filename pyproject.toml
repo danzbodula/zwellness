@@ -1,0 +1,26 @@
+[project]
+name = "momllm"
+version = "0.1.0"
+description = "Local, offline assistant for a holistic nurse: reviewed note transcription and book-grounded answers."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "typer>=0.15",
+    "httpx>=0.28",
+    "pypdfium2>=4.30",
+    "sqlite-vec>=0.1.6",
+]
+
+[project.scripts]
+momllm = "momllm.cli.main:app"
+
+[dependency-groups]
+dev = ["pytest>=8.3"]
+
+[build-system]
+requires = ["uv_build>=0.9,<1"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,54 @@
+# Research sources. The gate only allows hosts listed here.
+# To add one: add an entry, and add a connector if the API is new.
+# Adding a host needs the developer's approval in chat.
+
+[sources.clinicaltrials]
+label = "ClinicalTrials.gov"
+host = "clinicaltrials.gov"
+shelf = "Conditions"
+evidence = "Clinical trial registry"
+
+[sources.pubmed]
+label = "PubMed"
+host = "eutils.ncbi.nlm.nih.gov"
+shelf = "Conditions"
+evidence = "Peer-reviewed literature"
+
+[sources.europepmc]
+label = "Europe PMC"
+host = "www.ebi.ac.uk"
+shelf = "Conditions"
+evidence = "Peer-reviewed literature"
+
+[sources.nih_ods]
+label = "NIH Office of Dietary Supplements"
+host = "ods.od.nih.gov"
+shelf = "Supplements"
+evidence = "Government fact sheet"
+
+[sources.rxnorm]
+label = "RxNorm"
+host = "rxnav.nlm.nih.gov"
+shelf = "Safety and Interactions"
+evidence = "Government drug vocabulary"
+
+[sources.openfda]
+label = "openFDA drug labels"
+host = "api.fda.gov"
+shelf = "Safety and Interactions"
+evidence = "Government drug label"
+
+[sources.suppai]
+label = "supp.ai"
+host = "supp.ai"
+shelf = "Safety and Interactions"
+evidence = "Machine-extracted from research papers"
+
+# Saved-page labels. These have no connector. She saves pages by hand.
+[labels]
+examine = "Evidence summary"
+cochrane = "Systematic review"
+greenmedinfo = "Contested source: criticized for health misinformation, verify before use"
+healthranger = "Contested source: criticized for health misinformation, verify before use"
+book = "Her reference book"
+other = "Saved page"

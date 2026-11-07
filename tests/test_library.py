@@ -1,0 +1,133 @@
+from conftest import make_epub, make_pdf
+from momllm.core.answers import NOT_COVERED, split_safety_note
+from momllm.core.library import chunk_text, parse_epub, parse_pdf
+
+HERBAL = [
+    "Marshmallow root soothes hot dry irritated tissue as a cold infusion",
+    "Valerian root calms a restless mind before sleep",
+]
+
+
+def test_pdf_uses_printed_page_labels(tmp_path):
+    path = tmp_path / "book.pdf"
+    make_pdf(path, HERBAL, first_label=101)
+    _, pages = parse_pdf(path)
+    assert [p.label for p in pages] == ["101", "102"]
+    assert [p.index for p in pages] == [1, 2]
+    assert "Marshmallow" in pages[0].text
+
+
+def test_pdf_without_labels_falls_back_to_page_number(tmp_path):
+    path = tmp_path / "book.pdf"
+    make_pdf(path, HERBAL)
+    _, pages = parse_pdf(path)
+    assert pages[1].label == "2"
+
+
+def test_epub_cites_sections(tmp_path):
+    path = tmp_path / "book.epub"
+    make_epub(path, [("Demulcents", HERBAL[0]), ("Nervines", HERBAL[1])])
+    title, pages = parse_epub(path)
+    assert title == "Fake Herbal"
+    assert [p.section for p in pages] == ["Demulcents", "Nervines"]
+    assert pages[0].label == ""
+
+
+def test_chunks_respect_the_size_limit():
+    chunks = chunk_text("One sentence here. " * 200, 300)
+    assert len(chunks) > 1
+    assert all(len(c) <= 300 for c in chunks)
+
+
+def test_scanned_pdf_is_reported_not_indexed(services, tmp_path):
+    path = tmp_path / "scanned.pdf"
+    make_pdf(path, ["", "", ""])
+    result = services.library.add_book(path)
+    assert result["status"] == "failed"
+    assert "needs OCR" in result["error"]
+    assert services.library.books()[0]["status"] == "failed"
+
+
+def test_damaged_pdf_is_reported(services, tmp_path):
+    path = tmp_path / "damaged.pdf"
+    path.write_bytes(b"not a pdf")
+    assert services.library.add_book(path)["status"] == "failed"
+
+
+def test_book_is_only_indexed_once(services, tmp_path):
+    path = tmp_path / "book.pdf"
+    make_pdf(path, HERBAL)
+    assert services.library.add_book(path)["status"] == "indexed"
+    assert services.library.add_book(path)["status"] == "already indexed"
+    assert len(services.library.books()) == 1
+
+
+def test_search_finds_the_right_page(services, tmp_path):
+    path = tmp_path / "book.pdf"
+    make_pdf(path, HERBAL, first_label=50)
+    services.library.add_book(path)
+    passages, covered = services.library.search("Valerian root restless mind sleep")
+    assert covered
+    assert passages[0].page == "51"
+
+
+def test_answer_cites_book_and_page(services, tmp_path):
+    path = tmp_path / "book.pdf"
+    make_pdf(path, HERBAL, first_label=50)
+    services.library.add_book(path)
+    result = services.answerer.ask("Valerian root restless mind sleep")
+    assert result["covered"]
+    assert result["citations"][0]["page"] == "51"
+    assert result["answer"] == "A reply [1]."
+    assert result["safety_note"].endswith("A short note.")
+    assert result["notice"] == ""
+
+
+def test_passages_are_wrapped_as_data(services, models, tmp_path):
+    path = tmp_path / "book.pdf"
+    make_pdf(path, HERBAL)
+    services.library.add_book(path)
+    services.answerer.ask("Valerian root restless mind sleep")
+    assert "<passage number=" in models.chats[-1][-1]["content"]
+
+
+def test_uncovered_question_is_labeled_in_code(services, models):
+    models.reply = "A general reply."
+    result = services.answerer.ask("Zzz qqq xxx")
+    assert not result["covered"]
+    assert result["notice"] == NOT_COVERED
+    assert result["citations"] == []
+
+
+def test_invented_citation_numbers_are_dropped(services, models, tmp_path):
+    path = tmp_path / "book.pdf"
+    make_pdf(path, HERBAL)
+    services.library.add_book(path)
+    models.reply = "Made up [99]."
+    result = services.answerer.ask("Valerian root restless mind sleep")
+    assert result["citations"] == []
+    assert result["uncited"]
+
+
+def test_saved_page_gets_its_shelf_and_label(services, tmp_path):
+    page = tmp_path / "saved.html"
+    page.write_text("<html><h1>Quercetin</h1><p>Quercetin stabilizes mast cells in lab studies.</p></html>")
+    result = services.library.add_book(page, shelf="Supplements", label="greenmedinfo", url="https://example.org/q")
+    assert result["status"] == "indexed"
+    passages, _ = services.library.search("Quercetin mast cells")
+    assert passages[0].shelf == "Supplements"
+    assert passages[0].evidence.startswith("Contested source")
+
+
+def test_contested_label_reaches_the_citation(services, models, tmp_path):
+    page = tmp_path / "saved.txt"
+    page.write_text("Quercetin stabilizes mast cells in lab studies, according to this saved page.")
+    services.library.add_book(page, shelf="Supplements", label="healthranger")
+    result = services.answerer.ask("Quercetin stabilizes mast cells lab studies")
+    assert "Contested source" in result["citations"][0]["source"]
+
+
+def test_safety_note_is_split_from_the_answer():
+    answer, note = split_safety_note("The answer.\n\n### Safety and evidence\nInteractions.")
+    assert answer == "The answer."
+    assert note.endswith("Interactions.")
