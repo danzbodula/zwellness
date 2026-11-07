@@ -14,7 +14,7 @@ A local AI assistant for a holistic nurse who is not technical. The model runs o
 4. Interpret a patient's labs holistically and suggest treatments.
 5. Remember her corrections. When she says a suggestion is wrong, it stays wrong.
 
-Phase 1 is a CLI for the developer to build and test. Phase 2 is a simple local app for her daily use, with no terminal. Phase 2 must be a new front end, not a rewrite.
+Phase 1 is a CLI for the developer to build and test. Phase 2 is a simple app for her daily use, with no terminal: a web app served by the backend, styled after the developer's Z Studio, and opened on her Mac through an SSH tunnel. The AI stays on this PC. Phase 2 must be a new front end, not a rewrite.
 
 ## Privacy hard rules
 
@@ -28,7 +28,7 @@ No patient data ever leaves this machine. These rules are non-negotiable. The de
 6. **Research goes out only as a generic topic she approved, word for word.** No names, numbers, dates or lab values. It reaches only sources and sites her settings allow, and only where a site's robots.txt allows automated access. *Every outbound query is a path off the machine, so each one is checked, approved and logged.*
 7. **The local site index downloads only when she starts it.** It fetches articles from allowed holistic sites, sends no search words, respects robots.txt, and waits between requests. Searching it never leaves the machine. *A download that carries no topic reveals nothing about her work.*
 8. **Keep patient data and the network apart in code.** Anything holding notes or labs gets no research client. It can only propose a topic for her to approve. *A filter can fail. A missing connection can't.*
-9. **Bind every service to 127.0.0.1,** never 0.0.0.0. *Anything wider exposes patient data to the network.*
+9. **Bind every service to 127.0.0.1,** never 0.0.0.0. The Mac reaches the app only through an SSH tunnel with key login, into her account. *Anything wider exposes patient data to the network.*
 10. **Keep real data in `C:\MomLLM-Data` only.** Never in the repo, OneDrive or any synced folder. *Sync is an upload.*
 11. **Keep patient content out of logs, errors and file names.** Use opaque IDs. *Logs get pasted into debugging sessions.*
 12. **No telemetry, CDN assets or cloud AI at runtime.** *Each one is an unapproved path off the machine.*
@@ -174,6 +174,7 @@ uv run momllm memory                    # list corrections
 uv run momllm forget <id>               # delete a correction
 uv run momllm add-book <path>           # add a book or saved page to a shelf
 uv run momllm status                    # health, queue, counts
+uv run momllm set-password              # her app password (she types it; stored as a hash)
 uv run python eval/run_eval.py          # repeatable evaluation; prints totals only
 ```
 
@@ -212,7 +213,8 @@ Beyond the hard rules above:
 - Never set a site's category from what the site says about itself. Categories come from the directory, and the user can change them.
 - Never run a research query automatically, including monthly refresh. There is no auto-approve.
 - Never fine-tune before testing shows a gap RAG can't fix. Propose it first, with the hardware it needs.
-- Never build the Phase 2 UI before the user approves the proposal.
+- Never load fonts, scripts or styles from outside in the app. Bundle everything.
+- Never open the backend to the network. Remote use goes through the SSH tunnel only.
 
 ## Keeping these files alive
 

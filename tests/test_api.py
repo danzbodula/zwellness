@@ -22,6 +22,54 @@ def test_every_route_needs_the_token(settings, services, method, path):
         assert c.request(method, path, headers={"Authorization": "Bearer wrong"}).status_code == 401
 
 
+def test_password_login_opens_the_routes_and_logout_closes_them(settings, services):
+    from momllm.passwords import set_password
+
+    set_password(settings, "a long enough password")
+    with TestClient(create_app(settings, services)) as c:
+        assert c.post("/login", json={"password": "wrong password!"}).status_code == 401
+        assert c.get("/status").status_code == 401
+        response = c.post("/login", json={"password": "a long enough password"})
+        assert response.status_code == 200
+        cookie = response.headers["set-cookie"].lower()
+        assert "httponly" in cookie and "samesite=strict" in cookie
+        assert c.get("/status").status_code == 200
+        c.post("/logout")
+        assert c.get("/status").status_code == 401
+
+
+def test_login_locks_after_repeated_wrong_passwords(settings, services):
+    from momllm.api.sessions import MAX_FAILURES
+    from momllm.passwords import set_password
+
+    set_password(settings, "a long enough password")
+    with TestClient(create_app(settings, services)) as c:
+        for _ in range(MAX_FAILURES):
+            assert c.post("/login", json={"password": "nope nope nope"}).status_code == 401
+        # Even the right password waits out the lockout.
+        assert c.post("/login", json={"password": "a long enough password"}).status_code == 429
+
+
+def test_login_without_a_password_set_says_how_to_set_one(client):
+    response = client.post("/login", json={"password": "anything at all"})
+    assert response.status_code == 409
+    assert "set-password" in response.json()["detail"]
+
+
+def test_short_passwords_are_refused(settings):
+    from momllm.passwords import set_password
+
+    with pytest.raises(ValueError):
+        set_password(settings, "short")
+
+
+def test_password_is_stored_only_as_a_hash(settings):
+    from momllm.passwords import set_password
+
+    set_password(settings, "a long enough password")
+    assert "a long enough password" not in (settings.secrets_dir / "app-password.json").read_text()
+
+
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
 def test_docs_are_off_because_they_load_from_a_cdn(client, path):
     assert client.get(path).status_code == 404

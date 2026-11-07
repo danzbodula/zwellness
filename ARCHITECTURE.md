@@ -442,6 +442,17 @@ Peak VRAM includes the 0.4–0.5 GiB Windows held. A typical answer is estimated
 | Qwen3.5 9B | Yes | Yes | Good: right pattern and formula, some mistranslated names |
 | Gemma 4 12B | Yes | Yes | Good: right base formula and herbs, some muddled pattern wording |
 
+### D22. The app (Phase 2) — DECIDED
+- **Options:** a custom local web app; an existing harness UI; a desktop app with Tauri; the developer's Z Studio design.
+- **Choice:** a web app styled after Z Studio, the developer's private project, with its fonts, colors and components reused, served by the backend from `ui\`. Tauri can wrap it as a Mac app later. All assets are bundled.
+- **Why:** the developer chose Z Studio's look. Web-first needs no Mac to build, since Tauri can only build Mac apps on a Mac, and the same app works on this PC and through the tunnel.
+
+### D23. Using it from her Mac — DECIDED
+- **Options:** run everything on the Mac; run on either machine; Mac app with the AI on this PC.
+- **Choice:** the AI and all data stay on this PC. Her Mac opens the app through an SSH tunnel into her Windows account, with key login only, allowed from the home network only. The backend still listens only on 127.0.0.1.
+- **Why:** the developer chose to keep the AI on this PC. A tunnel keeps rule 9 intact: nothing listens on the network except the SSH server, which is encrypted and accepts only her key.
+- **Consequences:** the PC must be on, with the backend running in her account. Scans viewed on the Mac pass through the browser, so FileVault must be on there. The app has a password login of its own as a second lock.
+
 ## Live test results, M5
 
 Run on this PC with real models and live sources, using the topic "mast cell activation" and made-up labs. Judged by Claude Code from general knowledge, not by her.

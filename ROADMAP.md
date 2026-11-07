@@ -262,6 +262,8 @@ Answers are saved to `C:\MomLLM-Data\eval-answers\`. The script prints totals on
 - [ ] Windows Backup and any other cloud backup are off for her account
 - [ ] Only 127.0.0.1 listeners, checked with `Get-NetTCPConnection -State Listen`
 - [ ] Run `scripts\check-hardening.ps1` from both accounts, with every automatic check passing
+- [ ] SSH server accepts key login only, for her account only, from the home network only
+- [ ] FileVault is on her Mac, and the Mac's browser doesn't sync history or downloads to iCloud
 - [ ] Block the model server from the internet, in an elevated PowerShell, then confirm answers still work:
 
 ```powershell
@@ -292,16 +294,16 @@ New-NetFirewallRule -DisplayName "MomLLM model server: no internet" -Direction O
 
 ## Phase 2: daily use with no terminal
 
-### M9. UI proposal
+### M9. UI approach
 
-Propose at the end of Phase 1.
+- [x] Approach chosen by the developer: a web app styled after Z Studio, AI on this PC, opened from her Mac through an SSH tunnel (D22, D23).
+- [ ] The developer clones Z Studio onto this PC, since it's private.
+- [ ] Study its stack, fonts, colors and components, and write down how MomLLM's screens map onto them.
+- [x] Add a password login for the app, and serve the app from the backend.
+- [x] Write the tunnel setup for this PC and the Mac.
+- [ ] **Review gate:** the developer approves the screen plan before the full build.
 
-- [ ] Give 2 to 3 UI approaches with tradeoffs, such as a custom local web app, an existing harness UI, or a desktop app.
-- [ ] Include a simple wireframe of the main screens.
-- [ ] Give a recommendation.
-- [ ] **Review gate:** nothing is built until the developer approves.
-
-**Done when:** the developer approves an approach.
+**Done when:** the developer approves the screen plan.
 
 ### M10. UI build
 
@@ -313,9 +315,11 @@ Requirements:
 - Browse, build, approve and call protocols
 - A "that's wrong" button on every suggestion, and a page to manage corrections
 - Large readable text, few buttons, plain-English labels and error messages
-- Local: a browser app on 127.0.0.1 or a desktop app, with no remote assets
-- A login
-- A desktop shortcut that starts everything automatically
+- Styled after Z Studio: its fonts, colors and components, all bundled
+- Opens on her Mac through the SSH tunnel, and on this PC directly
+- A password login
+- On her Mac, one click opens the tunnel and the app. On this PC, the backend starts when her account logs in
+- Optional: a Tauri wrapper, built on a Mac
 
 **Done when:** she can do all of the above without a terminal, and the M8 checklist still passes.
 

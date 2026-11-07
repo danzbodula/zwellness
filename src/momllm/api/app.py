@@ -7,10 +7,12 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import APIRouter, Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from momllm.api.sessions import SESSION_COOKIE, SESSION_HOURS, Sessions
 from momllm.config import ConfigError, Settings
 from momllm.core.errors import AppError, NotAllowed
 from momllm.core.jobs import Priority
@@ -91,6 +93,10 @@ class CorrectionEdit(BaseModel):
     correct: str
 
 
+class Password(BaseModel):
+    password: str
+
+
 def _watch_inbox(services: Services, stop: threading.Event) -> None:
     while not stop.wait(services.settings.pipeline.watch_seconds):
         try:
@@ -102,11 +108,18 @@ def _watch_inbox(services: Services, stop: threading.Event) -> None:
 def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
     services = services or build_services(settings)
     token = ensure_secret(settings.api_token_path)
+    sessions = Sessions(settings)
 
-    def check_token(authorization: str = Header(default="")) -> None:
+    def check_token(
+        authorization: str = Header(default=""), session: str | None = Cookie(default=None, alias=SESSION_COOKIE)
+    ) -> None:
         # 127.0.0.1 is reachable by every account on this PC, so localhost alone isn't enough.
-        if not secrets.compare_digest(authorization, f"Bearer {token}"):
-            raise HTTPException(status_code=401, detail="Missing or wrong access token.")
+        # The CLI sends the token. The app in her browser sends the session from her password login.
+        if secrets.compare_digest(authorization, f"Bearer {token}"):
+            return
+        if session and sessions.valid(session):
+            return
+        raise HTTPException(status_code=401, detail="Please sign in.")
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -125,8 +138,23 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
         openapi_url=None,
         telemetry={"auto_configure": False},
         lifespan=lifespan,
-        dependencies=[Depends(check_token)],
     )
+    api = APIRouter(dependencies=[Depends(check_token)])
+
+    @app.post("/login")
+    def login(body: Password, response: Response) -> dict:
+        session = sessions.sign_in(body.password)
+        response.set_cookie(
+            SESSION_COOKIE, session, httponly=True, samesite="strict", max_age=SESSION_HOURS * 3600
+        )
+        return {"signed_in": True}
+
+    @app.post("/logout")
+    def logout(response: Response, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> dict:
+        if session:
+            sessions.sign_out(session)
+        response.delete_cookie(SESSION_COOKIE)
+        return {"signed_in": False}
 
     @app.exception_handler(AppError)
     async def app_error(_: Request, e: AppError) -> JSONResponse:
@@ -139,61 +167,61 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
     def job(kind: str, task) -> dict:
         return services.jobs.submit(kind, task).public()
 
-    @app.post("/notes/scan")
+    @api.post("/notes/scan")
     def scan() -> dict:
         return services.pipeline.scan_inbox()
 
-    @app.get("/notes")
+    @api.get("/notes")
     def list_notes(status: Status | None = None, category: str | None = None) -> list[dict]:
         return [n.model_dump() for n in services.store.list(status, category)]
 
-    @app.get("/notes/{note_id}")
+    @api.get("/notes/{note_id}")
     def get_note(note_id: str) -> dict:
         note = services.store.get(note_id).model_dump()
         return note | {"transcription": services.store.read_transcription(note_id)}
 
-    @app.get("/notes/{note_id}/image")
+    @api.get("/notes/{note_id}/image")
     def get_image(note_id: str) -> FileResponse:
         return FileResponse(services.store.image_path(services.store.get(note_id)))
 
-    @app.post("/notes/{note_id}/open-review")
+    @api.post("/notes/{note_id}/open-review")
     def open_review(note_id: str) -> dict:
         services.pipeline.open_review(note_id)
         return {"opened": True}
 
-    @app.put("/notes/{note_id}/transcription")
+    @api.put("/notes/{note_id}/transcription")
     def save_transcription(note_id: str, body: ReviewedText) -> dict:
         return services.pipeline.approve(note_id, body.text).model_dump()
 
-    @app.post("/notes/{note_id}/categorize")
+    @api.post("/notes/{note_id}/categorize")
     def categorize(note_id: str) -> dict:
         services.pipeline.require_reviewed(note_id)
         return job("categorize", lambda: services.pipeline.categorize(note_id))
 
-    @app.post("/notes/{note_id}/summarize")
+    @api.post("/notes/{note_id}/summarize")
     def summarize(note_id: str) -> dict:
         services.pipeline.require_reviewed(note_id)
         return job("summarize", lambda: services.pipeline.summarize(note_id))
 
-    @app.post("/ask")
+    @api.post("/ask")
     def ask(body: Question) -> dict:
         return services.jobs.run("ask", lambda: services.answerer.ask(body.question), Priority.QUESTION)
 
-    @app.get("/books")
+    @api.get("/books")
     def books() -> list[dict]:
         return services.library.books()
 
-    @app.post("/books")
+    @api.post("/books")
     def add_book(body: BookFile) -> dict:
         return job(
             "add-book", lambda: services.library.add_book(Path(body.path), body.shelf, body.label, body.url)
         )
 
-    @app.get("/sources")
+    @api.get("/sources")
     def sources() -> dict:
         return services.desk.sites.listing()
 
-    @app.put("/sources")
+    @api.put("/sources")
     def change_sources(body: SourceSetting) -> dict:
         sites = services.desk.sites
         if body.lean is not None:
@@ -206,55 +234,55 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
             sites.set_unknown(body.unknown_sites)
         return sites.listing()
 
-    @app.get("/sites/crawl")
+    @api.get("/sites/crawl")
     def crawl_status() -> dict:
         return services.crawler.status()
 
-    @app.post("/sites/crawl")
+    @api.post("/sites/crawl")
     def start_crawl(body: CrawlRequest) -> dict:
         return services.crawler.start(body.sites, body.max_posts)
 
-    @app.post("/research/proposals")
+    @api.post("/research/proposals")
     def propose(body: SearchProposal) -> dict:
         return services.desk.propose(body.query, body.sources)
 
-    @app.get("/research/proposals")
+    @api.get("/research/proposals")
     def proposals(status: str | None = None) -> list[dict]:
         return services.desk.list(status)
 
-    @app.get("/research/proposals/{proposal_id}")
+    @api.get("/research/proposals/{proposal_id}")
     def proposal(proposal_id: str) -> dict:
         return services.desk.get(proposal_id)
 
-    @app.post("/research/proposals/{proposal_id}/approve")
+    @api.post("/research/proposals/{proposal_id}/approve")
     def approve_search(proposal_id: str) -> dict:
         services.desk.claim(proposal_id)
         return job("research", lambda: services.desk.run(proposal_id))
 
-    @app.post("/protocols/build")
+    @api.post("/protocols/build")
     def build_protocol(body: ProtocolRequest) -> dict:
         return services.builder.plan(body.topic, body.focus)
 
-    @app.post("/protocols/build/{build_id}/write")
+    @api.post("/protocols/build/{build_id}/write")
     def write_protocol(build_id: str) -> dict:
         return job("protocol", lambda: services.builder.write(build_id).model_dump())
 
-    @app.get("/protocols")
+    @api.get("/protocols")
     def protocols() -> dict:
         return {
             "saved": [summary(p) for p in services.protocols.list()],
             "drafts": [summary(p) for p in services.protocols.drafts()],
         }
 
-    @app.get("/protocols/refresh/due")
+    @api.get("/protocols/refresh/due")
     def refresh_due() -> list[dict]:
         return [summary(p) for p in services.builder.due()]
 
-    @app.post("/protocols/refresh/{build_id}/finish")
+    @api.post("/protocols/refresh/{build_id}/finish")
     def finish_refresh(build_id: str) -> dict:
         return job("protocol", lambda: services.builder.finish_refresh(build_id))
 
-    @app.get("/protocols/{name}")
+    @api.get("/protocols/{name}")
     def protocol(name: str) -> dict:
         found = services.protocols.get(name)
         return summary(found) | {
@@ -264,78 +292,85 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
             "is_draft": services.protocols.is_draft(name),
         }
 
-    @app.post("/protocols/{name}/keep")
+    @api.post("/protocols/{name}/keep")
     def keep_protocol(name: str, body: ApproveProtocol) -> dict:
         return summary(services.protocols.keep(name, body.accept_flags))
 
-    @app.delete("/protocols/{name}/draft")
+    @api.delete("/protocols/{name}/draft")
     def discard_draft(name: str) -> dict:
         services.protocols.discard(name)
         return {"discarded": True}
 
-    @app.post("/protocols/{name}/refresh")
+    @api.post("/protocols/{name}/refresh")
     def plan_refresh(name: str) -> dict:
         return services.builder.plan_refresh(name)
 
-    @app.post("/protocols/{name}/disagree")
+    @api.post("/protocols/{name}/disagree")
     def disagree(name: str, body: Disagreement) -> dict:
         return services.jobs.run(
             "disagree", lambda: services.builder.disagree(name, body.feedback, body.section), Priority.QUESTION
         )
 
-    @app.post("/protocols/{name}/revise")
+    @api.post("/protocols/{name}/revise")
     def revise(name: str) -> dict:
         return job("protocol", lambda: services.builder.revise(name).model_dump())
 
-    @app.post("/labs")
+    @api.post("/labs")
     def submit_labs(body: LabSubmission) -> dict:
         return job("labs", lambda: services.labs.submit(body.text, body.path, body.context).model_dump())
 
-    @app.get("/labs")
+    @api.get("/labs")
     def list_labs() -> list[dict]:
         return [{"id": r.id, "status": r.status, "created_at": r.created_at} for r in services.labs.list()]
 
-    @app.get("/labs/{lab_id}")
+    @api.get("/labs/{lab_id}")
     def get_labs(lab_id: str) -> dict:
         return services.labs.get(lab_id).model_dump()
 
-    @app.put("/labs/{lab_id}/values")
+    @api.put("/labs/{lab_id}/values")
     def review_labs(lab_id: str, body: ReviewedLabs) -> dict:
         return services.labs.review(lab_id, body.values).model_dump()
 
-    @app.post("/labs/{lab_id}/interpret")
+    @api.post("/labs/{lab_id}/interpret")
     def interpret_labs(lab_id: str) -> dict:
         if services.labs.get(lab_id).status not in {"reviewed", "interpreted"}:
             raise NotAllowed("These labs haven't been reviewed yet, so they can't be interpreted.")
         return job("interpret", lambda: services.labs.interpret(lab_id).model_dump())
 
-    @app.get("/corrections")
+    @api.get("/corrections")
     def corrections() -> list[dict]:
         return services.memory.list()
 
-    @app.post("/corrections")
+    @api.post("/corrections")
     def add_correction(body: NewCorrection) -> dict:
         item = services.memory.add(body.correct, body.wrong, body.topic, body.protocol)
         if body.protocol:
             services.protocols.mark_needs_update(body.protocol, body.correct)
         return item
 
-    @app.put("/corrections/{correction_id}")
+    @api.put("/corrections/{correction_id}")
     def edit_correction(correction_id: str, body: CorrectionEdit) -> dict:
         return services.memory.update(correction_id, body.correct)
 
-    @app.delete("/corrections/{correction_id}")
+    @api.delete("/corrections/{correction_id}")
     def delete_correction(correction_id: str) -> dict:
         services.memory.delete(correction_id)
         return {"deleted": True}
 
-    @app.get("/jobs/{job_id}")
+    @api.get("/jobs/{job_id}")
     def get_job(job_id: str) -> dict:
         found = services.jobs.get(job_id)
         return found.public() | {"result": found.result if found.kind in RESULT_JOBS else None}
 
-    @app.get("/status")
+    @api.get("/status")
     def status() -> dict:
         return services.status()
+
+    app.include_router(api)
+
+    # The app's files are public, like a login page. Every data route above needs a sign-in.
+    ui = Path(__file__).resolve().parents[3] / "ui" / "dist"
+    if (ui / "index.html").exists():
+        app.mount("/", StaticFiles(directory=ui, html=True), name="app")
 
     return app

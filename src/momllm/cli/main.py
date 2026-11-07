@@ -427,6 +427,19 @@ def add_book(path: Path, shelf: str = "Books", label: str = "book", url: str = "
         typer.secho(result["error"], fg=typer.colors.RED)
 
 
+@app.command("set-password")
+def set_password_command() -> None:
+    """Set the password for the app. Typed here, never shown, stored only as a hash."""
+    from momllm.passwords import set_password
+
+    password = typer.prompt("New app password", hide_input=True, confirmation_prompt=True)
+    try:
+        set_password(_settings(), password)
+    except ValueError as e:
+        raise _fail(str(e)) from e
+    typer.echo("Password set. Restart the backend if it's running.")
+
+
 @app.command()
 def status() -> None:
     """Show health, queue and counts."""

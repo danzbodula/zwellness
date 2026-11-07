@@ -99,6 +99,18 @@ Labels are in `config\sources.toml`.
 |---|---|
 | `momllm serve` | Starts the local API on 127.0.0.1 |
 | `momllm status` | Shows health and counts |
+| `momllm set-password` | Sets the password for the app in her browser. Stored only as a hash |
+
+## Using it from her Mac
+
+The AI stays on this PC. The Mac reaches it through an SSH tunnel, on the home network only.
+
+1. On the Mac, make a key: `ssh-keygen -t ed25519 -f ~/.ssh/momllm`.
+2. Copy `~/.ssh/momllm.pub` to the PC. In an admin PowerShell, run `scripts\setup-ssh-server.ps1 -PublicKeyFile <that file>`. You run this yourself; it changes system settings.
+3. On the Mac, save the PC's address with `echo 192.168.1.20 > ~/.momllm-pc`, using the address the script printed.
+4. Copy `mac\connect-momllm.command` to the Mac and run `chmod +x` on it. Double-click it to open the app, and sign in with the app password.
+
+The PC only allows key logins from the `mom` account, and only a tunnel to the backend. The firewall rule covers the home network and never the internet.
 
 ## Adding a research source
 
