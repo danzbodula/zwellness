@@ -11,10 +11,10 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from momllm.config import Settings
+from momllm.config import FunctionalRange, Settings
 from momllm.core.agent import Agent
-from momllm.core.answers import NOT_COVERED, citation_list, split_safety_note
-from momllm.core.claims import bullets, check_claim, strip_citations
+from momllm.core.answers import NOT_COVERED, SAFETY_HEADING, citation_list, split_safety_note
+from momllm.core.claims import bullets, check_claim, strip_citations, tidy_general_labels
 from momllm.core.errors import AppError, NotAllowed, NotFound
 from momllm.core.library import Library, parse_pdf
 from momllm.core.llm import ModelClient
@@ -23,6 +23,10 @@ from momllm.core.protocols import ProtocolLibrary, to_tool_text
 from momllm.core.tools import LocalTools
 
 LAB_ID = re.compile(r"^l-[0-9a-f]{12}$")
+SAFETY_ONLY = (
+    'Write only the section headed "Safety and evidence" for this reading: herb-drug interactions, contraindications '
+    "such as pregnancy, and where modern research agrees or differs. A few sentences. Nothing else."
+)
 MIN_TEXT = 20
 MAX_PROTOCOLS = 2
 RANGE = re.compile(r"^\s*([\d.,]+)\s*[-–]\s*([\d.,]+)")
@@ -50,6 +54,8 @@ class LabValue(BaseModel):
     reference_range: str = ""
     position: str = ""
     in_source: bool = True
+    functional_range: str = ""  # her optimal range for this marker, from config\functional_ranges.toml
+    functional: str = ""  # "below optimal", "optimal" or "above optimal", worked out in code
 
 
 class LabRecord(BaseModel):
@@ -96,6 +102,89 @@ def value_in_source(value: str, source: str) -> bool:
     return re.search(rf"(?<![\d.]){re.escape(value.strip())}(?![\d])", source) is not None
 
 
+# Words that make a marker a different test, such as "TSH receptor antibody" or "glucose, urine".
+OTHER_TEST = {"urine", "urinary", "antibody", "antibodies", "receptor", "ratio", "index"}
+NAME_SLACK = 2  # extra words a report's name may have beyond an alias, like "Vitamin D, 25-OH" for "vitamin d"
+
+
+def _name_words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def _unit(text: str) -> str:
+    return re.sub(r"\s+", "", text.lower()).replace("µ", "u").replace("μ", "u").replace("mcg", "ug")
+
+
+def functional_range_for(value: LabValue, ranges: list[FunctionalRange]) -> FunctionalRange | None:
+    """Her range for this marker, only when the name and the unit both match."""
+    words = _name_words(value.name)
+    if not words or OTHER_TEST & set(words):
+        return None
+    for marker in ranges:
+        if _unit(value.unit) not in {_unit(u) for u in marker.units}:
+            continue
+        for alias in marker.aliases:
+            wanted = _name_words(alias)
+            if wanted and set(wanted) <= set(words) and len(words) - len(wanted) <= NAME_SLACK:
+                return marker
+    return None
+
+
+def functional_reading(value: LabValue, ranges: list[FunctionalRange]) -> tuple[str, str]:
+    """Where a value sits in her functional range, worked out in code. Empty when no range applies."""
+    marker = functional_range_for(value, ranges)
+    number = _number(re.sub(r"[<>≤≥\s]", "", value.value))
+    if marker is None or number is None:
+        return "", ""
+    shown = f"{marker.low:g}-{marker.high:g}"
+    if number < marker.low:
+        return shown, "below optimal"
+    if number > marker.high:
+        return shown, "above optimal"
+    return shown, "optimal"
+
+
+def is_panel_value(dose: str, values: list[LabValue]) -> bool:
+    """The dose check reads "104 mg" in "Fasting glucose: 104 mg/dL" as a dose. A number and unit that are one of
+    the panel's own values aren't a dose, so they're not flagged. Doses of what to take are still checked."""
+    match = re.match(r"\s*([\d.,]+)\s?(\S+)", dose)
+    if not match:
+        return False
+    number, unit = _number(match[1]), _unit(match[2])
+    return any(_number(v.value.strip()) == number and _unit(v.unit).startswith(unit) for v in values)
+
+
+def _direction(value: LabValue) -> str:
+    """Low or high, from the lab's range first, then her functional range."""
+    if value.position in {"low", "high"}:
+        return value.position
+    return {"below optimal": "low", "above optimal": "high"}.get(value.functional, "")
+
+
+def _row(value: LabValue) -> str:
+    """One value as the model reads it: both ranges, and both readings worked out in code."""
+    reading = value.position or "no reference range to compare"
+    functional = f"; functional range {value.functional_range}: {value.functional}" if value.functional_range else ""
+    return (
+        f"{value.name}: {value.value} {value.unit} (reference {value.reference_range or 'not given'}: {reading}"
+        f"{functional})"
+    )
+
+
+GENERAL_LABEL = re.compile(r"^(\s*[-*]\s+)(\*\*)?General knowledge:(\*\*)?\s*", re.IGNORECASE)
+
+
+def drop_contradicting_labels(text: str) -> str:
+    """A suggestion can't be both general knowledge and cited. When it has a passage number, the citation stands,
+    and its doses are checked against that passage."""
+    lines = []
+    for line in text.splitlines():
+        if GENERAL_LABEL.match(line) and re.search(r"\[\d", line):
+            line = GENERAL_LABEL.sub(r"\1", line)
+        lines.append(line)
+    return "\n".join(lines)
+
+
 class LabDesk:
     def __init__(
         self,
@@ -121,10 +210,20 @@ class LabDesk:
         return folder
 
     def get(self, lab_id: str) -> LabRecord:
-        return LabRecord.model_validate_json((self._folder(lab_id) / "record.json").read_text(encoding="utf-8"))
+        """Her functional ranges are applied on every read, so a change to them shows on older labs too."""
+        record = LabRecord.model_validate_json((self._folder(lab_id) / "record.json").read_text(encoding="utf-8"))
+        ranges = self.settings.functional_ranges()
+        for value in record.values:
+            value.functional_range, value.functional = functional_reading(value, ranges)
+        return record
 
     def list(self) -> list[LabRecord]:
-        return [self.get(p.name) for p in sorted(self.root.iterdir()) if LAB_ID.match(p.name)]
+        """Labs still being read have a folder but no record yet, and are left out until they do."""
+        return [
+            self.get(p.name)
+            for p in sorted(self.root.iterdir())
+            if LAB_ID.match(p.name) and (p / "record.json").exists()
+        ]
 
     def _save(self, record: LabRecord) -> LabRecord:
         (self.root / record.id / "record.json").write_text(record.model_dump_json(indent=2), encoding="utf-8")
@@ -175,10 +274,10 @@ class LabDesk:
             raise AppError("The lab values couldn't be read. Try typing them in.") from e
         return [self._checked(LabValue(**row), source) for row in rows]
 
-    @staticmethod
-    def _checked(value: LabValue, source: str) -> LabValue:
+    def _checked(self, value: LabValue, source: str) -> LabValue:
         value.in_source = value_in_source(value.value, source)
         value.position = position(value.value, value.reference_range)
+        value.functional_range, value.functional = functional_reading(value, self.settings.functional_ranges())
         return value
 
     def review(self, lab_id: str, values: list[dict] | None = None) -> LabRecord:
@@ -186,8 +285,10 @@ class LabDesk:
         record = self.get(lab_id)
         if values is not None:
             record.values = [LabValue(**v) for v in values]
+            ranges = self.settings.functional_ranges()
             for value in record.values:
                 value.position = position(value.value, value.reference_range)
+                value.functional_range, value.functional = functional_reading(value, ranges)
                 value.in_source = True
         elif any(not v.in_source for v in record.values):
             raise NotAllowed("Some values weren't found in the source. Correct them before approving.")
@@ -204,17 +305,15 @@ class LabDesk:
             raise NotAllowed("These labs haven't been reviewed yet, so they can't be interpreted.")
 
         tools = LocalTools(self.library, self.protocols, allow_save=False)
-        outside = [v for v in record.values if v.position in {"low", "high"}] or record.values
+        # Values outside the lab's range or outside her functional range get their own search.
+        outside = [v for v in record.values if _direction(v)] or record.values
         topics = " ".join(v.name for v in outside)
         # One search per marker. A single query for all of them matches nothing well.
-        found = [tools.fp_search(f"{v.name} {v.position}".strip()) for v in outside]
+        found = [tools.fp_search(f"{v.name} {_direction(v)}".strip()) for v in outside]
         saved = [to_tool_text(p) for p in self.protocols.search(f"{topics} {record.context}")][:MAX_PROTOCOLS]
         corrections = self.memory.relevant(f"{topics} {record.context}")
 
-        rows = "\n".join(
-            f"{v.name}: {v.value} {v.unit} (reference {v.reference_range or 'not given'}) {v.position}"
-            for v in record.values
-        )
+        rows = "\n".join(_row(v) for v in record.values)
         system = "\n\n".join(
             filter(None, [self.settings.prompt("system"), self.settings.prompt("labs_interpret"), corrections_block(corrections)])
         )
@@ -233,22 +332,42 @@ class LabDesk:
         )
         if not tools.covered:
             reply = strip_citations(reply)
+        reply = drop_contradicting_labels(tidy_general_labels(reply))
 
         record.interpretation, record.safety_note = split_safety_note(reply)
+        if not record.safety_note and record.interpretation:
+            record.safety_note = self._safety_note(system, rows, record.interpretation)
         record.notice = "" if tools.covered else NOT_COVERED
         record.citations = citation_list(reply, tools.passages) if tools.covered else []
-        record.flags = self._check(record.interpretation, tools) if tools.covered else []
+        record.flags = self._check(record.interpretation, tools, record.values) if tools.covered else []
         record.research_suggestions = tools.research_requests
         record.corrections_applied = [c["id"] for c in corrections]
         record.status = "interpreted"
         (self._folder(lab_id) / "interpretation.md").write_text(self._article(record), encoding="utf-8")
         return self._save(record)
 
+    def _safety_note(self, system: str, rows: str, interpretation: str) -> str:
+        """A long reading can end before its safety note. A reading never goes out without one, so it's asked for
+        on its own, from the labs and the reading."""
+        reply = self.models.chat(
+            [
+                {"role": "system", "content": system},
+                {"role": "user", "content": f"<labs>\n{rows}\n</labs>\n\n<reading>\n{interpretation}\n</reading>\n\n{SAFETY_ONLY}"},
+            ],
+            max_tokens=500,
+            temperature=0.2,
+        )
+        _, note = split_safety_note(f"Safety and evidence\n{reply}" if not SAFETY_HEADING.search(reply) else reply)
+        return strip_citations(note)
+
     @staticmethod
-    def _check(text: str, tools: LocalTools) -> list[str]:
+    def _check(text: str, tools: LocalTools, values: list[LabValue]) -> list[str]:
         found: list[str] = []
         for line in bullets(text):
-            found += [f for f in check_claim(line, tools.passages) if f.startswith("dose_not_in_source")]
+            found += [
+                f for f in check_claim(line, tools.passages)
+                if f.startswith("dose_not_in_source") and not is_panel_value(f.split(": ", 1)[1], values)
+            ]  # fmt: skip
         return found
 
     @staticmethod

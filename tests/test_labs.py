@@ -187,3 +187,100 @@ def test_corrections_are_stored_inside_the_patient_lock(services):
 def test_labs_can_carry_a_client_label(services):
     record = services.labs.submit(text=LABS, client="  J.T.  ")
     assert services.labs.get(record.id).client == "J.T."
+
+
+def _ranges():
+    from momllm.config import FunctionalRange
+
+    return [
+        FunctionalRange(name="TSH", aliases=["tsh"], units=["mIU/L", "uIU/mL"], low=1.0, high=2.0),
+        FunctionalRange(name="Insulin", aliases=["insulin"], units=["uIU/mL"], low=2, high=6),
+        FunctionalRange(name="Vitamin D", aliases=["vitamin d"], units=["ng/mL"], low=50, high=80),
+    ]
+
+
+@pytest.mark.parametrize(
+    "name, value, unit, expected",
+    [
+        ("TSH", "3.9", "mIU/L", ("1-2", "above optimal")),
+        ("TSH", "1.5", "mIU/L", ("1-2", "optimal")),
+        ("Fasting insulin", "14", "uIU/mL", ("2-6", "above optimal")),
+        ("Fasting insulin", "14", "µIU/mL", ("2-6", "above optimal")),  # the same unit, written another way
+        ("Vitamin D, 25-OH", "24", "ng/mL", ("50-80", "below optimal")),
+        ("Vitamin D, 25-OH", "60", "nmol/L", ("", "")),  # other units are never compared against these numbers
+        ("Insulin-like growth factor 1", "150", "uIU/mL", ("", "")),  # a different test that shares a word
+        ("TSH receptor antibody", "1.2", "mIU/L", ("", "")),
+        ("Ferritin", "22", "ng/mL", ("", "")),  # no range set for it here
+    ],
+)
+def test_functional_reading_is_worked_out_in_code(name, value, unit, expected):
+    from momllm.core.labs import LabValue, functional_reading
+
+    assert functional_reading(LabValue(name=name, value=value, unit=unit), _ranges()) == expected
+
+
+def test_functional_ranges_come_from_her_settings_and_reach_the_model(services, models):
+    models.lab_reply = json.dumps([{"name": "TSH", "value": "2.1", "unit": "mIU/L", "reference_range": "0.4-4.0"}])
+    record = services.labs.submit(text=LABS)
+    value = record.values[0]
+    assert value.position == "in range"
+    assert value.functional == "above optimal"  # from config\functional_ranges.toml
+    services.labs.review(record.id)
+    services.labs.interpret(record.id)
+    sent = models.chats[-1][-1]["content"]
+    assert "functional range" in sent and "above optimal" in sent
+
+
+def test_a_cited_suggestion_loses_a_contradicting_general_label():
+    from momllm.core.labs import drop_contradicting_labels
+
+    text = "- General knowledge: Nettle supports iron [2].\n- General knowledge: Rest well."
+    assert drop_contradicting_labels(text) == "- Nettle supports iron [2].\n- General knowledge: Rest well."
+
+
+def test_the_same_correction_is_kept_once(services):
+    first = services.memory.add("Always take berberine with meals", topic="berberine")
+    again = services.memory.add("always take  berberine with meals", topic="berberine")
+    assert again["id"] == first["id"] and len(services.memory.list()) == 1
+
+
+def test_near_copies_are_found_before_saving(services):
+    services.memory.add("Always take berberine with meals and start low to limit stomach upset.", topic="berberine")
+    similar = services.memory.similar("Berberine should always be taken with meals")
+    assert len(similar) == 1
+    assert services.memory.similar("Quercetin needs a slow start") == []
+
+
+def test_editing_a_correction_can_change_what_was_wrong(services):
+    item = services.memory.add("Take it with meals", wrong="Take it fasting", topic="berberine")
+    edited = services.memory.update(item["id"], "Take it with meals, starting low", wrong="Take it on waking")
+    assert edited["wrong"] == "Take it on waking"
+    kept = services.memory.update(item["id"], "Take it with meals")
+    assert kept["wrong"] == "Take it on waking"  # left alone when not given
+
+
+def test_the_panels_own_values_are_not_doses():
+    from momllm.core.labs import LabValue, is_panel_value
+
+    values = [LabValue(name="Fasting glucose", value="104", unit="mg/dL"), LabValue(name="CRP", value="4.1", unit="mg/L")]
+    assert is_panel_value("104 mg", values)
+    assert is_panel_value("4.1 mg", values)
+    assert not is_panel_value("500 mg", values)  # a dose of something to take is still checked
+    assert not is_panel_value("104 g", values)
+
+
+def test_a_reading_without_its_safety_note_gets_one(services, models, tmp_path):
+    book = tmp_path / "book.pdf"
+    make_pdf(book, ["Ferritin low iron stores respond to nettle"], first_label=9)
+    services.library.add_book(book)
+    record = services.labs.submit(text=LABS)
+    services.labs.review(record.id)
+    models.reply = "- Consider nettle [1]."  # no "Safety and evidence" section
+    done = services.labs.interpret(record.id)
+    assert done.safety_note
+    assert any("Write only the section headed" in chat[-1]["content"] for chat in models.chats)
+
+
+def test_a_lab_still_being_read_doesnt_break_the_list(services):
+    (services.labs.root / "l-000000000001").mkdir()  # created, values not read yet
+    assert services.labs.list() == []

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { ChevronLeft, CircleAlert, CircleCheck, Ellipsis, Info, Leaf, TriangleAlert } from "lucide-react";
+import { BookOpen, ChevronLeft, CircleAlert, CircleCheck, Ellipsis, FlaskConical, Info, Leaf, Stethoscope, TriangleAlert } from "lucide-react";
 import type { Category } from "../api";
 
 /** The shared pieces every screen is built from, following the z-wellness-design skill. */
@@ -58,6 +59,13 @@ export function Banner({ tone = "info", children, action }: { tone?: "info" | "a
   );
 }
 
+/** A short notice that a change was saved, shown wherever she is on the page. The change itself also shows in
+ * place, so nothing important lives only in this notice. */
+export function Toast({ children, onDone }: { children: ReactNode; onDone: () => void }) {
+  useEffect(() => { const t = setTimeout(onDone, 5000); return () => clearTimeout(t); }, [onDone]);
+  return <div className="toast" role="status"><CircleCheck size={18} aria-hidden />{children}</div>;
+}
+
 export type Tone = "ok" | "attention" | "failed" | "progress" | "neutral";
 
 export function StatusLabel({ tone, children }: { tone: Tone; children: ReactNode }) {
@@ -73,6 +81,9 @@ export function CategoryTag({ category }: { category: Category | string }) {
   return <span className={`tag cat-${known}`}><span className="dot" aria-hidden />{CATEGORY_NAMES[known]}</span>;
 }
 
+/** Every kind of source carries a mark as well as its color, so kinds never rest on color alone. */
+const KIND_ICON = { yours: BookOpen, holistic: Leaf, research: FlaskConical, contested: TriangleAlert, conventional: Stethoscope };
+
 /** A source's evidence label as a tag, colored by what kind of source it is. */
 export function EvidenceTag({ label }: { label: string }) {
   if (!label) return null;
@@ -82,8 +93,10 @@ export function EvidenceTag({ label }: { label: string }) {
     : l.includes("holistic") ? "holistic"
     : /review|trial|study|research|evidence|government|journal|database/.test(l) ? "research"
     : "conventional";
-  const text = kind === "contested" ? "Contested: verify before use" : label;
-  return <span className={`tag cat-${kind}`} title={label}>{kind === "holistic" && <Leaf size={12} aria-hidden />}{text}</span>;
+  // Labels written about her ("Her reference book") read as hers on her own screen.
+  const text = kind === "contested" ? "Contested: verify before use" : label.replace(/^Her /, "Your ");
+  const KindIcon = KIND_ICON[kind];
+  return <span className={`tag cat-${kind}`} title={label}><KindIcon size={12} aria-hidden />{text}</span>;
 }
 
 /** Quiet progress: what's happening and for how long. No looping animation, per the design skill. */
@@ -116,8 +129,12 @@ export function ErrorText({ error }: { error: unknown }) {
 }
 
 /** A sheet, as on iOS: Cancel leading, the title centered, the one action trailing. */
-export function Sheet({ title, onClose, children, action, wide, cancelLabel = "Cancel" }: {
+export function Sheet({ title, onClose, children, action, wide, cancelLabel = "Cancel", done, lead }: {
   title: string; onClose: () => void; children: ReactNode; action?: ReactNode; wide?: boolean; cancelLabel?: string;
+  /** A sheet with nothing to confirm ends with this on the trailing side instead of Cancel on the leading side. */
+  done?: string;
+  /** What sits on the leading side when the sheet ends with Done. */
+  lead?: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -127,17 +144,18 @@ export function Sheet({ title, onClose, children, action, wide, cancelLabel = "C
     window.addEventListener("keydown", key);
     return () => { window.removeEventListener("keydown", key); prev?.focus(); };
   }, [onClose]);
-  return (
+  return createPortal(
     <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={`sheet ${wide ? "sheet-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title} ref={panel}>
         <div className="sheet-head">
-          <button className="btn btn-plain" onClick={onClose}>{cancelLabel}</button>
+          {done ? <div>{lead}</div> : <button className="btn btn-plain" onClick={onClose}>{cancelLabel}</button>}
           <h2>{title}</h2>
-          <div className="sheet-action">{action}</div>
+          <div className="sheet-action">{done ? <button className="btn btn-plain strong" onClick={onClose}>{done}</button> : action}</div>
         </div>
         <div className="sheet-body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

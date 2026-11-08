@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Brain, Plus } from "lucide-react";
 import { api, del, message, put, type Correction } from "../api";
-import { EmptyState, ErrorText, Field, PageHead, Sheet, Working, when } from "../ui/kit";
+import { EmptyState, ErrorText, Field, MenuButton, PageHead, Sheet, StatusLabel, Toast, Working, when } from "../ui/kit";
 import { CorrectSheet } from "./Ask";
 
 export function Memory() {
@@ -11,6 +11,9 @@ export function Memory() {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Correction | null>(null);
   const [deleting, setDeleting] = useState<Correction | null>(null);
+  const [saved, setSaved] = useState("");
+  const [updated, setUpdated] = useState<string | null>(null);
+  const clearSaved = useCallback(() => setSaved(""), []);
   const refresh = () => { queries.invalidateQueries({ queryKey: ["corrections"] }); queries.invalidateQueries({ queryKey: ["status"] }); };
   const items = (list.data ?? []).slice().sort((a, b) => b.created_at.localeCompare(a.created_at));
 
@@ -31,34 +34,42 @@ export function Memory() {
               <span className="row-main">
                 <span>{c.correct}</span>
                 {c.wrong && <span className="row-sub">Instead of: {c.wrong}</span>}
-                <span className="row-sub">{[c.topic, c.protocol && `protocol: ${c.protocol}`, when(c.created_at)].filter(Boolean).join(" · ")}</span>
+                <span className="row-sub">{[c.topic && `About ${c.topic}`, c.protocol && "From a protocol you disputed", when(c.created_at)].filter(Boolean).join(" · ")}</span>
+                {updated === c.id && <span className="row-sub"><StatusLabel tone="ok">Updated just now</StatusLabel></span>}
               </span>
-              <span className="row-buttons">
-                <button className="btn btn-plain" onClick={() => setEditing(c)}>Edit</button>
-                <button className="btn btn-destructive" onClick={() => setDeleting(c)}>Forget…</button>
-              </span>
+              <MenuButton label={`Actions for this correction`} quiet items={[
+                { label: "Edit…", onSelect: () => setEditing(c) },
+                { label: "Forget…", onSelect: () => setDeleting(c), destructive: true },
+              ]} />
             </div>
           ))}
         </div>
       )}
       {adding && <CorrectSheet topic="" onClose={() => { setAdding(false); refresh(); }} />}
-      {editing && <EditCorrection item={editing} onClose={() => { setEditing(null); refresh(); }} />}
+      {editing && <EditCorrection item={editing} onClose={() => setEditing(null)}
+        onSaved={() => { setUpdated(editing.id); setEditing(null); refresh(); setSaved("Saved. The correction is updated."); }} />}
+      {saved && <Toast onDone={clearSaved}>{saved}</Toast>}
       {deleting && <ForgetCorrection item={deleting} onClose={() => { setDeleting(null); refresh(); }} />}
     </div>
   );
 }
 
-function EditCorrection({ item, onClose }: { item: Correction; onClose: () => void }) {
+function EditCorrection({ item, onClose, onSaved }: { item: Correction; onClose: () => void; onSaved: () => void }) {
   const [text, setText] = useState(item.correct);
+  const [wrong, setWrong] = useState(item.wrong);
   const [error, setError] = useState("");
+  const changed = text.trim() !== item.correct || wrong.trim() !== item.wrong;
   const save = async () => {
-    try { await put(`/corrections/${item.id}`, { correct: text.trim() }); onClose(); } catch (e) { setError(message(e)); }
+    try { await put(`/corrections/${item.id}`, { correct: text.trim(), wrong: wrong.trim() }); onSaved(); } catch (e) { setError(message(e)); }
   };
   return (
     <Sheet title="Edit correction" onClose={onClose}
-      action={<button className="btn btn-filled btn-small" disabled={!text.trim() || text.trim() === item.correct} onClick={save}>Save</button>}>
+      action={<button className="btn btn-filled btn-small" disabled={!text.trim() || !changed} onClick={save}>Save</button>}>
       <Field label="What's right">
         <textarea className="input" rows={4} value={text} onChange={(e) => setText(e.target.value)} />
+      </Field>
+      <Field label="What was wrong" hint="Optional. A few words is enough.">
+        <textarea className="input" rows={2} value={wrong} onChange={(e) => setWrong(e.target.value)} />
       </Field>
       <ErrorText error={error} />
     </Sheet>

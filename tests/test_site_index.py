@@ -176,3 +176,13 @@ def test_background_crawl_runs_once_at_a_time(services):
     crawler.wait()
     assert not crawler.running
     assert crawler.status()["saved"] == 12
+
+
+def test_a_protocol_section_prefers_pages_about_its_topic(index):
+    # A page on another condition whose template title holds the section's words, and mentions the topic in passing.
+    add(index, url="https://chriskresser.com/thyroid", title="Thyroid Nodules: Root Causes, Labs, and Support Strategies",
+        text="Root causes and contributing factors of thyroid nodules include inflammation and insulin resistance.")
+    add(index, url="https://chriskresser.com/ir", title="Insulin Resistance: What Drives It",
+        text="Insulin resistance has root causes: inflammation, poor sleep and refined carbohydrates.")
+    found, _ = index.search("root causes and contributing factors of insulin resistance", about="insulin resistance")
+    assert found[0].url == "https://chriskresser.com/ir"

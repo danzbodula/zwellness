@@ -5,7 +5,8 @@ import { ChevronRight, FlaskConical, Plus, ShieldAlert, ThumbsDown, X } from "lu
 import { api, message, post, put, waitForJob, type Job, type LabListItem, type LabRecord, type LabValue } from "../api";
 import { Banner, EmptyState, ErrorText, EvidenceTag, Field, PageHead, Sheet, StatusLabel, Working, when, type Tone } from "../ui/kit";
 import { Markdown } from "../ui/Markdown";
-import { CorrectSheet } from "./Ask";
+import { CorrectSheet, sameSourceOnce, showSource } from "./Ask";
+import { flagText } from "./ProtocolArticle";
 
 const STATUS: Record<string, [Tone, string]> = {
   extracted: ["attention", "Check the values"],
@@ -96,21 +97,41 @@ function AddLabs({ onClose }: { onClose: () => void }) {
 
 const POSITION: Record<string, [Tone, string]> = { "in range": ["ok", "In range"], low: ["failed", "Low"], high: ["failed", "High"] };
 
-/** Where a value sits in its reference range, drawn only when both are plain numbers. */
-function RangeBar({ value, range, position }: { value: string; range: string; position: string }) {
-  const m = /(-?[\d.]+)\s*[-–]\s*(-?[\d.]+)/.exec(range);
-  const v = parseFloat(value);
-  if (!m || Number.isNaN(v)) return null;
-  const [lo, hi] = [parseFloat(m[1]), parseFloat(m[2])];
-  if (!(hi > lo)) return null;
+const TONE_COLOR: Record<Tone, string> = {
+  ok: "var(--status-ok)", attention: "var(--status-attention)", failed: "var(--status-failed)", progress: "var(--label-3)", neutral: "var(--label-3)",
+};
+
+/** Out of the lab's range is red; inside it but outside her functional range is amber; inside both is teal. Worked
+ * out by the backend, in code. */
+function reading(v: LabValue): [Tone, string] {
+  if (v.position === "low" || v.position === "high") return POSITION[v.position];
+  if (v.functional === "below optimal") return ["attention", "Below optimal"];
+  if (v.functional === "above optimal") return ["attention", "Above optimal"];
+  if (v.functional === "optimal") return ["ok", "Optimal"];
+  return POSITION[v.position] ?? ["neutral", v.position || "No range to compare"];
+}
+
+const numbers = (range: string | undefined) => {
+  const m = /(-?[\d.]+)\s*[-–]\s*(-?[\d.]+)/.exec(range ?? "");
+  return m ? [parseFloat(m[1]), parseFloat(m[2])] as const : null;
+};
+
+/** Where a value sits: the lab's range as a quiet band, her functional range as the teal band, drawn only when the
+ * numbers are plain. */
+function RangeBar({ v, tone }: { v: LabValue; tone: Tone }) {
+  const ref = numbers(v.reference_range);
+  const optimal = numbers(v.functional_range);
+  const value = parseFloat(v.value);
+  if (!ref || Number.isNaN(value) || !(ref[1] > ref[0])) return null;
+  const lo = Math.min(ref[0], optimal?.[0] ?? ref[0]), hi = Math.max(ref[1], optimal?.[1] ?? ref[1]);
   const span = hi - lo;
-  const min = lo - span * 0.5, max = hi + span * 0.5;
-  const at = Math.min(100, Math.max(0, ((v - min) / (max - min)) * 100));
-  const tone = position === "in range" ? "var(--status-ok)" : "var(--status-failed)";
+  const min = lo - span * 0.25, max = hi + span * 0.25;
+  const pos = (x: number) => Math.min(100, Math.max(0, ((x - min) / (max - min)) * 100));
   return (
-    <div className="bar" aria-hidden>
-      <div className="band" />
-      <div className="mark" style={{ left: `calc(${at}% - 2px)`, background: tone }} />
+    <div className={`bar${optimal ? " has-optimal" : ""}`} aria-hidden>
+      <div className="band" style={{ left: `${pos(ref[0])}%`, width: `${pos(ref[1]) - pos(ref[0])}%` }} />
+      {optimal && <div className="band-optimal" style={{ left: `${pos(optimal[0])}%`, width: `${Math.max(2, pos(optimal[1]) - pos(optimal[0]))}%` }} />}
+      <div className="mark" style={{ left: `calc(${pos(value)}% - 2px)`, background: TONE_COLOR[tone] }} />
     </div>
   );
 }
@@ -161,15 +182,16 @@ export function LabDetail() {
             <thead><tr><th>Test</th><th>Value</th><th>Unit</th><th>Reference range</th><th className="where">Where it sits</th>{editable && <th><span className="visually-hidden">Remove</span></th>}</tr></thead>
             <tbody>
               {values.map((v, i) => {
-                const [tone, label] = POSITION[v.position] ?? ["neutral", v.position || "No range to compare"];
+                const [tone, label] = reading(v);
                 return (
                   <tr key={i} className={v.in_source ? "" : "row-flagged"}>
                     <td>{cell(i, "name", "Test")}</td>
                     <td>{cell(i, "value", `${v.name} value`, true)}</td>
                     <td>{cell(i, "unit", `${v.name} unit`)}</td>
                     <td>{cell(i, "reference_range", `${v.name} reference range`, true)}</td>
-                    <td className="where"><div className="where-cell"><RangeBar value={v.value} range={v.reference_range} position={v.position} />
-                      <span><StatusLabel tone={tone}>{label}</StatusLabel>{!v.in_source && <span className="status status-failed"> · not in the report</span>}</span></div></td>
+                    <td className="where"><div className="where-cell"><RangeBar v={v} tone={tone} />
+                      <span><StatusLabel tone={tone}>{label}</StatusLabel>{!v.in_source && <span className="status status-failed"> · not in the report</span>}</span>
+                      {v.functional_range && <span className="footnote muted">Your optimal range: {v.functional_range.replace("-", "–")}</span>}</div></td>
                     {editable && <td><button className="icon-btn" aria-label={`Remove ${v.name || "this row"}`} title="Remove this row" onClick={() => removeRow(i)}><X size={18} /></button></td>}
                   </tr>
                 );
@@ -179,6 +201,9 @@ export function LabDetail() {
         </div>
         {editable && <div><button className="btn btn-plain" onClick={addRow}><Plus size={16} aria-hidden /> Add a value it missed</button></div>}
         {editable && <p className="group-foot">Fix anything that doesn't match the report, then confirm. Where a value sits is worked out again from what you confirm.</p>}
+        {values.some((v) => v.functional_range) && (
+          <p className="group-foot">Optimal ranges are starter functional-medicine values, not from your books. Check them against the references you trust, and have them changed to yours.</p>
+        )}
       </section>
 
       <div className="row-actions">
@@ -193,22 +218,22 @@ export function LabDetail() {
       {r.interpretation && (
         <section className="group">
           <h2 className="group-title">Holistic reading</h2>
-          <article className="answer">
+          <article className="answer lab-reading">
             {r.notice && <Banner tone="attention">{r.notice}</Banner>}
-            <Markdown text={r.interpretation} />
+            <Markdown text={r.interpretation} onCite={(n) => showSource(`${r.id}-${n}`)} />
             {r.safety_note && (
               <aside className="aside">
                 <div className="aside-title"><ShieldAlert size={16} aria-hidden />Safety and evidence</div>
-                <Markdown text={r.safety_note} />
+                <Markdown text={r.safety_note} onCite={(n) => showSource(`${r.id}-${n}`)} />
               </aside>
             )}
-            {r.flags.length > 0 && <Banner tone="failed">{r.flags.map((f, i) => <div key={i}>{f}</div>)}</Banner>}
+            {r.flags.length > 0 && <Banner tone="failed">{r.flags.map((f, i) => <div key={i}>Check: {flagText(f)}</div>)}</Banner>}
             {r.citations.length > 0 && (
               <section className="sources">
                 <h3>Sources</h3>
-                <ol>{r.citations.map((c, i) => (
-                  <li key={i}>
-                    <span className="source-num">[{c.number ?? i + 1}]</span>
+                <ol>{sameSourceOnce(r.citations).map(({ numbers, c }) => (
+                  <li key={numbers.join("-")} tabIndex={-1} data-cite={numbers.map((n) => `${r.id}-${n}`).join(" ")}>
+                    <span className="source-num">{numbers.join(", ")}</span>
                     <span>{c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.title}</a> : c.title}{c.page && <span className="muted">, p. {c.page}</span>}</span>
                     <EvidenceTag label={c.evidence} />
                   </li>))}

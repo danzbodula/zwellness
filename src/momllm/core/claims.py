@@ -18,6 +18,24 @@ def cited_numbers(text: str, passage_count: int) -> list[int]:
     return [n for n in numbers if 1 <= n <= passage_count]
 
 
+BRACKETED_GENERAL = re.compile(r"\s*\[\s*General knowledge:?\s*\]", re.IGNORECASE)
+LEADING_BULLET = re.compile(r"^(\s*[-*•]\s+)?(.*)$")
+
+
+def tidy_general_labels(text: str) -> str:
+    """Models sometimes write the label as a citation, "[General knowledge:]". It moves to the front of an uncited
+    line, where it reads as a label, and is dropped from a cited one, where the citation stands."""
+    lines = []
+    for line in text.splitlines():
+        if BRACKETED_GENERAL.search(line):
+            line = BRACKETED_GENERAL.sub("", line)
+            if not CITATION.search(line):
+                match = LEADING_BULLET.match(line)
+                line = f"{match[1] or ''}General knowledge: {match[2].strip()}"
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def strip_citations(text: str) -> str:
     """Removes citation marks where there are no passages, so nothing points at a source that isn't there."""
     return re.sub(r"\s*" + CITATION.pattern, "", text)

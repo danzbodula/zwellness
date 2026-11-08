@@ -257,6 +257,12 @@ class LocalModels:
     def loaded_model(self) -> str | None:
         return self.gpu.loaded
 
+    def release(self, name: str) -> None:
+        """Stops a model once its job is done, if it's still loaded. The writer runs partly on the processor and holds
+        about 5.5 GB of memory on a 16 GB PC; keeping it loaded between protocols starves everything else."""
+        if self.gpu.loaded == name:
+            self.gpu.stop()
+
     def close(self) -> None:
         self.gpu.stop()
         self.embedder.stop()

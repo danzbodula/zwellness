@@ -23,7 +23,11 @@ from momllm.core.terms import Terms, bucket
 log = logging.getLogger("momllm")
 
 RRF_K = 60
-SHELF_PREFERENCE = 0.1  # her own shelves win over site articles that hold about as much of the question
+# Among passages that hold as much of the question's subject, her books come first, then her other shelves, then
+# site articles. Framing words ("actions", "energetics") only decide within those.
+SHELF_RANK = {"Books": 2, "Websites": 0}
+OTHER_SHELF_RANK = 1
+PER_TITLE = 3  # passages from one book or page, so one source can't fill every slot
 
 SCHEMA = """
 create table if not exists books (
@@ -72,6 +76,11 @@ class Passage:
     evidence: str = ""
     url: str = ""
     match: float = 0.0  # the share of the question's weighted words this passage holds
+    subject: float = 0.0  # the same, counting only the question's subject words, not its framing words
+
+
+def shelf_rank(passage: Passage) -> int:
+    return SHELF_RANK.get(passage.shelf, OTHER_SHELF_RANK)
 
 
 SHELVES = [
@@ -371,20 +380,27 @@ class Library:
         """
         passages = self._search(question)
         if self.site_index is not None:
-            passages += self.site_index.search(question)[0]
+            passages += self.site_index.search(question, about=about)[0]
         if shelf in SHELVES:
             passages = [p for p in passages if p.shelf == shelf]
-        # A stable sort keeps each source's own order between equal scores, with her shelves listed first.
-        passages.sort(key=lambda p: -(bucket(p.match) + (SHELF_PREFERENCE if p.shelf != "Websites" else 0)))
-        passages = passages[: self.config.top_k + 2]
-        if about is None:
+        # Coverage is decided over every candidate, so the order below can't change it.
+        topic = Terms(about, self.settings.terms()) if about is not None else None
+        if topic is None:
             covered = any(p.match >= self.config.coverage_min_share for p in passages)
         else:
-            topic = Terms(about, self.settings.terms())
             covered = bool(topic.words) and any(
                 topic.share(f"{p.title} {p.section} {p.text}") >= self.config.coverage_min_share for p in passages
             )
-        return passages, covered
+
+        def about_topic(p: Passage) -> float:
+            """For a protocol section: whether the source itself is about the topic, judged by its title. A page about
+            thyroid nodules that mentions insulin resistance in passing shouldn't outrank one about insulin resistance."""
+            return bucket(topic.share(f"{p.title} {p.section}")) if topic is not None and topic.words else 0.0
+
+        # The subject first, then her books ahead of other shelves and site articles, then the framing words.
+        # A stable sort keeps each source's own order between equal scores.
+        passages.sort(key=lambda p: (-about_topic(p), -bucket(p.subject), -shelf_rank(p), -bucket(p.match)))
+        return passages[: self.config.top_k + 2], covered
 
     def _search(self, question: str) -> list[Passage]:
         """Hybrid search: keywords catch exact Latin names and drugs, vectors catch meaning."""
@@ -426,6 +442,7 @@ class Library:
                     "join books b on b.id = c.book_id where c.id = ?",
                     (chunk_id,),
                 ).fetchone()
+                words = f"{row['title']} {row['section']} {row['text']}"
                 passage = Passage(
                     title=row["title"],
                     page=row["page_label"],
@@ -435,10 +452,22 @@ class Library:
                     shelf=row["shelf"],
                     evidence=row["evidence"],
                     url=row["url"],
-                    match=terms.share(f"{row['title']} {row['section']} {row['text']}"),
+                    match=terms.share(words),
+                    subject=terms.subject_share(words),
                 )
                 candidates.append((score, passage))
-        # Most of the question's weight first, then meaning and keywords together. With no word in common at all,
-        # this is the plain hybrid order.
-        candidates.sort(key=lambda c: (-bucket(c[1].match), -c[0]))
-        return [p for _, p in candidates[: self.config.top_k]]
+        # Most of the question's subject first, then her books ahead of her other shelves, then the rest of its
+        # words, then meaning and keywords together. With no word in common at all, this is the plain hybrid order.
+        # The shelf has to count here too: these are the only passages of hers that reach the final ranking, and
+        # research abstracts holding "herbal" and "actions" would otherwise push an old herbal's entry out.
+        candidates.sort(key=lambda c: (-bucket(c[1].subject), -shelf_rank(c[1]), -bucket(c[1].match), -c[0]))
+        chosen: list[Passage] = []
+        per_title: dict[str, int] = {}
+        for _, passage in candidates:
+            if per_title.get(passage.title, 0) >= PER_TITLE:
+                continue
+            per_title[passage.title] = per_title.get(passage.title, 0) + 1
+            chosen.append(passage)
+            if len(chosen) >= self.config.top_k:
+                break
+        return chosen

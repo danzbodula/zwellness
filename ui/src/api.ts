@@ -66,7 +66,7 @@ export type NoteStatus = "new" | "transcribed" | "reviewed" | "categorized" | "s
 export type Flag = { word: string; reason: string; detail: string };
 export type Note = {
   id: string; status: NoteStatus; image: string; created_at: string; updated_at: string;
-  category: string | null; flags: Flag[]; summary: string | null; failure: string | null;
+  category: string | null; client: string; flags: Flag[]; summary: string | null; failure: string | null;
 };
 export type NoteDetail = Note & { transcription: string };
 
@@ -81,15 +81,28 @@ export type ProtocolSummary = {
   pending_feedback: string; pending_section: string; update_reason: string; updated_at: string;
   searches: string[]; last_researched: string; changes: string[]; flagged_claims: number;
 };
-export type ProtocolDetail = ProtocolSummary & { article: string; file: string; versions: number[]; is_draft: boolean };
+/** One point of an article: its short name, what it says, any dose, and its numbered sources. */
+export type ProtocolPoint = { label: string; text: string; dose: string; sources: number[]; flags: string[] };
+export type SourceKind = "yours" | "holistic" | "research" | "contested" | "conventional";
+export type ProtocolSource = { number: number; title: string; url: string; page: string; section: string; evidence: string; kind: SourceKind };
+export type ProtocolView = {
+  glance: ProtocolPoint[];
+  sections: { heading: string; note: string; layout: "table" | "list"; points: ProtocolPoint[] }[];
+  sources: ProtocolSource[];
+  mix: Record<SourceKind, number>;
+};
+export type ProtocolDetail = ProtocolSummary & { view: ProtocolView; article: string; file: string; versions: number[]; is_draft: boolean };
 
 export type Proposal = {
-  id: string; query: string; sources: string[]; build_id: string | null; status: "waiting" | "approved" | "done" | "dismissed";
-  created_at: string; results: Record<string, { status: string; reason?: string; titles: string[] }> | null;
+  id: string; query: string; sources: string[]; build_id: string | null; status: "waiting" | "approved" | "done" | "dismissed" | "reused";
+  reused_from?: string | null; created_at: string; results: Record<string, { status: string; reason?: string; titles: string[] }> | null;
 };
 export type Plan = { build_id: string; proposals: Proposal[] };
 
-export type LabValue = { name: string; value: string; unit: string; reference_range: string; position: string; in_source: boolean };
+export type LabValue = {
+  name: string; value: string; unit: string; reference_range: string; position: string; in_source: boolean;
+  functional_range?: string; functional?: "" | "below optimal" | "optimal" | "above optimal";
+};
 export type LabRecord = {
   id: string; status: string; created_at: string; context: string; client: string; values: LabValue[]; interpretation: string;
   safety_note: string; notice: string; citations: Citation[]; flags: string[]; research_suggestions: string[];

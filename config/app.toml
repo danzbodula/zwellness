@@ -80,10 +80,12 @@ ask = "root causes, mechanisms and contributing factors of {topic}"
 
 [[protocols.sections]]
 heading = "Labs and markers"
+layout = "table"
 ask = "labs, biomarkers and testing for {topic}"
 
 [[protocols.sections]]
 heading = "Herbs and supplements"
+layout = "table"
 ask = "herbs, supplements and traditional dosing for {topic}"
 
 [[protocols.sections]]
@@ -92,6 +94,7 @@ ask = "diet and lifestyle approaches for {topic}"
 
 [[protocols.sections]]
 heading = "Safety and interactions"
+layout = "table"
 ask = "safety, contraindications and drug interactions in {topic}"
 
 [library]

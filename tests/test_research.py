@@ -119,3 +119,37 @@ def test_same_waiting_search_is_proposed_once(services):
     again = services.desk.propose("berberine insulin resistance")
     assert again["id"] == first["id"]
     assert len(services.desk.list("waiting")) == 1
+
+
+def test_same_words_waiting_twice_are_sent_once(services, research):
+    mine = services.desk.propose("chromium blood sugar", ["clinicaltrials"])
+    for_protocol = services.desk.propose("Chromium  blood sugar", ["clinicaltrials"], build_id="b-000000000001")
+    services.desk.claim(mine["id"])
+    services.desk.run(mine["id"])
+    assert len(research.requests) == 1
+    twin = services.desk.get(for_protocol["id"])
+    assert twin["status"] == "reused" and twin["reused_from"] == mine["id"]
+    assert [p["id"] for p in services.desk.list("done")] == [mine["id"]]  # the record shows one send
+
+
+def test_words_sent_this_week_are_not_sent_again(services, research):
+    first = services.desk.propose("chromium blood sugar", ["clinicaltrials"])
+    services.desk.claim(first["id"])
+    services.desk.run(first["id"])
+    again = services.desk.propose("chromium blood sugar", ["clinicaltrials"], build_id="b-000000000002")
+    assert again["status"] == "reused"
+    fresh = services.desk.propose("chromium blood sugar", ["clinicaltrials"], build_id="b-000000000003", fresh=True)
+    assert fresh["status"] == "waiting"  # fresh research she asked for always goes out, with her OK
+    assert len(research.requests) == 1
+
+
+def test_dont_send_covers_the_same_words_everywhere(services):
+    mine = services.desk.propose("chromium blood sugar")
+    for_protocol = services.desk.propose("chromium blood sugar", build_id="b-000000000004")
+    services.desk.dismiss(mine["id"])
+    assert services.desk.get(for_protocol["id"])["status"] == "dismissed"
+
+
+def test_web_search_is_left_out_until_it_has_a_key(services):
+    assert "web" not in services.desk.usable_sources()
+    assert "web" not in services.desk.propose("berberine")["sources"]

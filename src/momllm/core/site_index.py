@@ -98,10 +98,15 @@ class SiteIndex:
         last = max((s["crawled_at"] for s in sites), default="")
         return {"pages": pages, "last_crawl": last, "sites": sites}
 
-    def search(self, question: str, limit: int | None = None) -> tuple[list[Passage], bool]:
-        """Keyword search over sites her settings allow. Nothing leaves this PC."""
+    def search(self, question: str, limit: int | None = None, about: str | None = None) -> tuple[list[Passage], bool]:
+        """Keyword search over sites her settings allow. Nothing leaves this PC.
+
+        `about` is a protocol's topic: pages whose title is about it come first, so a page on another condition that
+        mentions the topic in passing doesn't fill the results.
+        """
         limit = limit or self.settings.site_index.results
         terms = Terms(question, self.settings.terms())
+        topic = Terms(about, self.settings.terms()) if about else None
         weights = self.sites.allowed_site_weights()
         if not terms.words or not weights:
             return [], False
@@ -122,14 +127,16 @@ class SiteIndex:
 
         ranked = []
         for row in rows:
-            share = terms.share(f"{row['title']} {row['text']}")
+            words = f"{row['title']} {row['text']}"
+            share, subject = terms.share(words), terms.subject_share(words)
+            titled = bucket(topic.share(row["title"])) if topic and topic.words else 0.0
             # bm25 is negative, and lower is better, so a heavier site weight makes it more negative.
-            ranked.append((share, row["score"] * weights[row["site"]], row))
-        ranked.sort(key=lambda r: (-bucket(r[0]), r[1]))
+            ranked.append((titled, subject, share, row["score"] * weights[row["site"]], row))
+        ranked.sort(key=lambda r: (-r[0], -bucket(r[1]), -bucket(r[2]), r[3]))
 
         passages: list[Passage] = []
         per_page: dict[str, int] = {}
-        for share, _, row in ranked:
+        for _, subject, share, _, row in ranked:
             if per_page.get(row["url"], 0) >= PER_PAGE_LIMIT:
                 continue
             per_page[row["url"]] = per_page.get(row["url"], 0) + 1
@@ -145,6 +152,7 @@ class SiteIndex:
                     evidence=self.sites.label(row["site"]),
                     url=row["url"],
                     match=share,
+                    subject=subject,
                 )
             )
             if len(passages) >= limit:

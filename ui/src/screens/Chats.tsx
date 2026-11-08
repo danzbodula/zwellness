@@ -93,6 +93,7 @@ export function SidebarRecents() {
 /** Every chat, with a search field: the All chats page and the phone's sheet. */
 function ChatList({ onOpened }: { onOpened?: () => void }) {
   const { data, isPending } = useChats();
+  const openId = /^\/chat\/([^/]+)/.exec(useLocation().pathname)?.[1];
   const [q, setQ] = useState("");
   const chats = (data ?? []).filter((c) => c.title.toLowerCase().includes(q.trim().toLowerCase()));
   if (isPending) return <Working label="Loading chats" />;
@@ -111,7 +112,7 @@ function ChatList({ onOpened }: { onOpened?: () => void }) {
       </label>
       <div className="card list">
         {chats.map((c) => (
-          <div key={c.id} className="list-row chat-row">
+          <div key={c.id} className="list-row chat-row" aria-current={c.id === openId ? "page" : undefined}>
             <Link to={`/chat/${c.id}`} className="row-main chat-row-open" onClick={onOpened}>
               <span>{c.title}</span><span className="row-sub">{ago(c.updated_at)}</span>
             </Link>
@@ -137,8 +138,8 @@ export function ChatsPage() {
 export function RecentsSheet({ onClose }: { onClose: () => void }) {
   const nav = useNavigate();
   return (
-    <Sheet title="Chats" onClose={onClose} cancelLabel="Done"
-      action={<button className="icon-btn" aria-label="New chat" title="New chat" onClick={() => { onClose(); nav("/", { state: { fresh: true } }); }}><Plus size={22} /></button>}>
+    <Sheet title="Chats" onClose={onClose} done="Done"
+      lead={<button className="icon-btn" aria-label="New chat" title="New chat" onClick={() => { onClose(); nav("/", { state: { fresh: true } }); }}><Plus size={22} /></button>}>
       <ChatList onOpened={onClose} />
     </Sheet>
   );

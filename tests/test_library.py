@@ -143,3 +143,24 @@ def test_math_formatting_is_removed():
 def test_safety_note_drops_dividers_and_repeated_headings():
     text = "Body text.\n\n***\n\n### Safety and Evidence\n\nBerberine interacts.\n\nSafety and evidence"
     assert split_safety_note(text) == ("Body text.", "Berberine interacts.")
+
+
+def test_a_bracketed_general_label_moves_to_the_front():
+    from momllm.core.claims import tidy_general_labels
+
+    text = "- Ashwagandha may help [General knowledge:]\n- Nettle supports iron [2] [General knowledge]"
+    assert tidy_general_labels(text) == "- General knowledge: Ashwagandha may help\n- Nettle supports iron [2]"
+
+
+def test_her_book_outranks_research_that_holds_more_framing_words(services, tmp_path):
+    # Culpeper writes "camomile" and never says "actions" or "energetics"; a shelved abstract says all of it.
+    herbal = tmp_path / "herbal.txt"
+    herbal.write_text("Camomile. It is hot and dry in the first degree, and eases pains of the belly and wind.")
+    services.library.add_book(herbal, shelf="Books", label="book")
+    for i in range(8):
+        abstract = tmp_path / f"abstract-{i}.txt"
+        abstract.write_text(f"Study {i}: chamomile herbal actions and energetics in Western herbalism, main findings.")
+        services.library.add_book(abstract, shelf="Supplements", label="other")
+    found, covered = services.library.search("What are chamomile's main actions and energetics in Western herbalism?")
+    assert covered
+    assert found[0].shelf == "Books"

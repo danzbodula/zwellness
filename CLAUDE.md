@@ -135,6 +135,7 @@ Labs, corrections and secrets live inside `patient-notes\`, so they inherit its 
 | Embedding model | PROVISIONAL. Qwen3-Embedding-0.6B on CPU, compare at M7 |
 | Research sources | DECIDED. Seven research APIs, 18 holistic sites, Wikipedia, and a web search slot that needs her key |
 | Web search engine | OPEN. No free keyless engine exists. Tavily, Brave or Marginalia, with a key she enters |
+| Functional lab ranges | PROVISIONAL. Starter values in `config\functional_ranges.toml`, waiting on her review (D27) |
 | Books folder, book formats, note categories | OPEN, waiting on the user |
 
 ## Commands

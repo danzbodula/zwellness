@@ -8,7 +8,7 @@ import secrets
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from momllm.config import Settings
 from momllm.core.errors import AppError, NotAllowed, NotFound
@@ -31,6 +31,13 @@ create table if not exists proposals (
     results text
 );
 """
+# Words sent within this many days aren't sent again; the earlier results are used. Monthly fresh research is
+# always further apart than this, so it still sends.
+REUSE_DAYS = 7
+
+
+def _same(a: str, b: str) -> bool:
+    return " ".join(a.lower().split()) == " ".join(b.lower().split())
 
 
 class ResearchDesk:
@@ -43,17 +50,33 @@ class ResearchDesk:
         settings.research_path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as db:
             db.executescript(SCHEMA)
+            columns = {r["name"] for r in db.execute("pragma table_info(proposals)")}
+            if "reused_from" not in columns:
+                db.execute("alter table proposals add column reused_from text")
+                db.commit()
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.settings.research_path)
         db.row_factory = sqlite3.Row
         return db
 
-    def propose(self, query: str, sources: list[str] | None = None, build_id: str | None = None) -> dict:
-        """Checks a query and holds it. Proposing sends nothing anywhere."""
+    def usable_sources(self) -> list[str]:
+        """The sources her settings switch on, less the general web search until she has given it a key."""
+        active = self.sites.active_sources()
+        if not self.client.search_keys():
+            active = [s for s in active if s != "web"]
+        return active
+
+    def propose(
+        self, query: str, sources: list[str] | None = None, build_id: str | None = None, fresh: bool = False
+    ) -> dict:
+        """Checks a query and holds it. Proposing sends nothing anywhere.
+
+        Words sent this week reuse what came back, unless `fresh`, as when she asks for fresh research.
+        """
         cleaned = check_query(query, self.settings.research.max_query_words)
         active = self.sites.active_sources()
-        chosen = sources or active
+        chosen = sources or self.usable_sources()
         unknown = [s for s in chosen if s not in CONNECTORS or s not in self.sources]
         if unknown:
             raise NotAllowed(f"Unknown source: {', '.join(unknown)}.")
@@ -65,15 +88,34 @@ class ResearchDesk:
         if build_id is None:
             # The same words already waiting for her OK are shown once, not twice.
             for waiting in self.list("waiting"):
-                if waiting["build_id"] is None and waiting["query"] == cleaned and set(waiting["sources"]) == set(chosen):
+                if waiting["build_id"] is None and _same(waiting["query"], cleaned) and set(waiting["sources"]) == set(chosen):
                     return waiting
         proposal_id = f"q-{secrets.token_hex(6)}"
+        now = datetime.now(UTC).isoformat(timespec="seconds")
+        week = (datetime.now(UTC) - timedelta(days=REUSE_DAYS)).isoformat(timespec="seconds")
+        recent = None if fresh else self._sent_since(cleaned, week)
         with closing(self._connect()) as db, db:
-            db.execute(
-                "insert into proposals (id, query, sources, build_id, status, created_at) values (?, ?, ?, ?, 'waiting', ?)",
-                (proposal_id, cleaned, json.dumps(chosen), build_id, datetime.now(UTC).isoformat(timespec="seconds")),
-            )
+            if recent:
+                # Sent this week already: what came back is on the shelves, so nothing is sent again.
+                db.execute(
+                    "insert into proposals (id, query, sources, build_id, status, created_at, results, reused_from) "
+                    "values (?, ?, ?, ?, 'reused', ?, ?, ?)",
+                    (proposal_id, cleaned, json.dumps(chosen), build_id, now, json.dumps(recent["results"]), recent["id"]),
+                )
+            else:
+                db.execute(
+                    "insert into proposals (id, query, sources, build_id, status, created_at) values (?, ?, ?, ?, 'waiting', ?)",
+                    (proposal_id, cleaned, json.dumps(chosen), build_id, now),
+                )
         return self.get(proposal_id)
+
+    def _sent_since(self, query: str, since: str) -> dict | None:
+        sent = [p for p in self.list("done") if _same(p["query"], query) and p["created_at"] >= since]
+        return sent[-1] if sent else None
+
+    def _twins(self, proposal: dict) -> list[dict]:
+        """Other searches waiting for her OK with the same words, such as one from a protocol and one of her own."""
+        return [p for p in self.list("waiting") if p["id"] != proposal["id"] and _same(p["query"], proposal["query"])]
 
     def get(self, proposal_id: str) -> dict:
         with closing(self._connect()) as db:
@@ -114,7 +156,8 @@ class ResearchDesk:
         if proposal["status"] != "waiting":
             raise NotAllowed("That search has already been handled.")
         with closing(self._connect()) as db, db:
-            db.execute("update proposals set status = 'dismissed' where id = ?", (proposal_id,))
+            for p in [proposal, *self._twins(proposal)]:  # her "Don't send" is about the words, wherever they wait
+                db.execute("update proposals set status = 'dismissed' where id = ?", (p["id"],))
         return self.get(proposal_id)
 
     def run(self, proposal_id: str) -> dict:
@@ -157,11 +200,18 @@ class ResearchDesk:
             }
 
         self._log(query, results)
+        twins = self._twins(proposal)
         with closing(self._connect()) as db, db:
             db.execute(
                 "update proposals set status = 'done', results = ? where id = ?",
                 (json.dumps(results), proposal_id),
             )
+            # The same words waiting elsewhere share this one send. Nothing more goes out.
+            for twin in twins:
+                db.execute(
+                    "update proposals set status = 'reused', results = ?, reused_from = ? where id = ?",
+                    (json.dumps(results), proposal_id, twin["id"]),
+                )
         return self.get(proposal_id)
 
     def _log(self, query: str, results: dict) -> None:

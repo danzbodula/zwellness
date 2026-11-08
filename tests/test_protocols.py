@@ -255,7 +255,52 @@ def test_revision_keeps_the_old_version_and_applies_her_objection(services, mode
     assert revised.version == 2
     assert revised.status == "draft"
     assert services.protocols.versions(protocol.name) == [1]
-    assert "She rejected the earlier version: Quercetin is too harsh" in models.chats[-1][-1]["content"]
+    sent = [chat[-1]["content"] for chat in models.chats]
+    assert any("She rejected the earlier version: Quercetin is too harsh" in text for text in sent)
+
+
+def test_summary_rests_on_the_articles_own_points(services, models):
+    plan = shelve(services)
+    models.reply = "- **Quercetin**: Mast cell quercetin 500 mg daily was studied in adults [1]."
+    protocol = services.builder.write(plan["build_id"])
+    assert protocol.summary, "an article with cited points gets an At a glance summary"
+    first = protocol.summary[0]
+    assert first.citations  # carried over from the point it cites
+    assert not first.flags  # its 500 mg is in that point
+
+
+def test_summary_dose_not_in_its_points_is_flagged(services, models):
+    plan = shelve(services)
+    models.reply = "- Mast cell quercetin 500 mg daily was studied in adults [1]."
+    sections = [s for s in [services.builder._write_section("mast cell", services.settings.protocols.sections[0])]]
+    models.reply = "- **Quercetin**: take 2000 mg [1]."
+    summary = services.builder._glance(sections)
+    assert any(f.startswith("dose_not_in_source") for f in summary[0].flags)
+
+
+def test_view_numbers_sources_once_and_lays_out_tables():
+    from momllm.core.protocols import Citation, Claim, Section, view
+
+    pubmed = Citation(title="[Molecular mechanisms of insulin resistance].", url="https://pubmed.ncbi.nlm.nih.gov/1/",
+                      evidence="Peer-reviewed literature")  # fmt: skip
+    book = Citation(title="Culpeper's Complete Herbal", page="57", evidence="Her reference book")
+    protocol = Protocol(name="ir", title="IR", topic="ir", sections=[
+        Section(heading="Herbs and supplements", claims=[
+            Claim(text="**Berberine**: 500 mg twice daily with meals [1]", citations=[pubmed, pubmed]),
+            Claim(text="**Cinnamon**: 3-6 g daily [2]", citations=[book]),
+        ]),
+        Section(heading="Root-cause framework", claims=[Claim(text="Inflammation drives it [1]", citations=[pubmed])]),
+    ])  # fmt: skip
+    shown = view(protocol, {"Herbs and supplements"})
+    assert shown["sources"][0]["title"] == "Molecular mechanisms of insulin resistance."  # brackets gone
+    assert len(shown["sources"]) == 2  # the same page twice is one source
+    herbs, causes = shown["sections"]
+    assert herbs["layout"] == "table" and causes["layout"] == "list"
+    assert herbs["points"][0]["label"] == "Berberine"
+    assert herbs["points"][0]["dose"] == "500 mg twice daily"
+    assert herbs["points"][0]["sources"] == [1]
+    assert causes["points"][0]["sources"] == [1]  # numbered once across the whole article
+    assert shown["mix"]["research"] == 1 and shown["mix"]["yours"] == 1
 
 
 def test_agent_can_read_the_library(services, models):
@@ -327,3 +372,18 @@ def test_bracketed_title_keeps_its_link_whole():
     citation = {"title": "[Molecular mechanisms of insulin resistance].", "url": "https://pubmed.ncbi.nlm.nih.gov/1/", "evidence": "Peer-reviewed"}
     protocol = Protocol(name="x", title="X", topic="x", sections=[Section(heading="H", claims=[Claim(text="A point [1]", citations=[citation])])])
     assert "[Molecular mechanisms of insulin resistance.](https://pubmed.ncbi.nlm.nih.gov/1/)" in render_markdown(protocol)
+
+
+def test_a_point_that_names_a_product_is_flagged(services):
+    flags = services.builder._product_flags("**Magnesium**: Brain Calm Magnesium at night helps sleep [2].")
+    assert flags == ["names_product: Brain Calm Magnesium"]  # the longer name only
+    assert services.builder._product_flags("**Magnesium**: glycinate at night helps sleep [2].") == []
+
+
+def test_the_writer_is_released_after_a_protocol(services, models):
+    released = []
+    models.release = released.append
+    plan = shelve(services)
+    models.reply = "- **Quercetin**: Mast cell quercetin 500 mg daily was studied in adults [1]."
+    services.builder.write(plan["build_id"])
+    assert released == ["writer"]

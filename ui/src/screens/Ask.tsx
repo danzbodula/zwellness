@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, PanelLeft, Plus, ShieldAlert, ThumbsDown } from "lucide-react";
-import { api, message, post, type Answer, type Chat, type ChatTurn, type Citation, type Proposal, type ProtocolSummary, type Status } from "../api";
+import { api, message, post, put, type Answer, type Chat, type ChatTurn, type Citation, type Correction, type Proposal, type ProtocolSummary, type Status } from "../api";
 import { Banner, ErrorText, EvidenceTag, Field, Sheet, Working } from "../ui/kit";
 import { Markdown } from "../ui/Markdown";
 import { ChatMenu, RecentsSheet, useChats } from "./Chats";
@@ -140,7 +140,7 @@ export function Home({ status }: { status: Status }) {
             : <p className="hello-quiet">Nothing is waiting for you. Ask in any tradition: Western herbalism, TCM, Ayurveda or functional medicine.</p>}
         </div>
         <div className="hello-compose">
-          <Composer onSend={ask} busy={false} autoFocus placeholder="Ask about an herb, a pattern, a client's picture…" />
+          <Composer onSend={ask} busy={false} autoFocus placeholder="Ask about an herb or a pattern…" />
           <ErrorText error={error} />
         </div>
         <div className="suggestions" aria-label="Suggestions">
@@ -193,7 +193,7 @@ export function ChatPage() {
         {c.turns.map((t) => <TurnView key={t.id} turn={t} />)}
         {pending && <div className="turn"><div className="bubble-q">{pending.question}</div><Working label="Reading your sources" since={pending.since} /></div>}
         <ErrorText error={error} />
-        <div ref={end} />
+        <div ref={end} className="chat-end" />
       </div>
       <div className="chat-compose"><div className="chat-col"><Composer onSend={ask} busy={!!pending} placeholder="Ask a follow-up" /></div></div>
       {recents && <RecentsSheet onClose={() => setRecents(false)} />}
@@ -202,7 +202,16 @@ export function ChatPage() {
 }
 
 /** Two passages from the same page are one source, listed once with both numbers. */
-function sameSourceOnce(citations: Citation[]): { numbers: number[]; c: Citation }[] {
+/** A citation mark's jump: the numbered source, brought into view and marked. */
+export function showSource(key: string) {
+  const row = document.querySelector<HTMLElement>(`[data-cite~="${key}"]`);
+  if (!row) return;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  row.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+  row.focus({ preventScroll: true });
+}
+
+export function sameSourceOnce(citations: Citation[]): { numbers: number[]; c: Citation }[] {
   const seen = new Map<string, { numbers: number[]; c: Citation }>();
   for (const c of citations) {
     const key = `${c.title}|${c.url}|${c.page}`;
@@ -221,11 +230,11 @@ function TurnView({ turn }: { turn: ChatTurn }) {
       <div className="bubble-q">{turn.question}</div>
       <article className="answer">
         {!answer.covered && <Banner tone="attention">{answer.notice || "Your library doesn't cover this. This is a general answer, not checked against your sources."}</Banner>}
-        <Markdown text={answer.answer} />
+        <Markdown text={answer.answer} onCite={(n) => showSource(`${turn.id}-${n}`)} />
         {answer.safety_note && (
           <aside className="aside">
             <div className="aside-title"><ShieldAlert size={16} aria-hidden />Safety and evidence</div>
-            <Markdown text={answer.safety_note} />
+            <Markdown text={answer.safety_note} onCite={(n) => showSource(`${turn.id}-${n}`)} />
           </aside>
         )}
         {answer.citations.length > 0 && (
@@ -233,8 +242,8 @@ function TurnView({ turn }: { turn: ChatTurn }) {
             <h3>Sources</h3>
             <ol>
               {sameSourceOnce(answer.citations).map(({ numbers, c }) => (
-                <li key={numbers.join("-")}>
-                  <span className="source-num">{numbers.map((n) => `[${n}]`).join("")}</span>
+                <li key={numbers.join("-")} tabIndex={-1} data-cite={numbers.map((n) => `${turn.id}-${n}`).join(" ")}>
+                  <span className="source-num">{numbers.join(", ")}</span>
                   <span>
                     {c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.title}</a> : c.title}
                     {c.page && <span className="muted">, p. {c.page}</span>}
@@ -280,6 +289,22 @@ export function CorrectSheet({ topic, protocol, onClose }: { topic: string; prot
   const [correct, setCorrect] = useState("");
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState("");
+  // A correction that says much the same thing is shown before saving, so she can change that one instead.
+  const [typed, setTyped] = useState("");
+  useEffect(() => { const t = setTimeout(() => setTyped(correct.trim()), 400); return () => clearTimeout(t); }, [correct]);
+  const similar = useQuery({
+    queryKey: ["corrections", "similar", typed], enabled: typed.split(/\s+/).length >= 3,
+    queryFn: () => api<Correction[]>(`/corrections/similar?text=${encodeURIComponent(typed)}`),
+  });
+  const [replaced, setReplaced] = useState(false);
+  const replace = async (existing: Correction) => {
+    setState("saving");
+    try {
+      await put(`/corrections/${existing.id}`, { correct: correct.trim(), ...(wrong.trim() ? { wrong: wrong.trim() } : {}) });
+      setReplaced(true);
+      setState("saved");
+    } catch (e) { setError(message(e)); setState("idle"); }
+  };
   const save = async () => {
     setState("saving");
     try {
@@ -291,12 +316,22 @@ export function CorrectSheet({ topic, protocol, onClose }: { topic: string; prot
     <Sheet title="Teach a correction" onClose={onClose} cancelLabel={state === "saved" ? "Close" : "Cancel"}
       action={state !== "saved" && <button className="btn btn-filled btn-small" disabled={!correct.trim() || state === "saving"} onClick={save}>Remember</button>}>
       {state === "saved" ? (
-        <Banner tone="ok">Remembered. It outranks every other source from now on{protocol ? ", and the protocol is marked for an update" : ""}. You'll find it in Library, under Your corrections.</Banner>
+        <Banner tone="ok">{replaced
+          ? "Updated your earlier correction with this wording. It outranks every other source from now on."
+          : `Remembered. It outranks every other source from now on${protocol ? ", and the protocol is marked for an update" : ""}.`} You'll find it under Your corrections, in Library or Settings.</Banner>
       ) : (
         <>
           <Field label="What's right">
             <textarea className="input" rows={3} value={correct} onChange={(e) => setCorrect(e.target.value)} />
           </Field>
+          {!!similar.data?.length && (
+            <Banner tone="info" action={
+              <button className="btn btn-tinted btn-small" disabled={!correct.trim() || state === "saving"} onClick={() => replace(similar.data[0])}>
+                Use this wording for that one instead
+              </button>}>
+              You already have {similar.data.length === 1 ? "a similar correction" : "similar corrections"}: {similar.data.slice(0, 2).map((c) => `“${c.correct}”`).join(" and ")}. You can put this wording in its place, or remember this one as well.
+            </Banner>
+          )}
           <Field label="What was wrong" hint="Optional. A few words is enough.">
             <textarea className="input" rows={2} value={wrong} onChange={(e) => setWrong(e.target.value)} />
           </Field>

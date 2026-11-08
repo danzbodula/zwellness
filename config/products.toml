@@ -1,0 +1,8 @@
+# Brand and shop product names. A protocol point that names one is flagged "Check", so it can't reach the library
+# unnoticed. Some practitioner sites recommend their own formulas, and the writer model copies the names even when
+# told not to. Matching ignores case. Add any you see; keep the herb or nutrient itself out of this list.
+names = [
+  "Cortisol Defense",
+  "Brain Calm Magnesium",
+  "Brain Calm",
+]

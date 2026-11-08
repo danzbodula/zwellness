@@ -70,7 +70,8 @@ class Services:
             },
             "labs": len(self.labs.list()),
             "corrections": len(self.memory.list()),
-            "searches_waiting": len(self.desk.list("waiting")),
+            # The same words waiting twice are one search: sending one covers both.
+            "searches_waiting": len({" ".join(p["query"].lower().split()) for p in self.desk.list("waiting")}),
             "holistic_lean": self.desk.sites.prefs().lean,
             "web_search": "ready" if self.desk.client.search_keys() else "needs a key",
             "site_index": {

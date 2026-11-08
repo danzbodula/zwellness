@@ -18,6 +18,7 @@ from momllm.core.protocols import (
     ProtocolLibrary,
     Section,
     claim_changes,
+    clean_claim,
     slugify,
 )
 from momllm.core.research.desk import ResearchDesk
@@ -65,7 +66,7 @@ class ProtocolBuilder:
 
     def _live_sources(self) -> list[str]:
         """Skips the live holistic-site search when the local copy has articles, since writing reads it anyway."""
-        active = self.desk.sites.active_sources()
+        active = self.desk.usable_sources()
         index = self.library.site_index
         if index is not None and index.summary()["pages"] and len(active) > 1:
             active = [s for s in active if s != "holistic_sites"]
@@ -126,6 +127,20 @@ class ProtocolBuilder:
             self.desk.dismiss(proposal["id"])
         self._finish_build(build_id)
 
+    def _product_flags(self, text: str) -> list[str]:
+        """A point that names a brand or shop product from config\\products.toml is flagged for her to check."""
+        lowered = text.lower()
+        named = [n for n in self.settings.products() if n.lower() in lowered]
+        # "Brain Calm Magnesium" also holds "Brain Calm": only the longest name is reported.
+        return [f"names_product: {n}" for n in named if not any(n != m and n.lower() in m.lower() for m in named)]
+
+    def _done_writing(self) -> None:
+        """Frees the writer's memory once a protocol is written. The next question loads the chat model, which it
+        would have to anyway."""
+        release = getattr(self.models, "release", None)
+        if release:
+            release("writer")
+
     def _exists(self, name: str) -> bool:
         return self.protocols.is_saved(name) or self.protocols.is_draft(name)
 
@@ -145,12 +160,14 @@ class ProtocolBuilder:
             topic=topic,
             focus=focus,
             version=version,
+            summary=self._glance(sections),
             sections=sections,
             searches=[p["query"] for p in self.desk.list("done", build_id)],
             last_researched=_now(),
         )
         saved = self.protocols.save_draft(protocol)
         self._finish_build(build_id)
+        self._done_writing()
         return saved
 
     def due(self) -> list[Protocol]:
@@ -164,7 +181,7 @@ class ProtocolBuilder:
         build_id = f"b-{secrets.token_hex(6)}"
         searches = protocol.searches or [protocol.topic]
         sources = self._live_sources()
-        proposals = [self.desk.propose(query, sources, build_id=build_id) for query in searches]
+        proposals = [self.desk.propose(query, sources, build_id=build_id, fresh=True) for query in searches]
         self._save_build(build_id, {"kind": "refresh", "refresh": name, "after_source": self.library.latest_id()})
         return {"build_id": build_id, "proposals": proposals}
 
@@ -185,13 +202,46 @@ class ProtocolBuilder:
         subject = f"{saved.topic} {saved.focus}".strip()
         draft = saved.model_copy(deep=True)
         draft.sections = [self._write_section(subject, s) for s in self.settings.protocols.sections]
+        draft.summary = self._glance(draft.sections)
         draft.version += 1
         draft.status = "draft"
         draft.last_researched = when
         draft.changes = claim_changes(saved, draft)
         self.protocols.save_draft(draft)
         self._finish_build(build_id)
+        self._done_writing()
         return {"protocol": name, "new_sources": len(new_sources), "changes": draft.changes, "draft": True}
+
+    def _glance(self, sections: list[Section]) -> list[Claim]:
+        """The summary at the top, written from the article's own points. Each takeaway carries the sources of the
+        points it rests on, and its doses are checked against those points, which were checked against their
+        passages. An article with nothing written has no summary."""
+        points = [c for s in sections for c in s.claims if c.citations]
+        if not points:
+            return []
+        listed = "\n".join(f"[{n}] {clean_claim(c.text)}" for n, c in enumerate(points, start=1))
+        reply = self.models.chat(
+            [
+                {"role": "system", "content": self.settings.prompt("protocol_glance")},
+                {"role": "user", "content": f"<points>\n{listed}\n</points>"},
+            ],
+            max_tokens=400,
+            temperature=0.2,
+            role="writer",
+        )
+        # The points stand in for passages, so the usual claim checks apply to the summary too.
+        stand_ins = [Passage(title="", page="", section="", text=clean_claim(c.text), similarity=1.0) for c in points]
+        summary = []
+        for line in bullets(plain(reply))[:5]:
+            numbers = cited_numbers(line, len(points))
+            summary.append(
+                Claim(
+                    text=line,
+                    citations=[cite for n in numbers for cite in points[n - 1].citations],
+                    flags=check_claim(line, stand_ins) + self._product_flags(line),
+                )
+            )
+        return summary
 
     def _write_section(self, subject: str, section: ProtocolSection, feedback: str = "") -> Section:
         ask = section.ask.format(topic=subject)
@@ -218,7 +268,7 @@ class ProtocolBuilder:
                 Claim(
                     text=line,
                     citations=_citations([passages[n - 1] for n in numbers]),
-                    flags=check_claim(line, passages),
+                    flags=check_claim(line, passages) + self._product_flags(line),
                 )
             )
         return Section(heading=section.heading, claims=claims)
@@ -275,11 +325,13 @@ class ProtocolBuilder:
                 rewritten.append(section)
 
         protocol.sections = rewritten
+        protocol.summary = self._glance(rewritten)
         protocol.version += 1
         protocol.status = "draft"
         protocol.pending_feedback = ""
         protocol.pending_section = ""
         saved = self.protocols.save_draft(protocol)
+        self._done_writing()
         for build in self.open_builds():
             if build["kind"] == "disagree" and build["protocol"] == name:
                 self._finish_build(build["build_id"])

@@ -25,6 +25,7 @@ export function useStatus() {
 
 export function App() {
   const queries = useQueryClient();
+  const nav = useNavigate();
   const status = useStatus();
   const [signedOut, setSignedOut] = useState(false);
   useEffect(() => {
@@ -35,7 +36,8 @@ export function App() {
 
   const needsSignIn = signedOut || (status.error instanceof ApiError && status.error.status === 401);
   if (needsSignIn) {
-    return <SignIn onDone={() => { setSignedOut(false); queries.clear(); status.refetch(); }} />;
+    // Signing in always opens on the greeting, with what's new and what to do next, not on an old chat.
+    return <SignIn onDone={() => { setSignedOut(false); queries.clear(); nav("/", { replace: true, state: { fresh: true } }); status.refetch(); }} />;
   }
   if (status.isPending) return <div className="splash" aria-busy="true"><img src="./leaf.svg" alt="" width={48} height={48} /></div>;
   if (status.isError) {
@@ -51,16 +53,16 @@ export function App() {
   return <Shell status={status.data} />;
 }
 
-type Section = { to: string; label: string; icon: LucideIcon; end?: boolean; count?: number; also?: string[] };
+type Section = { to: string; label: string; icon: LucideIcon; end?: boolean; count?: number; counts?: string; also?: string[]; tabAlso?: string[] };
 
 /** Five places, everything else one tap away inside Library. */
 function sections(status: Status): Section[] {
   return [
     { to: "/", label: "Ask", icon: MessageCircle, end: true, also: ["/chat"] },
-    { to: "/notes", label: "Notes", icon: NotebookPen, count: status.notes.transcribed ?? 0 },
+    { to: "/notes", label: "Notes", icon: NotebookPen, count: status.notes.transcribed ?? 0, counts: "notes to check" },
     { to: "/labs", label: "Labs", icon: FlaskConical },
-    { to: "/protocols", label: "Protocols", icon: BookOpenText, count: status.protocols.drafts + status.protocols.due_for_research },
-    { to: "/library", label: "Library", icon: LibraryIcon, count: status.searches_waiting, also: LIBRARY_PATHS },
+    { to: "/protocols", label: "Protocols", icon: BookOpenText, count: status.protocols.drafts + status.protocols.due_for_research, counts: "drafts to read or protocols due" },
+    { to: "/library", label: "Library", icon: LibraryIcon, count: status.searches_waiting, counts: "searches waiting for your OK", also: LIBRARY_PATHS, tabAlso: ["/settings"] },
   ];
 }
 
@@ -70,12 +72,13 @@ function Shell({ status }: { status: Status }) {
   const all = sections(status);
   // A new screen opens at its top, never at the last screen's scroll position.
   useEffect(() => { document.getElementById("main")?.scrollTo({ top: 0 }); }, [location.pathname]);
-  const isOn = (s: Section, active: boolean) => active || !!s.also?.some((p) => location.pathname.startsWith(p));
+  const isOn = (s: Section, active: boolean, tab: boolean) =>
+    active || !![...(s.also ?? []), ...(tab ? s.tabAlso ?? [] : [])].some((p) => location.pathname.startsWith(p));
   const link = (s: Section, className: string, size: number) => (
-    <NavLink to={s.to} end={s.end} className={({ isActive }) => `${className} ${isOn(s, isActive) ? "on" : ""}`}>
+    <NavLink to={s.to} end={s.end} className={({ isActive }) => `${className} ${isOn(s, isActive, className === "tab") ? "on" : ""}`}>
       <s.icon size={size} aria-hidden />
       <span className="nav-label">{s.label}</span>
-      {!!s.count && <span className="nav-count" aria-label={`${s.count} waiting`}>{s.count}</span>}
+      {!!s.count && <span className="nav-count" aria-label={`${s.count} ${s.counts ?? "waiting"}`} title={`${s.count} ${s.counts ?? "waiting"}`}>{s.count}</span>}
     </NavLink>
   );
   return (

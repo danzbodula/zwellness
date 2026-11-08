@@ -18,7 +18,7 @@ from momllm.core.errors import AppError, NotAllowed
 from momllm.core.jobs import Priority
 from momllm.core.keys import ensure_secret
 from momllm.core.notes import Status
-from momllm.core.protocols import summary
+from momllm.core.protocols import summary, view
 from momllm.core.services import Services, build_services
 
 log = logging.getLogger("momllm")
@@ -29,6 +29,7 @@ CHAT_CONTEXT_TURNS = 3  # earlier turns a follow-up sees
 
 class ReviewedText(BaseModel):
     text: str | None = None
+    client: str | None = None  # a name or initials she gives the note, kept only in its record
 
 
 class Question(BaseModel):
@@ -93,6 +94,7 @@ class NewCorrection(BaseModel):
 
 class CorrectionEdit(BaseModel):
     correct: str
+    wrong: str | None = None
 
 
 class Password(BaseModel):
@@ -200,7 +202,7 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
 
     @api.put("/notes/{note_id}/transcription")
     def save_transcription(note_id: str, body: ReviewedText) -> dict:
-        return services.pipeline.approve(note_id, body.text).model_dump()
+        return services.pipeline.approve(note_id, body.text, body.client).model_dump()
 
     @api.post("/notes/{note_id}/categorize")
     def categorize(note_id: str) -> dict:
@@ -344,6 +346,7 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
     def protocol(name: str) -> dict:
         found = services.protocols.get(name)
         return summary(found) | {
+            "view": view(found, services.settings.protocols.table_sections()),
             "article": services.protocols.article(name),
             "file": str(services.protocols.folder(name) / "protocol.html"),
             "versions": services.protocols.versions(name),
@@ -399,6 +402,10 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
     def corrections() -> list[dict]:
         return services.memory.list()
 
+    @api.get("/corrections/similar")
+    def similar_corrections(text: str) -> list[dict]:
+        return services.memory.similar(text)
+
     @api.post("/corrections")
     def add_correction(body: NewCorrection) -> dict:
         item = services.memory.add(body.correct, body.wrong, body.topic, body.protocol)
@@ -408,7 +415,7 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
 
     @api.put("/corrections/{correction_id}")
     def edit_correction(correction_id: str, body: CorrectionEdit) -> dict:
-        return services.memory.update(correction_id, body.correct)
+        return services.memory.update(correction_id, body.correct, body.wrong)
 
     @api.delete("/corrections/{correction_id}")
     def delete_correction(correction_id: str) -> dict:

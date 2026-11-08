@@ -140,6 +140,16 @@ Questions are matched to passages by their words, with rare words weighing most 
 
 Re-run the evaluation after changing either.
 
+## Product names in protocols
+
+`config\products.toml` lists brand and shop product names, such as "Cortisol Defense". A protocol point that names one is flagged "Check", so it can't reach the library unnoticed. Add any you see.
+
+## Functional lab ranges
+
+`config\functional_ranges.toml` holds her optimal range for each marker (ARCHITECTURE.md, D27). Labs are read against it as well as against the lab's own range: a value inside the lab's range but outside hers shows as "Below optimal" or "Above optimal", and the interpretation reads it that way. A range applies only when the report's unit is in its `units` list.
+
+**The values shipped are starter values, typical of functional-medicine teaching, not from her books.** She should check each one against the references she trusts. Changes apply the next time a lab is opened, with no restart.
+
 ## Evaluation
 
 Stop the backend first, because the evaluation starts its own models.
@@ -151,7 +161,7 @@ Stop the backend first, because the evaluation starts its own models.
 | `uv run python eval/run_eval.py --label v2 --system-prompt variants/system-v2` | The same with another system prompt |
 | `uv run python eval/run_eval.py --only framework,interaction` | Only some kinds of question |
 
-Questions are in `eval\questions.toml`, and anyone can add to it. Answers and a score sheet for people to fill in go to `eval-answers\` in the data folder. Totals go to `eval\results\history.jsonl`.
+Questions are in `eval\questions.toml`, and anyone can add to it. Answers and a score sheet for people to fill in go to `eval-answers\` in the data folder. Totals go to `eval\results\history.jsonl`. The made-up lab panels are removed from the labs list once scored; their records stay in `eval-answers\`.
 
 ## Scripts
 

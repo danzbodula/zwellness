@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Inbox, NotebookPen, ZoomIn, ZoomOut } from "lucide-react";
 import { api, message, post, put, waitForJob, type Job, type Note, type NoteDetail, type NoteStatus } from "../api";
-import { Banner, EmptyState, ErrorText, PageHead, Segmented, StatusLabel, Working, when, type Tone } from "../ui/kit";
+import { Banner, EmptyState, ErrorText, Field, PageHead, Segmented, StatusLabel, Working, when, type Tone } from "../ui/kit";
 import { Markdown } from "../ui/Markdown";
 
 const STATUS: Record<NoteStatus, [Tone, string]> = {
@@ -56,7 +56,7 @@ export function Notes() {
         options={[{ value: "review", label: "To check" }, { value: "done", label: "Done" }]} />
       {notes.isPending ? <Working label="Loading notes" /> : shown.length === 0 ? (
         <EmptyState icon={<NotebookPen size={40} />} title={filter === "review" ? "Nothing to check" : "No finished notes yet"}
-          action={filter === "review" ? <button className="btn btn-filled" onClick={scan} disabled={scanning}>{scanning ? "Checking…" : "Check the scanner"}</button> : undefined}>
+          action={filter === "review" && all.length === 0 ? <button className="btn btn-filled" onClick={scan} disabled={scanning}>{scanning ? "Checking…" : "Check the scanner"}</button> : undefined}>
           Scan a note with the scanner, then check the scanner here.
         </EmptyState>
       ) : (
@@ -64,8 +64,8 @@ export function Notes() {
           {shown.map((n) => (
             <Link key={n.id} to={`/notes/${n.id}`} className="list-row link-row">
               <span className="row-main">
-                <span className="row-title">{n.category ?? "Handwritten note"}</span>
-                <span className="row-sub">Scanned {when(n.created_at)}{n.flags.length > 0 && ` · ${n.flags.length} ${n.flags.length === 1 ? "word" : "words"} to check`}</span>
+                <span className="row-title">{[n.client, n.category ?? "Handwritten note"].filter(Boolean).join(" · ")}</span>
+                <span className="row-sub">Scanned {when(n.created_at)}{TO_REVIEW.includes(n.status) && n.flags.length > 0 && ` · ${n.flags.length} ${n.flags.length === 1 ? "word" : "words"} to check`}</span>
               </span>
               <NoteStatusLabel status={n.status} />
               <ChevronRight size={18} className="chev" aria-hidden />
@@ -82,13 +82,16 @@ export function NoteReview() {
   const queries = useQueryClient();
   const note = useQuery({ queryKey: ["note", id], queryFn: () => api<NoteDetail>(`/notes/${id}`) });
   const [text, setText] = useState("");
+  const [client, setClient] = useState("");
   const [zoom, setZoom] = useState(1);
   const [busy, setBusy] = useState("");
   const [since, setSince] = useState<number>();
   const [error, setError] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(() => { if (note.data) setText(note.data.transcription ?? ""); }, [note.data?.id, note.data?.updated_at]);
+  useEffect(() => {
+    if (note.data) { setText(note.data.transcription ?? ""); setClient(note.data.client ?? ""); }
+  }, [note.data?.id, note.data?.updated_at]);
 
   /** Selects the next place a word appears in the text, so she can fix it from the scan. */
   const show = (word: string) => {
@@ -120,7 +123,7 @@ export function NoteReview() {
 
   return (
     <div className="page page-wide">
-      <PageHead title={n.category ?? "Check this note"} back={{ to: "/notes", label: "Notes" }}
+      <PageHead title={[n.client, n.category ?? (reviewed ? "Handwritten note" : "Check this note")].filter(Boolean).join(" · ")} back={{ to: "/notes", label: "Notes" }}
         sub={<><NoteStatusLabel status={n.status} /> <span className="muted">· scanned {when(n.created_at)}</span></>} />
       {n.failure && <Banner tone="failed">{n.failure}</Banner>}
       <div className="review">
@@ -155,12 +158,18 @@ export function NoteReview() {
               <button className="btn btn-tinted btn-small" onClick={() => show("[unclear]")}>Show the next one</button>
             </div>
           )}
+          {!reviewed && (
+            <Field label="Client" hint="A name or initials, so you can find this note later. It stays on this computer.">
+              <input className="input" value={client} onChange={(e) => setClient(e.target.value)} placeholder="For example, J.T." />
+            </Field>
+          )}
+          <div className="scan-tools"><span>What the note says</span></div>
           <textarea ref={box} className="input transcription" value={text} onChange={(e) => setText(e.target.value)} readOnly={reviewed}
             aria-label="What the note says" spellCheck={false} />
           {!reviewed ? (
             <div className="row-actions">
               <button className="btn btn-filled" disabled={!!busy || !text.trim()}
-                onClick={() => run("Saving", () => put(`/notes/${n.id}/transcription`, { text }))}>Save: it matches the scan</button>
+                onClick={() => run("Saving", () => put(`/notes/${n.id}/transcription`, { text, client }))}>Save: it matches the scan</button>
               <span className="footnote muted">Your changes are saved with it. Then it can be summarized.</span>
             </div>
           ) : (

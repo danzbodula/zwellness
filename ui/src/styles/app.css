@@ -324,6 +324,8 @@ details.disclosure[open] > summary .chev { transform: rotate(90deg); }
 .chat-fresh .chat-bar { position: absolute; top: 0; left: 0; border: 0; background: none; backdrop-filter: none; }
 .chat-title { flex: 1; min-width: 0; font-size: var(--text-headline); line-height: var(--lh-headline); font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-turns { flex: 1; display: flex; flex-direction: column; gap: var(--space-6); padding-top: var(--space-6); padding-bottom: var(--space-4); }
+/* The last answer's buttons stop above the question box, not under it. */
+.chat-end { scroll-margin-bottom: 160px; }
 .chat-compose { position: sticky; bottom: 0; padding: var(--space-3) 0 var(--space-4); background: var(--bg-grouped); }
 .chat-search { display: flex; align-items: center; gap: var(--space-2); min-height: var(--hit); padding: 0 var(--space-3); background: var(--bg-field); border: 1px solid var(--field-border); border-radius: var(--radius-control); color: var(--label-2); }
 .chat-search input { flex: 1; border: 0; background: none; outline: none; font: inherit; color: var(--label); }
@@ -431,3 +433,238 @@ details.disclosure[open] > summary .chev { transform: rotate(90deg); }
 /* A word that's a button: jumps to it in the text */
 .link-button { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .link-button:hover { color: var(--tint); }
+
+/* ---- Protocols: a summary at the top, tables for named points, one numbered list of sources ---- */
+/* Chart colors for the kinds of source: the app's own category hues (her books a deep sage-teal, holistic the leaf's
+   sage, research its blue, contested its plum, conventional a warm neutral), stepped just enough to tell apart.
+   Checked with the dataviz palette validator in both modes: adjacent pairs pass color-blind and normal-vision
+   separation. Two checks are traded on purpose for the brand's muted look, and covered by the shares printed on the
+   blocks, the 2 px gaps, the legend and the table view: conventional is a neutral gray, and it sits under 3:1.
+   Shares print in white or ink, whichever contrasts more. */
+:root {
+  --viz-yours: #0f6b55; --viz-holistic: #629548; --viz-research: #3f7dc8; --viz-contested: #b0529b; --viz-conventional: #b3afa3;
+  --viz-on-yours: #fff; --viz-on-holistic: #141413; --viz-on-research: #141413; --viz-on-contested: #fff; --viz-on-conventional: #141413;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --viz-yours: #0f735b; --viz-holistic: #80aa60; --viz-research: #4b84d2; --viz-contested: #c45ea9; --viz-conventional: #9a9486;
+    --viz-on-contested: #141413;
+  }
+}
+:root[data-theme="dark"] {
+  --viz-yours: #0f735b; --viz-holistic: #80aa60; --viz-research: #4b84d2; --viz-contested: #c45ea9; --viz-conventional: #9a9486;
+  --viz-on-contested: #141413;
+}
+.viz-yours { --viz: var(--viz-yours); --viz-on: var(--viz-on-yours); }
+.viz-holistic { --viz: var(--viz-holistic); --viz-on: var(--viz-on-holistic); }
+.viz-research { --viz: var(--viz-research); --viz-on: var(--viz-on-research); }
+.viz-contested { --viz: var(--viz-contested); --viz-on: var(--viz-on-contested); }
+.viz-conventional { --viz: var(--viz-conventional); --viz-on: var(--viz-on-conventional); }
+
+.protocol { display: flex; flex-direction: column; gap: var(--space-6); max-width: 960px; }
+
+.glance { padding: var(--space-4) var(--space-5); }
+.glance-title { font-size: var(--text-title3); line-height: var(--lh-title3); letter-spacing: -0.01em; margin-bottom: var(--space-2); }
+.glance ul { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); max-width: 720px; }
+.glance li::marker { color: var(--accent); }
+
+.mix { gap: var(--space-3); }
+.mix-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+.mix-title { font: 600 var(--text-headline) / var(--lh-headline) var(--font-display); letter-spacing: -0.01em; }
+.mix-bar { position: relative; display: flex; gap: 2px; height: 28px; }
+.mix-part {
+  min-width: 6px; border-radius: 4px; background: var(--viz); color: var(--viz-on); display: flex; align-items: center;
+  padding: 0 var(--space-2); font: 600 var(--text-footnote) / 1 var(--font-sans); cursor: default; outline: none;
+}
+.mix-part:focus-visible { box-shadow: 0 0 0 2px var(--bg-grouped-2), 0 0 0 4px var(--tint); }
+.mix-share { white-space: nowrap; }
+.mix-tip {
+  position: absolute; bottom: calc(100% + 6px); transform: translateX(-50%); white-space: nowrap; pointer-events: none; z-index: 2;
+  background: var(--bg-grouped-2); color: var(--label); box-shadow: var(--shadow-float); border-radius: var(--radius-control);
+  padding: var(--space-1) var(--space-3); font-size: var(--text-footnote); line-height: var(--lh-footnote);
+}
+.mix-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding: 0; list-style: none; font-size: var(--text-footnote); color: var(--label-2); }
+.mix-legend li { display: inline-flex; align-items: center; gap: var(--space-2); }
+.swatch { width: 10px; height: 10px; border-radius: 3px; background: var(--viz); }
+.mix-table > summary { color: var(--tint); font-size: var(--text-footnote); font-weight: 500; min-height: 28px; display: inline-flex; align-items: center; }
+.mix-table table { margin-top: var(--space-2); border-collapse: collapse; font-size: var(--text-subhead); }
+.mix-table th, .mix-table td { text-align: left; padding: var(--space-1) var(--space-4) var(--space-1) 0; border-bottom: 1px solid var(--separator); }
+.mix-table th { font-weight: 500; color: var(--label-2); font-size: var(--text-footnote); }
+.mix-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.toc { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.chip-count { margin-left: var(--space-2); color: var(--label-2); font-variant-numeric: tabular-nums; }
+
+.table-card { overflow-x: auto; }
+.ptable { width: 100%; border-collapse: collapse; font-size: var(--text-subhead); line-height: var(--lh-subhead); }
+.ptable th, .ptable td { text-align: left; vertical-align: top; padding: var(--space-3) var(--space-4); border-top: 1px solid var(--separator); }
+.ptable thead th { border-top: 0; font: 500 var(--text-footnote) / var(--lh-footnote) var(--font-sans); color: var(--label-2); padding-bottom: var(--space-2); }
+.ptable tbody th { font-weight: 600; width: 22%; color: var(--label); }
+.ptable td.dose { width: 18%; }
+.ptable .src-col { width: 1%; white-space: nowrap; }
+.ptable td .check-mark { display: flex; margin-top: var(--space-1); }
+
+.points { margin: 0; padding: 0; list-style: none; }
+.points > li { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--separator); font-size: var(--text-subhead); line-height: var(--lh-subhead); display: flex; flex-direction: column; gap: var(--space-1); }
+.points > li:first-child { border-top: 0; }
+.points > li.points-more { padding-block: var(--space-1); }
+.glance li, .points li, .ptable td { overflow-wrap: anywhere; }
+
+.src-marks { display: inline-flex; gap: 3px; vertical-align: 1px; }
+.src-mark {
+  min-width: 28px; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; cursor: pointer; position: relative;
+  background: var(--accent-soft); color: var(--tint-on-soft); font: 600 var(--text-footnote) / 28px var(--font-mono);
+}
+.src-mark::after { content: ""; position: absolute; inset: -8px -2px; }  /* a 44 pt target around the 28 pt mark */
+.src-marks { vertical-align: middle; }
+.src-mark:hover { background: color-mix(in srgb, var(--accent) 26%, var(--bg-grouped-2)); }
+.check-mark { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-attention); font-size: var(--text-footnote); font-weight: 600; }
+.protocol .flagged { background: color-mix(in srgb, var(--status-attention) 9%, var(--bg-grouped-2)); }
+
+.source-list { margin: 0; padding: 0; list-style: none; }
+.source-list .list-row { align-items: baseline; font-size: var(--text-subhead); }
+
+@media (max-width: 700px) {
+  .glance { padding: var(--space-4); }
+  .toc { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); scrollbar-width: none; }
+  .toc .chip { flex: none; white-space: nowrap; }
+  .source-list .list-row { flex-wrap: wrap; row-gap: var(--space-1); }
+  .source-list .row-main { flex: 1 1 calc(100% - 40px); }
+  .source-list .tag { margin-left: calc(24px + var(--space-3)); white-space: normal; }
+  .ptable, .ptable tbody, .ptable tr, .ptable th, .ptable td { display: block; width: auto; }
+  .ptable tbody th, .ptable td.dose { width: auto; }
+  .ptable thead { display: none; }
+  .ptable tr { border-top: 1px solid var(--separator); padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
+  .ptable tbody tr:first-child { border-top: 0; }
+  .ptable th, .ptable td { border: 0; padding: 0; }
+  .ptable td.dose:has(.muted) { display: none; }
+  .ptable td.dose .mono::before { content: "Dose: "; font-family: var(--font-sans); color: var(--label-2); }
+}
+
+/* ---- "General knowledge": what isn't from her sources, always tagged ---- */
+.tag-general { background: var(--fill-3); color: var(--label-2); vertical-align: 1px; }
+.md-general { border-left: 3px solid var(--separator); padding-left: var(--space-3); color: var(--label-2); }
+
+/* ---- Labs: her functional range as the teal band, the lab's own range as a quiet one behind it ---- */
+.bar.has-optimal .band { background: color-mix(in srgb, var(--label-3) 22%, transparent); }
+.bar .band-optimal { position: absolute; top: 0; bottom: 0; background: var(--lab-band); border-radius: 4px; }
+
+/* ---- Design critic, round 1 ---- */
+/* A filled button that can't be used yet is the same ink button, faded, so it reads as waiting, not dead. */
+.btn-filled:disabled { opacity: 1; background: color-mix(in srgb, var(--fill-primary) 28%, var(--bg-grouped)); color: var(--on-primary); }
+
+/* ---- Design critic, round 2 ---- */
+/* A banner's action lines up with its text. */
+.banner-body > div > .btn-plain { padding-inline: 0; }
+/* Targets of at least 44 pt: recents, section chips, citation marks drawn at 28 pt with a padded hit area. */
+.side-chat { min-height: 44px; }
+.toc .chip { min-height: 44px; }
+.src-mark { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; line-height: 1; }
+/* Menus float above the card in dark mode too. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .menu-pop { background: var(--bg-grouped-3); } }
+:root[data-theme="dark"] .menu-pop { background: var(--bg-grouped-3); }
+/* Article tables keep the same columns from one table to the next. */
+.ptable { table-layout: fixed; }
+.ptable thead th:first-child { width: 24%; }
+.ptable thead th.dose-col { width: 18%; }
+.ptable thead th.src-col { width: 14%; }
+/* Her optimal band reads in light mode too. */
+.bar .band-optimal { background: color-mix(in srgb, var(--status-ok) 48%, var(--bg-grouped-2)); }
+/* Sources in chat and labs: number, title, tag on one line, as in the article's list. */
+.sources li { grid-template-columns: auto minmax(0, 1fr) auto; }
+.sources li > .tag { grid-column: 3; justify-self: end; }
+@media (max-width: 700px) { .sources li > .tag { grid-column: 2; justify-self: start; } }
+/* Note review: both column headers at the same height and inset as the other group titles. */
+.scan-tools { min-height: 44px; padding-inline: var(--space-4); }
+/* A page's main action sits at the trailing end of its title on wide windows, whatever the subtitle's length. */
+@media (min-width: 701px) {
+  .page-head { flex-wrap: nowrap; align-items: flex-start; }
+  .page-head > div:first-child { flex: 1 1 auto; min-width: 0; }
+  .page-actions { flex: none; padding-top: var(--space-2); }
+}
+@media (min-width: 701px) { .settings-back { display: none; } }
+/* The chat open in the phone's Chats sheet is marked. */
+.chat-row[aria-current="page"] { background: var(--accent-soft); }
+/* A value row's value wraps on its own side and never runs into its label. */
+.row-value { flex: 0 1 auto; max-width: 60%; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+/* The home page's phone bar is for phones only. */
+.chat-bar.phone-only { display: none; }
+/* The scan's tools sit in one row. */
+.scan-tools > span { display: inline-flex; align-items: center; gap: var(--space-1); }
+.scan-tools .icon-btn { width: 44px; height: 44px; }
+/* "General knowledge" inside the safety note doesn't draw a second rule inside the note's own. */
+.aside .md-general { border-left: 0; padding-left: 0; }
+/* A source's number, title and tag line up the same way in every list: the tag trails on wide windows, as in the
+   article's list, and moves under the title on phones. */
+.sources li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: var(--space-1); align-items: baseline; }
+.sources li > .tag { grid-column: 3; justify-self: end; }
+@media (max-width: 700px) { .sources li { grid-template-columns: auto minmax(0, 1fr); } .sources li > .tag { grid-column: 2; justify-self: start; } }
+.lab-reading { max-width: 800px; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .scan-well img { filter: brightness(0.86); }
+  :root:not([data-theme="light"]) .bar .band-optimal { background: color-mix(in srgb, var(--status-ok) 60%, transparent); }
+}
+:root[data-theme="dark"] .scan-well img { filter: brightness(0.86); }
+:root[data-theme="dark"] .bar .band-optimal { background: color-mix(in srgb, var(--status-ok) 60%, transparent); }
+
+@media (max-width: 700px) {
+  .chat-bar.phone-only { display: flex; }
+  /* Sheets rise from the bottom with a grabber, as on an iPhone. */
+  .scrim { place-items: end center; padding: 0; }
+  .sheet, .sheet-wide { width: 100%; max-height: 92vh; border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  .sheet::before { content: ""; display: block; flex: none; width: 36px; height: 5px; border-radius: 3px; margin: 6px auto 0; background: var(--label-3); opacity: 0.5; }
+  /* In a narrow row that opens something and shows a status, the status moves under the title instead of squeezing
+     it. Rows with only a count and a chevron stay on one line. */
+  .link-row > .status { order: 3; flex-basis: 100%; }
+  .link-row > .chev { order: 2; }
+  .link-row:has(> .status) > .row-main { flex: 1 1 calc(100% - 48px); }
+  /* A source row's tag, status and action move under its name and address. */
+  .list-row:has(> .tag) > .row-main { flex: 1 1 100%; }
+  .list-row:has(> .tag) > .tag { margin-left: 0; }
+  /* Lab values: the value sits beside its unit, the range under them. */
+  .lab-table tr { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .lab-table td:nth-child(1) { grid-column: 1; }
+  .lab-table td:nth-child(4) { grid-column: 1 / -1; color: var(--label-2); }
+  .lab-table td:nth-child(4)::before { content: "Lab range "; }
+  /* An article table row: its name and sources on one line, then what it says, then the dose. */
+  .ptable tr { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); }
+  .ptable tbody th { flex: 1 1 0; min-width: 0; }
+  .ptable td.src-col { order: 2; }
+  .ptable td:not(.src-col):not(.dose) { order: 3; flex-basis: 100%; }
+  .ptable td.dose { order: 4; flex-basis: 100%; }
+  .settings-back { display: inline-flex; }
+  .page-head { flex-wrap: wrap; }
+}
+
+/* ---- A short "Saved" notice that shows wherever she is on the page ---- */
+.toast {
+  position: fixed; left: 50%; bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50;
+  display: inline-flex; align-items: center; gap: var(--space-2); background: var(--bg-grouped-2); color: var(--label);
+  box-shadow: var(--shadow-float); border-radius: var(--radius-control); padding: var(--space-2) var(--space-4); font-weight: 500;
+  animation: fade var(--dur-fast) var(--ease-ios);
+}
+.toast svg { color: var(--status-ok); }
+@media (max-width: 700px) { .toast { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+
+/* ---- Design critic, round 3 (kept last, so nothing earlier overrides it) ---- */
+/* A disabled primary stays the ink button, at reduced strength, so it still reads as the main action. */
+.btn-filled:disabled { opacity: 0.35; background: var(--fill-primary); color: var(--on-primary); }
+/* One citation mark everywhere, drawn at 30 pt with a padded 44 pt hit area. */
+.src-mark { min-width: 30px; height: 30px; padding: 0 7px; }
+/* Numbers outside tables use the body face, with even figures. */
+.source-num, .scan-tools .mono { font-family: inherit; font-variant-numeric: tabular-nums; }
+/* Suggestion chips are full-size targets. */
+.chip { min-height: 44px; }
+/* "Check" lines read clearly on their wash: a lighter wash, body-size text, the mark at the first line. */
+.protocol .flagged { background: color-mix(in srgb, var(--status-attention) 6%, var(--bg-grouped-2)); }
+.check-mark { font-size: var(--text-subhead); align-items: flex-start; }
+.check-mark > svg { flex: none; margin-top: 3px; }
+/* A chat answer is open prose on the page, as Claude sets replies; the safety note keeps its own rule. */
+.chat-turns .answer { background: none; border: 0; border-radius: 0; padding: 0; }
+/* The article's sticky action bar runs the width of the page's column with the buttons inset. */
+.toolbar { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
+/* A sheet's trailing action sits as far from the edge as Cancel does. */
+.sheet-head { padding-inline: var(--space-2); }
+.sheet-head .sheet-action > .btn-filled { margin-right: var(--space-2); }
+/* The source a citation mark jumped to is marked, as the article's are. */
+.sources li:focus { outline: none; background: var(--accent-soft); border-radius: var(--radius-control); }

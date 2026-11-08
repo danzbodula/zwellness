@@ -79,6 +79,16 @@ class TermSettings(BaseModel):
     spellings: dict[str, list[str]] = {}
 
 
+class FunctionalRange(BaseModel):
+    """Her optimal range for one marker, read beside the lab's own reference range."""
+
+    name: str
+    aliases: list[str]
+    units: list[str]
+    low: float
+    high: float
+
+
 class ResearchSettings(BaseModel):
     max_query_words: int
     results_per_source: int
@@ -101,12 +111,16 @@ class SiteIndexSettings(BaseModel):
 class ProtocolSection(BaseModel):
     heading: str
     ask: str
+    layout: str = "list"  # "table" lays out named points (herbs, markers, cautions) as rows
 
 
 class ProtocolSettings(BaseModel):
     refresh_days: int
     searches: list[str]
     sections: list[ProtocolSection]
+
+    def table_sections(self) -> set[str]:
+        return {s.heading for s in self.sections if s.layout == "table"}
 
 
 class Source(BaseModel):
@@ -209,6 +223,18 @@ class Settings(BaseModel):
             for word in group:
                 spellings[word] = [w for w in group if w != word]
         return TermSettings(framing=set(data["framing"]), framing_weight=data["framing_weight"], spellings=spellings)
+
+    def products(self) -> list[str]:
+        """Brand and shop product names to flag in protocols, from config\\products.toml. Missing file, none."""
+        path = self.config_dir / "products.toml"
+        return list(_read_toml(path).get("names", [])) if path.exists() else []
+
+    def functional_ranges(self) -> list["FunctionalRange"]:
+        """Her functional ranges for lab markers, from config\\functional_ranges.toml. Missing file, no ranges."""
+        path = self.config_dir / "functional_ranges.toml"
+        if not path.exists():
+            return []
+        return [FunctionalRange(**m) for m in _read_toml(path).get("marker", [])]
 
     @property
     def source_prefs_path(self) -> Path:

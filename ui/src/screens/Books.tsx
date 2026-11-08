@@ -15,7 +15,7 @@ export function Books() {
   const bookRow = (b: Book) => (
     <div key={`${b.shelf}-${b.file}`} className="list-row">
       <span className="row-main"><span className="row-title">{b.title || b.file}</span>
-        <span className="row-sub">{[b.format?.toUpperCase(), b.pages ? `${b.pages} pages` : "", b.evidence].filter(Boolean).join(" · ")}</span></span>
+        <span className="row-sub">{[b.format?.toUpperCase(), b.pages ? `${b.pages} pages` : "", b.evidence.replace(/^Her /, "Your ")].filter(Boolean).join(" · ")}</span></span>
       {b.status !== "indexed" && <StatusLabel tone="failed">{b.error || "Couldn't be read"}</StatusLabel>}
     </div>
   );

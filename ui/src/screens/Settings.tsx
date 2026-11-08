@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Brain, ChevronLeft, ChevronRight, Leaf, Library as LibraryIcon } from "lucide-react";
 import { post, type Status } from "../api";
 import { Group, PageHead, Segmented } from "../ui/kit";
 
@@ -28,6 +30,7 @@ export function Settings({ status }: { status: Status }) {
 
   return (
     <div className="page">
+      <Link className="back settings-back" to="/library"><ChevronLeft size={20} aria-hidden />Library</Link>
       <PageHead title="Settings" />
       <Group title="Appearance">
         <div className="list-row">
@@ -36,13 +39,26 @@ export function Settings({ status }: { status: Status }) {
             options={[{ value: "system", label: "Automatic" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
         </div>
       </Group>
+      <Group title="What it knows" foot="These also live in Library.">
+        {[
+          { to: "/memory", icon: Brain, label: "Your corrections", sub: "What you've taught it. They outrank every source." },
+          { to: "/sources", icon: Leaf, label: "Where research comes from", sub: "The holistic lean, and sources you've blocked" },
+          { to: "/books", icon: LibraryIcon, label: "Books and saved pages", sub: "Your shelves" },
+        ].map((l) => (
+          <Link key={l.to} to={l.to} className="list-row link-row">
+            <span className="row-icon"><l.icon size={18} aria-hidden /></span>
+            <span className="row-main"><span>{l.label}</span><span className="row-sub">{l.sub}</span></span>
+            <ChevronRight size={18} className="chev" aria-hidden />
+          </Link>
+        ))}
+      </Group>
       <Group title="This computer" foot="Everything runs here. Only research searches you approve ever leave it.">
         <div className="list-row"><span className="row-main">Mode</span><span className="row-value">{mode}</span></div>
         <div className="list-row"><span className="row-main">Working on</span><span className="row-value">{status.jobs_waiting ? `${status.jobs_waiting} ${status.jobs_waiting === 1 ? "task" : "tasks"}` : "Nothing right now"}</span></div>
         <div className="list-row"><span className="row-main">General web search</span><span className="row-value">{status.web_search === "ready" ? "Ready" : "Not set up"}</span></div>
       </Group>
       <Group title="Account" foot="You stay signed in for 12 hours. Restarting Z Wellness signs you out.">
-        <div className="list-row"><span className="row-main">Sign out</span><button className="btn btn-destructive" onClick={signOut}>Sign out</button></div>
+        <div className="list-row"><span className="row-main">Signed in on this browser</span><button className="btn btn-plain" onClick={signOut}>Sign out</button></div>
       </Group>
     </div>
   );

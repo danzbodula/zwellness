@@ -104,6 +104,8 @@ First download, 7 November 2026: 12,822 articles from 16 sites in 14 minutes, 41
 - **Patient jobs hold no research client.** Notes and labs code can't import it, and a guard test enforces that. It can only propose a topic, which she reads before anything runs.
 - **The gate** rejects standalone numbers, dates, emails, overlong queries and non-allowlisted hosts. `B12`, `D3` and `omega-3` pass, because they're names.
 - **Approval is per query**, shown word for word. There is no auto-approve.
+- **The same words go out once.** Sending a search also completes any other waiting copy of the same words, marked "reused", and "Don't send" dismisses every copy. Words sent within the past 7 days (`REUSE_DAYS`) reuse those results instead of being queued again, except fresh research she asks for, which always sends with her OK.
+- **The general web search is left out** of a search's sources until she has given it a key.
 - **Every query is logged** locally, with the time, sources and result counts.
 - **Fetched text is untrusted.** It's wrapped as data and never followed as instructions.
 - **A blocked source reports "unavailable".** It's never worked around.
@@ -112,14 +114,17 @@ First download, 7 November 2026: 12,822 articles from 16 sites in 14 minutes, 41
 
 1. She names a topic, such as MCAS or insulin resistance.
 2. The system proposes searches, and she approves them.
-3. Results land on shelves, and the model writes offline from retrieved passages, one section at a time, to fit the context limit.
-4. Code checks the draft: every claim needs a citation, and every dose must appear in its cited passage.
-5. She reads the article. It has a title, numbered sections, plain bullets, and a clickable source with its evidence label under each claim.
-6. If she disagrees, the objection goes to memory, alternative searches are proposed for approval, and the section is rewritten. This repeats until she's satisfied. Old versions are kept.
-7. She's asked whether to save it. Nothing enters the library without her yes, and the model can only make drafts.
-8. Saved protocols are guidance. Drafts aren't.
+3. Results land on shelves, and the model writes offline from retrieved passages, one section at a time, to fit the context limit. Each point starts with a short bold name, such as "**Berberine**:".
+4. Code checks the draft: every claim needs a citation, every dose must appear in its cited passage, and a point that names a brand or shop product listed in `config\products.toml` is flagged. Some practitioner sites recommend their own formulas, and the 9B writer copied names like "Cortisol Defense" even when the prompt said not to.
+5. The writer then drafts **At a glance**, 3 to 5 takeaways, from the article's own numbered points. Each takeaway carries the sources of the points it cites, and its doses are checked against those points.
+6. She reads the article (D26): At a glance first, then a bar of what kinds of source it rests on, section chips, and the sections. Herbs and supplements, Labs and markers, and Safety and interactions are tables (name, why, dose, sources) when most points have names. Sources are small numbered marks beside each point and are listed once at the end with their evidence labels. Points that need checking are tinted amber and marked "Check".
+7. If she disagrees, the objection goes to memory, alternative searches are proposed for approval, and the section is rewritten. This repeats until she's satisfied. Old versions are kept.
+8. She's asked whether to save it. Nothing enters the library without her yes, and the model can only make drafts.
+9. Saved protocols are guidance. Drafts aren't.
 
-Files live in `protocols\` as JSON, Markdown and self-contained HTML, with drafts in `protocols\.drafts\`. Protocols are generic and hold no patient data, so they live outside the patient lock.
+When a protocol is written, refreshed or revised, the writer model is stopped. It runs partly on the processor and holds about 5.5 GB of the PC's 16 GB; left loaded, it starved everything else until Windows ran out of memory. The next question loads the chat model, as it would anyway.
+
+Files live in `protocols\` as JSON, Markdown and self-contained HTML, with drafts in `protocols\.drafts\`. Protocols are generic and hold no patient data, so they live outside the patient lock. The app's article view (`protocols.view`) and the Markdown are rendered fresh from the JSON on every read, and loading a protocol drops PubMed's [bracketed] translated titles and lists a page cited twice under one point once.
 
 ### Monthly re-research
 
@@ -131,9 +136,10 @@ Refresh asks first and never runs unattended. The developer chose this, and it m
 
 1. She submits a text PDF or typed values, with optional context such as symptoms and medications.
 2. The model extracts name, value, unit and range. Code checks every value against the source text and flags any that aren't there.
-3. She reviews the values. Nothing is interpreted before that.
-4. Interpretation runs offline from shelves, approved protocols and her corrections: patterns, reasoning, suggested treatments, citations and a safety note.
-5. If research would help, it proposes a generic topic. Any resulting search runs as a separate job with no access to the labs.
+3. Code reads each value against two ranges: the lab's own (low, in range, high) and her functional range from `config\functional_ranges.toml` (below optimal, optimal, above optimal). A functional range applies only when the marker's name and unit both match, so vitamin D in nmol/L is never compared against ng/mL numbers. The file ships with starter values she must check (D27).
+4. She reviews the values. Nothing is interpreted before that.
+5. Interpretation runs offline from shelves, approved protocols and her corrections: patterns, reasoning, suggested treatments including herbs, citations and a safety note. Every value is commented on. Each value outside either range gets its own search, and the model sees both readings, worked out in code. A suggestion with a passage number can't also be labeled "General knowledge"; the citation stands and its dose is checked. The panel's own values ("104 mg/dL") aren't read as doses. A reading that comes back without a safety note gets one, asked for on its own.
+6. If research would help, it proposes a generic topic. Any resulting search runs as a separate job with no access to the labs.
 
 ### Correction memory
 
@@ -188,7 +194,7 @@ flowchart LR
 
 Retrieval combines keyword search, for exact Latin names, pinyin and drug names, with vector search for meaning.
 
-**Ranking and coverage (D24).** Each question word is weighed by how rare it is in the index. A passage's score is the share of that weight it holds. Passages from her shelves and the site articles are ranked together by that share, with her shelves winning near-ties. Inside her shelves, meaning and keyword rank break ties, so a question that shares no words with any passage gets the plain hybrid order. A question is covered when a returned passage holds at least half its weight (`library.coverage_min_share`). `config\terms.toml` lists framing words such as "actions" or "dose", which count for a quarter, and other spellings such as camomile for chamomile.
+**Ranking and coverage (D24).** Each question word is weighed by how rare it is in the index. A passage's score is the share of that weight it holds. Passages are ranked first by the share of the question's **subject** they hold, meaning its words other than framing words; then her Books shelf, then her other shelves, then site articles; then the full share. At most 3 passages come from one book or page. Inside her shelves, meaning and keyword rank break ties, so a question that shares no words with any passage gets the plain hybrid order. A question is covered when a returned passage holds at least half its weight (`library.coverage_min_share`). `config\terms.toml` lists framing words such as "actions" or "dose", which count for a quarter, and other spellings such as camomile for chamomile.
 
 Citations use the book's printed page number where the PDF has page labels, and keep the PDF page index too, because the two often differ. EPUBs have no fixed pages, so they cite chapter and section, or the publisher's page list if the file has one.
 
@@ -447,7 +453,7 @@ Peak VRAM includes the 0.4–0.5 GiB Windows held. A typical answer is estimated
 ### D22. The app (Phase 2) — DECIDED
 - **Options:** a custom local web app; an existing harness UI; a desktop app with Tauri; the developer's Z Studio design.
 - **Choice:** a web app called **Z Wellness**, styled after Z Studio, the developer's private project. It's built with Vite, React and TypeScript in `ui\`, and the backend serves the build from `ui\dist`. It stays in the browser with no wrapper; on her Mac, Safari's Add to Dock gives it its own window. All fonts and icons are bundled.
-- **Look:** Z Studio's paper-and-ink surfaces and type (Figtree, Hanken Grotesk, JetBrains Mono), with a sage accent from the leaf mark. "Done" is teal so it never reads as a sage selection, source categories and lab positions have their own colors, and every text color passes 4.5:1 in both modes. Tokens are in `ui\src\styles\tokens.css`.
+- **Look:** Z Studio's paper-and-ink surfaces and type (Figtree, Hanken Grotesk, JetBrains Mono), with a sage accent from the leaf mark. "Done" is teal so it never reads as a sage selection, source categories and lab positions have their own colors, and every text color passes 4.5:1 in both modes. Tokens are in `ui\src\styles\claude-tokens.css` and `ios-tokens.css`, from the `z-wellness-design` and `ios-design` skills.
 - **How it talks to the backend:** the same API as the CLI. Her password login sets an HttpOnly, SameSite=Strict session cookie, and the CLI keeps its token. Pages use hash routes (`#/protocols`), so they never collide with API routes.
 - **Naming:** the app is Z Wellness. The code, the `momllm` command and the `C:\MomLLM` folders keep the working name, because her account's folder locks and every script point at them.
 - **Why:** the developer chose Z Studio's look, and chose the browser over a Tauri app so it stays the same on any computer. Web-first also needs no Mac to build.
@@ -460,7 +466,7 @@ Peak VRAM includes the 0.4–0.5 GiB Windows held. A typical answer is estimated
 
 ### D25. A chat-centred app — DECIDED
 - **Options:** a dashboard home with separate pages; a chat-centred app as Z Studio has.
-- **Choice:** chat-centred, as the developer asked. Opening the app shows a greeting, a short update (notes to check, drafts, searches waiting) with suggested next steps, and the question box. An hour with nothing said and it opens on a new chat. Past chats are Recents in the sidebar, each named from its first question, and "Show all" lists them with search. The sidebar holds Ask, Notes, Labs, Protocols and Library, and Settings sits at its foot. Library holds Searches, Books and saved pages, Where research comes from, and Your corrections.
+- **Choice:** chat-centred, as the developer asked. Opening the app shows a greeting, a short update (notes to check, drafts, searches waiting) with suggested next steps, and the question box. Signing in always opens on that greeting; after that, an hour with nothing said and it opens on a new chat. Past chats are Recents in the sidebar, each named from its first question, and "Show all" lists them with search. The sidebar holds Ask, Notes, Labs, Protocols and Library, and Settings sits at its foot. Library holds Searches, Books and saved pages, Where research comes from, and Your corrections.
 - **Where chats live:** `patient-notes\.chats\chats.sqlite`, behind the patient folder's lock, because a question can mention a client. Never in the browser.
 - **Follow-ups:** each new question sees the chat's last 3 turns, with each answer cut to 1,500 characters to keep prompts near 8K tokens. A short follow-up (fewer than 4 meaningful words) is searched together with the question before it.
 - **Why:** most of her use is asking questions, and a slimming critic found the 10-item sidebar overwhelming: Today repeated Ask, and four rarely used pages fit one Library page.
@@ -469,6 +475,17 @@ Peak VRAM includes the 0.4–0.5 GiB Windows held. A typical answer is estimated
 - **Options:** vector similarity above a threshold; a count of matching words; matching words weighed by rarity.
 - **Choice:** matching words weighed by rarity, as above. Words are weighed as if the index also held 1,000 passages without them, so a small library with one topic researched doesn't treat that topic as noise. Protocol sections are ranked by the whole section phrase but covered by the topic's own words, counted plainly.
 - **Why:** measured 7 November 2026 on the practice shelves. Vector similarity scored made-up questions 0.50–0.53 against real ones at 0.57–0.72, so the old 0.45 threshold passed everything. The site index counted any 3 of 5 words, so "tradition", "teach" and "tonic" covered a question about a made-up "Velnarian glorbleaf tonic". With rarity weights, made-up questions score 0.23 and every real evaluation question and protocol section scores 0.62 or more. Framing words fixed the chamomile case, where generic "actions and energetics" articles outranked articles about chamomile. Culpeper writes "camomile", so the spellings list makes him findable.
+- **Revised 8 November 2026:** the UX critic's chamomile chat still cited only websites. Culpeper's camomile entry holds the subject but none of the framing words ("main", "actions", "energetics", "Western", "herbalism"), so it scored about 0.5 against 0.75 for site articles, more than the 0.1 shelf preference could make up. Each index also weighs words by its own counts, so the two scores weren't on one scale. Ranking on the subject first, then her books, fixes both. Coverage is now decided over every candidate before the list is cut, so the new order can't change it. For protocol sections, sources whose title is about the topic come before everything else: on subject alone, Dr. Jockers pages on thyroid nodules, vitiligo and blood clotting filled the insulin resistance root-cause section, because they mention it in passing and their template titles ("Root Causes, Labs, and Support Strategies") hold the section's own words.
+
+### D26. Protocol articles — DECIDED, revised
+- **Options:** the Lyme article format (numbered sections, a "Source:" line under every bullet); a summary first, with tables and numbered sources.
+- **Choice:** At a glance first, a bar of the kinds of source it rests on, section chips, tables for named herbs, markers and cautions, small numbered source marks beside each point, and the sources listed once at the end. The Markdown and HTML exports keep a "Source:" line under each point, with At a glance first.
+- **Why:** the developer first asked for the Lyme format, then found it too hard to read: "it being information rich is good but it should be packed neatly and summarized at the top with graphs and tables". The chart and tables are drawn by code from the checked article, not by the model, because a 9B model can't be trusted to draw a chart or copy numbers into one. The chart is a tall segmented bar (one whole in five parts), with a legend, hover and keyboard detail, and a table view. Its colors are the app's own category hues, stepped until adjacent pairs pass the dataviz checker's color-blind and normal-vision separation in both modes. The first set passed every check but used a lime and bright blue that the design critic rightly called off-brand; the trade now is a neutral gray for "conventional" under the checker's chroma and contrast floors, covered by the printed shares, gaps, legend and table.
+
+### D27. Functional ranges for labs — DECIDED, values provisional
+- **Options:** let the model judge optimal ranges from memory; her own ranges in a config file, applied in code.
+- **Choice:** `config\functional_ranges.toml`, read in code beside the lab's range, shown as a teal band on each value's bar and passed to the interpretation.
+- **Why:** the UX critic found TSH 3.9 and fasting insulin 14 read as "in range" and green. Ranges from the model's memory would be unchecked and could change between answers. **The starter values are typical functional-medicine teaching, not from her books.** She must check them against the references she trusts before relying on them.
 
 ## Live test results, M5
 
@@ -510,6 +527,8 @@ Run on 7 November 2026 with the development set: 21 public-source questions plus
 
 - **Kept:** Gemma 4 E4B with the current prompt. Qwen3.5 4B ties overall but slipped on lab interpretation, the riskiest job. 21 questions is a small sample, so the top two are within noise.
 - **Fixed since (D24):** with rarity-weighted ranking, the grounded prompt asking for direct answers, and a pointer to her saved protocols, the same setup scored **99.2%** twice (24.5–24.7 s per answer). "Not covered" went from 0% to 100%, coverage calls, safety flags and pushback all to 100%, and right source to 75–100%: Culpeper's sage entry was cited in one run and not the other.
+- **8 November 2026, subject-first ranking, functional lab ranges, "General knowledge" paragraphs and fuller safety notes:** every question kind 100%, including book questions (from 95.8%) and right source (from 75%), at 29 s per answer. Labs first dropped to 95.1%: the model now comments on every value, and the dose check read the panel's own values ("104 mg/dL") as doses. With the panel's values excluded from that check, labs scored 100% with every dose traced, at 55 s per panel.
+- **8 November 2026, after UX round 3 (brands out, alcohol and pregnancy cautions, her books first inside the library's own cut):** answers 100% on every check at 25 s. One lab panel of three came back without its safety note; a long reading can end before it. A reading without one now asks for it on its own, and labs scored 100% with all three notes present, at 56 s per panel.
 - **Problem found, first run:** every setup scored 0% on saying "not covered" for the 2 uncovered questions. The likely cause is the local site index: with 12,822 articles, retrieval finds something for nearly everything, so answers are marked covered. A practice question in the app showed the same thing. Asked about chamomile, the answer narrated the passages ("Passage [5] mentions…") and said they didn't cover it, while marked covered, and Culpeper's chamomile entry wasn't among them. Needs a look at how book and site passages are ranked together, and at the coverage threshold (`library.coverage_min_similarity`, 0.45).
 
 ## Research summary, November 2026

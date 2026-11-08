@@ -12,7 +12,7 @@ import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from momllm.core.errors import NotAllowed, NotFound
 
@@ -26,11 +26,26 @@ class Citation(BaseModel):
     section: str = ""
     evidence: str = ""
 
+    @field_validator("title")
+    @classmethod
+    def _no_brackets(cls, title: str) -> str:
+        """PubMed marks translated titles with [brackets], which would break a link, so they're dropped on load."""
+        return " ".join(title.replace("[", "").replace("]", "").split())
+
 
 class Claim(BaseModel):
     text: str
     citations: list[Citation] = Field(default_factory=list)
     flags: list[str] = Field(default_factory=list)
+
+    @field_validator("citations")
+    @classmethod
+    def _each_source_once(cls, citations: list[Citation]) -> list[Citation]:
+        """The same page cited twice under one point is listed once."""
+        unique: dict[tuple[str, str], Citation] = {}
+        for c in citations:
+            unique.setdefault((c.url, "") if c.url else (c.title, c.page), c)
+        return list(unique.values())
 
 
 class Section(BaseModel):
@@ -46,6 +61,7 @@ class Protocol(BaseModel):
     focus: str = ""
     status: str = "draft"
     version: int = 1
+    summary: list[Claim] = Field(default_factory=list)  # "At a glance": a few takeaways, each tied to sources
     sections: list[Section] = Field(default_factory=list)
     pending_feedback: str = ""
     pending_section: str = ""
@@ -56,11 +72,77 @@ class Protocol(BaseModel):
     changes: list[str] = Field(default_factory=list)
 
     def flagged(self) -> int:
-        return sum(1 for s in self.sections for c in s.claims if c.flags)
+        return sum(1 for c in [*self.summary, *(c for s in self.sections for c in s.claims)] if c.flags)
 
 
 def slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+# The kinds of source a protocol rests on, in the order the page shows them.
+KINDS = ["yours", "holistic", "research", "contested", "conventional"]
+RESEARCH_WORDS = re.compile(r"review|trial|study|research|evidence|government|journal|database|literature|registry")
+# A short bold name leading a point, like "**Berberine**: ...", so herbs, markers and cautions line up in a table.
+LEAD = re.compile(r"^\*\*(?P<label>[^*]{1,60})\*\*\s*[:—–-]?\s*(?P<rest>.*)$")
+PLAIN_LEAD = re.compile(r"^(?P<label>[A-Z][\w'’()/ -]{0,40}?)\s*:\s+(?P<rest>.+)$")
+# For showing a dose in the table. Checks still use flags.DOSE, which is stricter.
+DOSE_PHRASE = re.compile(
+    r"\b\d+(?:[.,]\d+)?(?:\s?[-–]\s?\d+(?:[.,]\d+)?)?\s?(?:mg|mcg|µg|g|ml|mL|iu|IU|drops?|tsp|tbsp|caps?|capsules?|tablets?)\b"
+    r"(?:\s(?:(?:once|twice|two times|three times|[1-3]-[2-4] times)\s)?(?:daily|a day|per day))?",
+    re.IGNORECASE,
+)
+
+
+def source_kind(evidence: str) -> str:
+    """The same sorting the app's source tags use: hers, holistic, research, contested or conventional."""
+    label = evidence.lower()
+    if "contested" in label:
+        return "contested"
+    if "her " in label or "saved page" in label:
+        return "yours"
+    if "holistic" in label:
+        return "holistic"
+    if RESEARCH_WORDS.search(label):
+        return "research"
+    return "conventional"
+
+
+def split_lead(text: str) -> tuple[str, str]:
+    """A point's short name and the rest, when it has one."""
+    if match := LEAD.match(text) or PLAIN_LEAD.match(text):
+        return match["label"].strip(), match["rest"].strip()
+    return "", text
+
+
+def view(protocol: Protocol, table_sections: set[str]) -> dict:
+    """The article as the app shows it: a summary at the top, tables where points have names, numbered sources
+    listed once at the end, and how many sources of each kind it rests on. Worked out in code, not by the model."""
+    numbers: dict[tuple[str, str], int] = {}
+    sources: list[dict] = []
+
+    def number(c: Citation) -> int:
+        key = (c.url, "") if c.url else (c.title, c.page)
+        if key not in numbers:
+            numbers[key] = len(sources) + 1
+            sources.append(c.model_dump() | {"number": numbers[key], "kind": source_kind(c.evidence)})
+        return numbers[key]
+
+    def point(claim: Claim) -> dict:
+        label, rest = split_lead(clean_claim(claim.text))
+        doses = [m.group().strip() for m in DOSE_PHRASE.finditer(rest)]
+        return {"label": label, "text": rest, "dose": "; ".join(dict.fromkeys(doses)),
+                "sources": [number(c) for c in claim.citations], "flags": claim.flags}  # fmt: skip
+
+    glance = [point(c) for c in protocol.summary]
+    sections = []
+    for section in protocol.sections:
+        points = [point(c) for c in section.claims]
+        named = sum(1 for p in points if p["label"])
+        table = section.heading in table_sections and points and named / len(points) >= 0.6
+        sections.append({"heading": section.heading, "note": section.note, "layout": "table" if table else "list",
+                         "points": points})  # fmt: skip
+    mix = {kind: sum(1 for s in sources if s["kind"] == kind) for kind in KINDS}
+    return {"glance": glance, "sections": sections, "sources": sources, "mix": mix}
 
 
 def _place(citation: Citation) -> str:
@@ -77,16 +159,16 @@ def render_markdown(p: Protocol) -> str:
     lines = [f"# {p.title}", "", f"Status: {p.status}, version {p.version}"]
     if p.update_reason:
         lines += ["", f"**Needs an update:** {p.update_reason}"]
-    for number, section in enumerate(p.sections, start=1):
-        lines += ["", f"## {number}. {section.heading}", ""]
-        if section.note:
-            lines.append(f"*{section.note}*")
-        for claim in section.claims:
+    parts = [("At a glance", "", p.summary)] if p.summary else []
+    parts += [(f"{n}. {s.heading}", s.note, s.claims) for n, s in enumerate(p.sections, start=1)]
+    for heading, note, claims in parts:
+        lines += ["", f"## {heading}", ""]
+        if note:
+            lines.append(f"*{note}*")
+        for claim in claims:
             lines.append(f"- {clean_claim(claim.text)}")
             for citation in claim.citations:
-                # PubMed marks translated titles with [brackets], which would break the link.
-                title = citation.title.replace("[", "").replace("]", "")
-                link = f"[{title}]({citation.url})" if citation.url else title
+                link = f"[{citation.title}]({citation.url})" if citation.url else citation.title
                 lines.append(f"  - Source: {link}{_place(citation)} ({citation.evidence})")
             for flag in claim.flags:
                 lines.append(f"  - **Check:** {flag}")
@@ -105,12 +187,14 @@ def render_html(p: Protocol) -> str:
     parts = [f"<h1>{html.escape(p.title)}</h1><p>Status: {p.status}, version {p.version}</p>"]
     if p.update_reason:
         parts.append(f'<p class="check">Needs an update: {html.escape(p.update_reason)}</p>')
-    for number, section in enumerate(p.sections, start=1):
-        parts.append(f"<h2>{number}. {html.escape(section.heading)}</h2>")
-        if section.note:
-            parts.append(f"<p><em>{html.escape(section.note)}</em></p>")
+    blocks = [("At a glance", "", p.summary)] if p.summary else []
+    blocks += [(f"{n}. {s.heading}", s.note, s.claims) for n, s in enumerate(p.sections, start=1)]
+    for heading, note, claims in blocks:
+        parts.append(f"<h2>{html.escape(heading)}</h2>")
+        if note:
+            parts.append(f"<p><em>{html.escape(note)}</em></p>")
         parts.append("<ul>")
-        for claim in section.claims:
+        for claim in claims:
             sub = []
             for c in claim.citations:
                 name = html.escape(c.title)
@@ -202,7 +286,8 @@ class ProtocolLibrary:
         return [_load(p) for p in sorted(self.drafts_root.iterdir()) if self.is_draft(p.name)]
 
     def article(self, name: str) -> str:
-        return (self.folder(name) / "protocol.md").read_text(encoding="utf-8")
+        """Rendered fresh from the protocol, so a fix to how articles are written reaches older ones too."""
+        return render_markdown(self.get(name))
 
     def versions(self, name: str) -> list[int]:
         files = (self.folder(name) / "history").glob("v*.json")

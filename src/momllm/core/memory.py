@@ -24,6 +24,8 @@ create table if not exists corrections (
 MIN_WORD = 4
 LIMIT = 5
 MIN_UNTOPICAL_OVERLAP = 2
+SIMILAR = 0.5  # share of the shorter correction's meaningful words the two have in common
+MIN_SIMILAR_WORDS = 2
 # Words that appear across every topic, so they can't decide whether a correction applies.
 GENERIC = {
     "about", "always", "build", "consider", "diet", "dose", "dosing", "help", "herb", "herbal", "herbs",
@@ -49,6 +51,15 @@ class CorrectionStore:
         return db
 
     def add(self, correct: str, wrong: str = "", topic: str = "", protocol: str | None = None) -> dict:
+        """Remembers a correction. The same words for the same topic and protocol are kept once."""
+        said = " ".join(correct.lower().split())
+        for existing in self.list():
+            if (
+                " ".join(existing["correct"].lower().split()) == said
+                and existing["topic"] == topic
+                and existing["protocol"] == protocol
+            ):
+                return existing
         item = {
             "id": f"c-{secrets.token_hex(6)}",
             "topic": topic,
@@ -67,10 +78,25 @@ class CorrectionStore:
         with closing(self._connect()) as db:
             return [dict(r) for r in db.execute("select * from corrections order by created_at")]
 
-    def update(self, correction_id: str, correct: str) -> dict:
+    def similar(self, text: str) -> list[dict]:
+        """Corrections that say much the same thing, so she can change one instead of adding a near-copy."""
+        wanted = _words(text)
+        if not wanted:
+            return []
+        found = []
+        for item in self.list():
+            words = _words(f"{item['correct']} {item['topic']}")
+            shared = len(wanted & words)
+            # Against the shorter of the two, so a short correction still matches a longer one saying the same.
+            if words and shared >= MIN_SIMILAR_WORDS and shared / min(len(wanted), len(words)) >= SIMILAR:
+                found.append(item)
+        return found
+
+    def update(self, correction_id: str, correct: str, wrong: str | None = None) -> dict:
         with closing(self._connect()) as db, db:
             changed = db.execute(
-                "update corrections set correct = ? where id = ?", (correct, correction_id)
+                "update corrections set correct = ?, wrong = coalesce(?, wrong) where id = ?",
+                (correct, wrong, correction_id),
             ).rowcount
         if not changed:
             raise NotFound("That correction doesn't exist.")

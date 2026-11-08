@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, ChevronRight, Search, ShieldCheck } from "lucide-react";
+import { ChevronDown, ChevronRight, Search, ShieldCheck } from "lucide-react";
 import { api, del, message, post, waitForJob, type Job, type Proposal, type Sources } from "../api";
 import { Banner, EmptyState, ErrorText, PageHead, StatusLabel, Working, when } from "../ui/kit";
 
@@ -13,7 +13,7 @@ function useSourceNames(): (name: string) => string {
 }
 
 /** Searches waiting for her OK. Each shows the exact words that would leave this computer, and runs only when sent. */
-export function SearchApproval({ proposals, next }: {
+export function SearchApproval({ proposals: all, next }: {
   proposals: Proposal[];
   /** What happens once the searches have run, such as writing the protocol. */
   next?: { label: string; run: () => void };
@@ -22,6 +22,14 @@ export function SearchApproval({ proposals, next }: {
   const sourceName = useSourceNames();
   const [state, setState] = useState<Record<string, "running" | "done" | "dismissed" | string>>({});
   const [since, setSince] = useState<number>();
+  // The same words are shown once. Sending them covers every copy, so nothing goes out twice.
+  const seen = new Set<string>();
+  const proposals = all.filter((p) => {
+    const words = p.query.toLowerCase().split(/\s+/).join(" ");
+    if (seen.has(words)) return false;
+    seen.add(words);
+    return true;
+  });
   const pending = proposals.filter((p) => p.status === "waiting" && !state[p.id]);
 
   const refresh = () => {
@@ -73,9 +81,10 @@ export function SearchApproval({ proposals, next }: {
                 : s ? <StatusLabel tone="failed">{s}</StatusLabel>
                 : p.status === "done" ? <StatusLabel tone="ok">Sent</StatusLabel>
                 : p.status === "dismissed" ? <StatusLabel tone="neutral">Not sent</StatusLabel>
+                : p.status === "reused" ? <StatusLabel tone="ok">Already searched this week, not sent again</StatusLabel>
                 : <span className="row-buttons">
                     <button className="btn btn-plain" disabled={running} onClick={() => dismiss(p)}>Don't send</button>
-                    <button className="btn btn-tinted" disabled={running} onClick={() => approve([p])}><Check size={16} aria-hidden /> Send</button>
+                    <button className="btn btn-tinted" disabled={running} onClick={() => approve([p])}>Send it</button>
                   </span>}
             </div>
           );
@@ -168,6 +177,7 @@ export function Research() {
   const all = proposals.data ?? [];
   const openBuilds = builds.data ?? [];
   const inBuild = new Set(openBuilds.map((b) => b.build_id));
+  // Waiting searches outside an open build, one row per set of words (SearchApproval drops the copies).
   const waiting = all.filter((p) => p.status === "waiting" && !(p.build_id && inBuild.has(p.build_id)));
   const done = all.filter((p) => p.status === "done").reverse();
 
@@ -176,7 +186,7 @@ export function Research() {
       <PageHead title="Searches" back={{ to: "/library", label: "Library" }}
         sub="Searches go out only with your OK, word for word. What comes back is added to your library for answers and protocols." />
       <form className="ask-bar" onSubmit={propose}>
-        <input className="input" placeholder="A topic to research, like “berberine insulin resistance”" aria-label="Topic to research"
+        <input className="input" placeholder="A topic, like “berberine”" aria-label="Topic to research"
           value={topic} onChange={(e) => setTopic(e.target.value)} />
         <button className="btn btn-filled" disabled={!topic.trim()}>Prepare search</button>
       </form>

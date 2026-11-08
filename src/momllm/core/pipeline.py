@@ -119,7 +119,7 @@ class Pipeline:
         os.startfile(self.store.image_path(note))
         os.startfile(self.store.transcription_path(note_id))
 
-    def approve(self, note_id: str, text: str | None = None) -> Note:
+    def approve(self, note_id: str, text: str | None = None, client: str | None = None) -> Note:
         """Saves her reviewed text. Changing a reviewed note clears what was built from it."""
         note = self.store.get(note_id)
         if note.status != Status.TRANSCRIBED and note.status not in REVIEWED_STATES:
@@ -128,6 +128,8 @@ class Pipeline:
         if not text.strip():
             raise NotAllowed("A reviewed transcription can't be empty.")
         self.store.write_transcription(note_id, text)
+        if client is not None:
+            note.client = client.strip()
         note.status = Status.REVIEWED
         note.category = None
         note.summary = None

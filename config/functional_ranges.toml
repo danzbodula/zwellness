@@ -1,0 +1,65 @@
+# Functional (optimal) ranges for lab markers, read beside each lab's own reference range.
+#
+# These are STARTER VALUES, typical of functional-medicine teaching. They are not from her books, and teachers
+# differ. Check each one against the references she trusts and change it here. Delete a marker to stop using it.
+#
+# A value inside the lab's reference range but outside this range is shown as "Below optimal" or "Above optimal",
+# and the interpretation reads it that way. A range applies only when the report's unit is listed under `units`,
+# so a value in other units (vitamin D in nmol/L, for example) is never compared against the wrong numbers.
+# `aliases` are the names a lab report might use; matching ignores case and punctuation.
+
+[[marker]]
+name = "Ferritin"
+aliases = ["ferritin", "serum ferritin"]
+units = ["ng/mL", "ug/L", "µg/L", "mcg/L"]
+low = 50
+high = 150
+
+[[marker]]
+name = "TSH"
+aliases = ["tsh", "thyroid stimulating hormone", "thyrotropin"]
+units = ["mIU/L", "uIU/mL", "µIU/mL", "mU/L"]
+low = 1.0
+high = 2.0
+
+[[marker]]
+name = "Vitamin D, 25-OH"
+aliases = ["vitamin d", "25-oh vitamin d", "25-hydroxyvitamin d", "25(oh)d", "vitamin d 25-oh", "vitamin d, 25-oh"]
+units = ["ng/mL"]
+low = 50
+high = 80
+
+[[marker]]
+name = "Fasting insulin"
+aliases = ["insulin", "fasting insulin"]
+units = ["uIU/mL", "µIU/mL", "mIU/L", "mU/L"]
+low = 2
+high = 6
+
+[[marker]]
+name = "Fasting glucose"
+aliases = ["glucose", "fasting glucose", "glucose fasting"]
+units = ["mg/dL"]
+low = 75
+high = 90
+
+[[marker]]
+name = "Hemoglobin A1c"
+aliases = ["hba1c", "a1c", "hemoglobin a1c", "haemoglobin a1c", "glycated hemoglobin"]
+units = ["%"]
+low = 4.8
+high = 5.4
+
+[[marker]]
+name = "Vitamin B12"
+aliases = ["vitamin b12", "b12", "cobalamin"]
+units = ["pg/mL"]
+low = 500
+high = 1100
+
+[[marker]]
+name = "hs-CRP"
+aliases = ["hs-crp", "hscrp", "high sensitivity crp", "c-reactive protein, high sensitivity", "crp, high sensitivity"]
+units = ["mg/L"]
+low = 0
+high = 1.0

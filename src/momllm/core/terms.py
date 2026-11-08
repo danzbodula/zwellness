@@ -73,11 +73,23 @@ class Terms:
 
     def share(self, text: str) -> float:
         """How much of the question's weight this text holds, from 0 to 1."""
-        total = sum(self.weights.values())
+        return self._held(text, self.words)
+
+    def subject_share(self, text: str) -> float:
+        """How much of the question's subject this text holds: its words other than framing words.
+
+        In "chamomile's main actions and energetics", the subject is chamomile. An old herbal's camomile entry holds
+        all of it, though it never says "energetics". A question with no subject words falls back to `share`.
+        """
+        subject = [w for w in self.words if w not in self.config.framing]
+        return self._held(text, subject or self.words)
+
+    def _held(self, text: str, words: list[str]) -> float:
+        total = sum(self.weights[w] for w in words)
         if not total:
             return 0.0
         text = text.lower()
-        held = sum(self.weights[w] for w, patterns in self._patterns.items() if any(p.search(text) for p in patterns))
+        held = sum(self.weights[w] for w in words if any(p.search(text) for p in self._patterns[w]))
         return held / total
 
 

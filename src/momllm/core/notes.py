@@ -47,6 +47,7 @@ class Note(BaseModel):
     created_at: str
     updated_at: str
     category: str | None = None
+    client: str = ""  # a name or initials she gives, kept only here
     flags: list[Flag] = Field(default_factory=list)
     summary: str | None = None
     failure: str | None = None

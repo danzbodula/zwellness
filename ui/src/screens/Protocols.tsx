@@ -6,7 +6,7 @@ import {
   api, del, message, post, waitForJob, type Job, type Plan, type Proposal, type ProtocolDetail, type ProtocolSummary,
 } from "../api";
 import { Banner, EmptyState, ErrorText, Field, MenuButton, PageHead, Sheet, StatusLabel, Working, when, type Tone } from "../ui/kit";
-import { Markdown } from "../ui/Markdown";
+import { ProtocolArticle } from "./ProtocolArticle";
 import { SearchApproval } from "./Research";
 import { CorrectSheet } from "./Ask";
 
@@ -38,7 +38,7 @@ export function Protocols() {
         <Link key={p.name} to={`/protocols/${p.name}`} className="list-row link-row">
           <span className="row-main"><span className="row-title">{p.title}</span>
             <span className="row-sub">Version {p.version} · researched {when(p.last_researched)}
-              {p.flagged_claims > 0 && <span className="text-failed"> · {p.flagged_claims} {p.flagged_claims === 1 ? "claim" : "claims"} to check</span>}</span></span>
+              {p.flagged_claims > 0 && <span className="text-attention"> · {p.flagged_claims} {p.flagged_claims === 1 ? "claim" : "claims"} to check</span>}</span></span>
           {draft ? protocolStatus("draft") : dueNames.has(p.name) ? <StatusLabel tone="attention">Due for fresh research</StatusLabel> : protocolStatus(p.status)}
           <ChevronRight size={18} className="chev" aria-hidden />
         </Link>
@@ -116,16 +116,6 @@ function NewProtocol({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The article file starts with its title and status, which the page heading already shows. */
-function withoutHeading(article: string): string {
-  return article.replace(/^\s*#\s[^\n]*\n+/, "").replace(/^Status:[^\n]*\n+/, "");
-}
-
-/** The article's own section headings, so a disagreement can point at one. */
-function headings(article: string): string[] {
-  return article.split("\n").filter((l) => /^##\s+/.test(l)).map((l) => l.replace(/^##\s+/, "").replace(/^\d+[.)]\s*/, "").trim());
-}
-
 export function ProtocolPage() {
   const { name = "" } = useParams();
   const nav = useNavigate();
@@ -137,7 +127,7 @@ export function ProtocolPage() {
   const [busy, setBusy] = useState("");
   const [since, setSince] = useState<number>();
   const [error, setError] = useState("");
-  const sections = useMemo(() => headings(protocol.data?.article ?? ""), [protocol.data?.article]);
+  const sections = useMemo(() => (protocol.data?.view.sections ?? []).map((s) => s.heading), [protocol.data?.view]);
 
   const run = async (label: string, work: () => Promise<unknown>) => {
     setBusy(label); setSince(Date.now()); setError("");
@@ -169,12 +159,13 @@ export function ProtocolPage() {
         </Banner>
       )}
       {p.flagged_claims > 0 && (
-        <Banner tone="failed">
-          {p.flagged_claims} {p.flagged_claims > 1 ? "claims need" : "claim needs"} checking: a dose or fact that isn't in its cited source, or a point with no source. Look for “Check:” in the article below.
+        <Banner tone="attention" action={<button className="btn btn-plain btn-small"
+          onClick={() => document.querySelector(".protocol .flagged")?.scrollIntoView({ block: "center" })}>Show the first one</button>}>
+          {p.flagged_claims} {p.flagged_claims > 1 ? "points need" : "point needs"} checking: a dose that isn't in its cited source, a point with no source, or a product's brand name. They're marked “Check” below.
         </Banner>
       )}
       {p.is_draft && p.flagged_claims === 0 && (
-        <Banner tone="ok">Every dose and fact in this draft was checked against its cited source. Nothing is flagged.</Banner>
+        <Banner tone="ok">Every point has a source, and every dose matches the source it cites. That's what the checker can confirm: whether a point fits, and whether a source is right for this topic, is yours to judge as you read.</Banner>
       )}
       {p.is_draft && p.changes.length > 0 && (
         <details className="changes"><summary>What changed since the last version ({p.changes.length})</summary>
@@ -188,6 +179,7 @@ export function ProtocolPage() {
             onClick={() => (p.flagged_claims > 0 ? setSheet("keep") : keep(false))}>Keep in library</button>
         )}
         <button className="btn btn-tinted" disabled={!!busy} onClick={() => setSheet("disagree")}><ThumbsDown size={16} aria-hidden /> Disagree</button>
+        {p.is_draft && disputed && <span className="footnote muted">Rewrite it first: you disagreed with part of it.</span>}
         <MenuButton label="More actions" items={p.is_draft
           ? [{ label: "Discard draft…", onSelect: () => setSheet("discard"), destructive: true }]
           : [{ label: "Fresh research…", onSelect: () => setSheet("refresh") }, { label: "Teach a correction…", onSelect: () => setSheet("correct") }]} />
@@ -195,7 +187,7 @@ export function ProtocolPage() {
       {busy && <Working label={busy} since={since} />}
       <ErrorText error={error} />
 
-      <article className="card article"><Markdown text={withoutHeading(p.article)} /></article>
+      <ProtocolArticle view={p.view} />
 
       {p.searches.length > 0 && <p className="group-foot">Researched with: {p.searches.map((s) => `“${s}”`).join(", ")}</p>}
 

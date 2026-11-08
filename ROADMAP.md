@@ -232,6 +232,7 @@ Answers are saved to `C:\MomLLM-Data\eval-answers\`. The script prints totals on
 - [x] Write a development test set from public sources: 21 questions and 3 fake lab panels.
 - [x] First comparison on the development set: models for answers and labs, and the three prompts. Results are in ARCHITECTURE.md.
 - [x] Fix "not covered": every setup scored 0%, because the site index made nearly everything look covered. Ranking by rarity-weighted words (D24) took it to 100%, and the total from 93.5% to 99.2%.
+- [x] Make answers cite her books: ranking on the question's subject first, then her books (D24, revised), took right source from 75% to 100%, with every check at 100%.
 - [ ] Add her own questions from her books.
 - [ ] Compare 2 to 3 RAG configs: Qwen3-Embedding-0.6B against EmbeddingGemma 2 270M, with and without a reranker.
 - [ ] Compare 2 to 3 system prompts.
@@ -328,7 +329,9 @@ Requirements:
 - [x] Check each screen against the practice data in light, dark and narrow windows, and ask a question end to end.
 - [x] Refit to the z-wellness-design skill (Z Studio's design system in sage), and make it chat-centred as Z Studio is: a greeting with updates and suggestions, kept chats in Recents, follow-up questions (D25).
 - [x] Slim the navigation to 5 places, after a slimming critic.
-- [ ] Pass both critics (usefulness, design) at 9 or more. See `ui\critique\`.
+- [x] Make protocols easy to read: At a glance first, a chart of what kinds of source it rests on, tables for herbs, markers and cautions, and numbered sources listed once (D26).
+- [x] Read labs against her functional ranges as well as the lab's own, with an optimal band on each bar (D27).
+- [ ] Pass both critics (usefulness, design) at 9 or more. See `ui\critique\`. After three attempts each (8 November 2026), the best scores were usefulness 6 and intuitiveness 8, held down by what small local models write from a thin library, and design 8 / 8 / 9 (non-AI-slop, ease on the eyes, Claude nativity). Every task was finished without help in every attempt. Her own books and her review of real answers are the next real test.
 - [ ] Upload a lab PDF or a book from the Mac. Today labs are pasted as text, and books are added by a path on the PC.
 - [ ] Start the backend when her account logs in.
 - [ ] She tries it on her Mac, and the developer collects what's confusing.
@@ -347,7 +350,7 @@ Requirements:
 | Will Examine or Cochrane license API access? Any keys are entered by the developer | M5a |
 | Which whole-web search engine, if any? Each needs a key she enters | M5a |
 | Does the site directory label each site the way she would? | M5a |
-| Which functional lab ranges does she use, and from which source? | M5c |
+| Which functional lab ranges does she use, and from which source? `config\functional_ranges.toml` holds starter values for her to check (D27) | M5c |
 | Is her practice under $2M in yearly revenue? Chandra OCR 2's free license requires it | M4 |
 | Does this PC support Device Encryption? | M1 |
 

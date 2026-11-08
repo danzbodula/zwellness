@@ -14,6 +14,7 @@ Examples:
 import argparse
 import csv
 import json
+import shutil
 import sys
 import time
 import tomllib
@@ -90,6 +91,8 @@ def main() -> None:
                 rows.append({"id": f"labs-{panel['id']}", "kind": "labs", "checks": checks, "seconds": seconds})
                 with (out / "labs.jsonl").open("a", encoding="utf-8") as f:
                     f.write(json.dumps({"id": panel["id"], "record": done, "checks": checks}) + "\n")
+                # The record is kept above, so the panel leaves the labs list, which is hers to use.
+                shutil.rmtree(services.labs.root / record.id)
                 print(f"  labs-{panel['id']:<27} {sum(checks.values())}/{len(checks)} checks  {seconds:.0f}s", flush=True)
     finally:
         services.close()
