@@ -12,3 +12,8 @@ dev-data/
 
 # Personal Claude Code settings
 .claude/settings.local.json
+
+# The app's build tools and output (the backend serves ui/dist after a build)
+ui/node_modules/
+ui/dist/
+ui/brand/*.png

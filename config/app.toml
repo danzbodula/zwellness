@@ -58,7 +58,7 @@ word_list = "C:/MomLLM/config/word_list.txt"
 max_query_words = 10
 results_per_source = 5
 timeout_seconds = 30
-user_agent = "MomLLM research tool"
+user_agent = "Z Wellness research tool"
 
 [site_index]
 max_posts_per_site = 1500

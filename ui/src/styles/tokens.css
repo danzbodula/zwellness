@@ -1,0 +1,142 @@
+/* Z Wellness's palette: Z Studio's paper-and-ink surfaces (claude-tokens.css) with a sage accent taken from the leaf.
+   Every text color passes 4.5:1 on both the card and the page, in both modes (checked by script; lowest is 4.7).
+   Rules carried over from Z Studio: surfaces are never pure white, ink never pure black, hairlines instead of
+   shadows, primary buttons are ink, and each status color means one thing only.
+   New for Z Wellness: "ok" is teal, so it never reads as the sage of a selection; source categories and lab positions
+   get their own colors; and flagged words in a transcription get a highlight.
+   [data-theme] works on any element, so the preview page can show both modes side by side. */
+
+/* ---- Paper (light) ---- */
+:root, [data-theme="light"] {
+  color-scheme: light;
+
+  /* type, all bundled: Figtree for the UI, Hanken Grotesk for headings, JetBrains Mono for numbers */
+  --font-sans: "Figtree Variable", "Figtree", "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif;
+  --font-display: "Hanken Grotesk Variable", "Hanken Grotesk", "Figtree Variable", -apple-system, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Consolas, monospace;
+
+  /* surfaces */
+  --bg-page: #f0eee6;        /* ivory-medium: the page */
+  --bg-card: #faf9f5;        /* ivory-light: cards and sheets */
+  --bg-field: #fdfcf9;       /* a field, a shade brighter than its card */
+  --bg-sidebar: #f0eee6;
+  --bg-sunken: #e8e6dc;      /* wells: the scan viewer, code */
+
+  /* ink */
+  --label: #141413;
+  --label-2: #5e5d59;        /* secondary text: 6.3:1 */
+  --label-3: #6b6a65;        /* hints and placeholders: 5.1:1 */
+  --label-4: #c2c0b6;        /* disabled, never for reading */
+
+  /* hairlines */
+  --separator: #dedcd1;
+  --card-border: #e8e6dc;
+  --field-border: #d1cfc5;
+
+  /* fills: ink at low alpha, for control backgrounds */
+  --fill: rgb(20 20 19 / 0.12);
+  --fill-2: rgb(20 20 19 / 0.09);
+  --fill-3: rgb(20 20 19 / 0.06);
+  --fill-4: rgb(20 20 19 / 0.04);
+
+  /* the accent: sage, from the leaf's shaded half */
+  --accent: #5f8a52;         /* fills and marks: toggles, progress, dots, focus ring (3.8:1, not for text) */
+  --tint: #4a7340;           /* sage TEXT: links, plain buttons, icons (5.2:1) */
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--bg-card));  /* selected rows, tinted buttons */
+  --tint-on-soft: #3f6436;   /* sage text on --accent-soft (5.5:1) */
+  --leaf-light: #9cbf86;     /* the leaf's lit half: decoration only */
+  --on-accent: #faf9f5;
+
+  /* primary buttons stay ink, as in Z Studio */
+  --fill-primary: #141413;
+  --on-primary: #faf9f5;
+
+  /* status: one meaning each. Dots and icons use --status-*, words use --text-* */
+  --status-ok: #3f8f7e;      /* teal: reviewed, kept, done */
+  --status-attention: #cc8a3b; /* amber: waiting on her, needs a look */
+  --status-failed: #b53333;  /* red: failed, not in the source, refused */
+  --status-progress: var(--label-2);
+  --text-ok: #2c6b5e;
+  --text-attention: #95591c;
+  --text-failed: #b53333;
+  --destructive: #b53333;
+  --on-status: #faf9f5;
+
+  /* source categories, from the site directory */
+  --cat-holistic: var(--accent);
+  --cat-research: #5b85b8;
+  --cat-conventional: #87867f;
+  --cat-contested: #a0699a;
+  --cat-holistic-text: var(--tint);
+  --cat-research-text: #3f6a9e;
+  --cat-conventional-text: #5e5d59;
+  --cat-contested-text: #85507d;
+
+  /* lab results: where a value sits */
+  --lab-optimal: var(--status-ok);
+  --lab-outside-optimal: var(--status-attention);  /* in the reference range, outside the functional range */
+  --lab-outside-range: var(--status-failed);
+  --lab-track: var(--fill-3);
+  --lab-band: color-mix(in srgb, var(--status-ok) 22%, var(--bg-card));
+
+  /* transcription review */
+  --flag-bg: color-mix(in srgb, var(--status-attention) 24%, var(--bg-card));  /* a low-confidence word */
+  --flag-line: var(--status-attention);
+  --unclear-bg: color-mix(in srgb, var(--status-failed) 12%, var(--bg-card));  /* [unclear] */
+
+  /* the control layer */
+  --material-bar: rgb(250 249 245 / 0.88);
+  --shadow-float: 0 0 0 1px var(--card-border), 0 8px 24px rgb(20 20 19 / 0.10);  /* menus, sheets: the only shadow */
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent);
+  --dim: rgb(20 20 19 / 0.28);
+
+  /* shape and motion, from Z Studio */
+  --radius-card: 10px;
+  --radius-control: 8px;
+  --radius-sheet: 12px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ---- Ink (dark) ---- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { color-scheme: dark; }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg-page: #1a1918; --bg-card: #262624; --bg-field: #1f1e1d; --bg-sidebar: #1f1e1d; --bg-sunken: #141413;
+    --label: #faf9f5; --label-2: #b0aea5; --label-3: #9a9890; --label-4: #4d4c48;
+    --separator: #3d3d3a; --card-border: #30302e; --field-border: #4d4c48;
+    --fill: rgb(250 249 245 / 0.16); --fill-2: rgb(250 249 245 / 0.12); --fill-3: rgb(250 249 245 / 0.09); --fill-4: rgb(250 249 245 / 0.06);
+    --accent: #8fb57c; --tint: #a3c78f; --accent-soft: color-mix(in srgb, var(--accent) 18%, var(--bg-card)); --tint-on-soft: #b6d6a4;
+    --leaf-light: #a9cf93; --on-accent: #141413; --fill-primary: #faf9f5; --on-primary: #141413;
+    --status-ok: #6fbfae; --status-attention: #dda15e; --status-failed: #e07a72;
+    --text-ok: #7fc9b8; --text-attention: #e3ae6e; --text-failed: #e8877f; --destructive: #e8877f; --on-status: #141413;
+    --cat-research: #7fa6d6; --cat-conventional: #87867f; --cat-contested: #c495bc;
+    --cat-research-text: #8fb2de; --cat-conventional-text: #b0aea5; --cat-contested-text: #d0a3c8;
+    --lab-band: color-mix(in srgb, var(--status-ok) 24%, var(--bg-card));
+    --flag-bg: color-mix(in srgb, var(--status-attention) 26%, var(--bg-card));
+    --unclear-bg: color-mix(in srgb, var(--status-failed) 22%, var(--bg-card));
+    --material-bar: rgb(31 30 29 / 0.88);
+    --shadow-float: 0 0 0 1px var(--card-border), 0 8px 24px rgb(0 0 0 / 0.4);
+    --dim: rgb(0 0 0 / 0.5);
+  }
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-page: #1a1918; --bg-card: #262624; --bg-field: #1f1e1d; --bg-sidebar: #1f1e1d; --bg-sunken: #141413;
+  --label: #faf9f5; --label-2: #b0aea5; --label-3: #9a9890; --label-4: #4d4c48;
+  --separator: #3d3d3a; --card-border: #30302e; --field-border: #4d4c48;
+  --fill: rgb(250 249 245 / 0.16); --fill-2: rgb(250 249 245 / 0.12); --fill-3: rgb(250 249 245 / 0.09); --fill-4: rgb(250 249 245 / 0.06);
+  --accent: #8fb57c; --tint: #a3c78f; --accent-soft: color-mix(in srgb, var(--accent) 18%, var(--bg-card)); --tint-on-soft: #b6d6a4;
+  --leaf-light: #a9cf93; --on-accent: #141413; --fill-primary: #faf9f5; --on-primary: #141413;
+  --status-ok: #6fbfae; --status-attention: #dda15e; --status-failed: #e07a72;
+  --text-ok: #7fc9b8; --text-attention: #e3ae6e; --text-failed: #e8877f; --destructive: #e8877f; --on-status: #141413;
+  --cat-research: #7fa6d6; --cat-conventional: #87867f; --cat-contested: #c495bc;
+  --cat-research-text: #8fb2de; --cat-conventional-text: #b0aea5; --cat-contested-text: #d0a3c8;
+  --lab-band: color-mix(in srgb, var(--status-ok) 24%, var(--bg-card));
+  --flag-bg: color-mix(in srgb, var(--status-attention) 26%, var(--bg-card));
+  --unclear-bg: color-mix(in srgb, var(--status-failed) 22%, var(--bg-card));
+  --material-bar: rgb(31 30 29 / 0.88);
+  --shadow-float: 0 0 0 1px var(--card-border), 0 8px 24px rgb(0 0 0 / 0.4);
+  --dim: rgb(0 0 0 / 0.5);
+}

@@ -230,6 +230,8 @@ Answers are saved to `C:\MomLLM-Data\eval-answers\`. The script prints totals on
 
 - [x] Build the script and score sheet: `eval\run_eval.py`, with questions in `eval\questions.toml` and fake labs in `eval\labs.toml`. Totals go to `eval\results\history.jsonl`, and answers stay with the data.
 - [x] Write a development test set from public sources: 21 questions and 3 fake lab panels.
+- [x] First comparison on the development set: models for answers and labs, and the three prompts. Results are in ARCHITECTURE.md.
+- [ ] Fix "not covered": every setup scored 0%, likely because the site index makes nearly everything look covered.
 - [ ] Add her own questions from her books.
 - [ ] Compare 2 to 3 RAG configs: Qwen3-Embedding-0.6B against EmbeddingGemma 2 270M, with and without a reranker.
 - [ ] Compare 2 to 3 system prompts.
@@ -297,11 +299,12 @@ New-NetFirewallRule -DisplayName "MomLLM model server: no internet" -Direction O
 ### M9. UI approach
 
 - [x] Approach chosen by the developer: a web app styled after Z Studio, AI on this PC, opened from her Mac through an SSH tunnel (D22, D23).
-- [ ] The developer clones Z Studio onto this PC, since it's private.
-- [ ] Study its stack, fonts, colors and components, and write down how MomLLM's screens map onto them.
+- [x] Clone Z Studio onto this PC (`C:\ZStudio`, read only, through a read-only deploy key the developer added).
+- [x] Study its stack, fonts, colors and components, and write down how the screens map onto them: `ui\SCREEN-PLAN.md`.
+- [x] Name the app Z Wellness, draw its leaf mark, and build its palette: sage accent, every text color 4.5:1 or better in both modes.
 - [x] Add a password login for the app, and serve the app from the backend.
 - [x] Write the tunnel setup for this PC and the Mac.
-- [ ] **Review gate:** the developer approves the screen plan before the full build.
+- [x] **Review gate:** the developer approved the screen plan, the leaf and the palette.
 
 **Done when:** the developer approves the screen plan.
 
@@ -319,7 +322,13 @@ Requirements:
 - Opens on her Mac through the SSH tunnel, and on this PC directly
 - A password login
 - On her Mac, one click opens the tunnel and the app. On this PC, the backend starts when her account logs in
-- Optional: a Tauri wrapper, built on a Mac
+- No wrapper: it stays in the browser, so it works the same on any computer. On her Mac, Safari's File, Add to Dock gives it its own window and icon (D22)
+
+- [x] Build every screen: sign-in, Home, Ask, Notes with side-by-side review, Labs, Protocols, Research, Sources, Memory, Books, Settings.
+- [x] Check each screen against the practice data in light, dark and narrow windows, and ask a question end to end.
+- [ ] Upload a lab PDF or a book from the Mac. Today labs are pasted as text, and books are added by a path on the PC.
+- [ ] Start the backend when her account logs in.
+- [ ] She tries it on her Mac, and the developer collects what's confusing.
 
 **Done when:** she can do all of the above without a terminal, and the M8 checklist still passes.
 

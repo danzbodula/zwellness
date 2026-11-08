@@ -1,10 +1,10 @@
 <#
-Lets her Mac reach MomLLM through an SSH tunnel. You run this yourself, as an administrator.
+Lets her Mac reach Z Wellness through an SSH tunnel. You run this yourself, as an administrator.
 
 What it does:
   - installs and starts Windows' own OpenSSH Server
   - key login only (no passwords), only the account named below, and only a tunnel to
-    127.0.0.1:8930 (the MomLLM backend). No other forwarding.
+    127.0.0.1:8930 (the Z Wellness backend). No other forwarding.
   - firewall: SSH open to this home network only, never the internet
   - puts the Mac's public key in that account's authorized_keys, locked to that account
 
@@ -36,8 +36,8 @@ Stop-Service sshd
 
 "== Locking down sshd_config"
 $config = "$env:ProgramData\ssh\sshd_config"
-Copy-Item $config "$config.before-momllm" -Force
-$marker = "# --- MomLLM ---"
+Copy-Item $config "$config.before-z-wellness" -Force
+$marker = "# --- Z Wellness ---"
 $existing = Get-Content $config
 # sshd uses the first value it sees for each setting, so ours go at the top, before any Match block.
 $ours = @(
@@ -55,13 +55,13 @@ $ours = @(
     "PermitTunnel no",
     "MaxAuthTries 3",
     "LoginGraceTime 30",
-    "# --- MomLLM end ---"
+    "# --- Z Wellness end ---"
 )
 $skip = $false
 # Running this again replaces our block instead of adding a second one.
 $rest = foreach ($line in $existing) {
     if ($line -eq $marker) { $skip = $true; continue }
-    if ($line -eq "# --- MomLLM end ---") { $skip = $false; continue }
+    if ($line -eq "# --- Z Wellness end ---") { $skip = $false; continue }
     if ($skip) { continue }
     $line
 }
@@ -79,18 +79,18 @@ icacls $keys /inheritance:r /grant "${Account}:F" /grant "SYSTEM:F" /grant "Admi
 
 "== Firewall: home network only"
 Get-NetFirewallRule -Name "OpenSSH-Server-In-TCP" -ErrorAction Ignore | Disable-NetFirewallRule
-Remove-NetFirewallRule -Name "MomLLM-SSH" -ErrorAction Ignore
-New-NetFirewallRule -Name "MomLLM-SSH" -DisplayName "MomLLM SSH (home network only)" -Direction Inbound `
+Remove-NetFirewallRule -Name "Z-Wellness-SSH" -ErrorAction Ignore
+New-NetFirewallRule -Name "Z-Wellness-SSH" -DisplayName "Z Wellness SSH (home network only)" -Direction Inbound `
     -Protocol TCP -LocalPort 22 -RemoteAddress LocalSubnet -Profile Private -Action Allow | Out-Null
 
 "== Starting sshd"
 & "$env:SystemRoot\System32\OpenSSH\sshd.exe" -t
-if ($LASTEXITCODE -ne 0) { throw "sshd_config check failed. The original is at $config.before-momllm" }
+if ($LASTEXITCODE -ne 0) { throw "sshd_config check failed. The original is at $config.before-z-wellness" }
 Set-Service sshd -StartupType Automatic
 Start-Service sshd
 
 $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -in "Dhcp", "Manual" -and $_.IPAddress -notlike "169.*" } |
     Select-Object -First 1).IPAddress
 ""
-"Done. On the Mac, run connect-momllm.command with this PC's address: $ip"
+"Done. On the Mac, run open-z-wellness.command with this PC's address: $ip"
 "The Wi-Fi network must be set to Private on this PC, or the firewall rule won't apply."

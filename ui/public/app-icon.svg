@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Z Wellness">
+  <!-- The Dock and home-screen icon: the leaf on an ivory tile with Z Studio's hairline edge. -->
+  <rect x="0.5" y="0.5" width="63" height="63" rx="14" fill="#faf9f5" stroke="#e8e6dc"/>
+  <g transform="translate(9 9) scale(0.72)">
+    <path d="M12 52 C8 30 26 10 54 10 Q36 28 12 52 Z" fill="#9cbf86"/>
+    <path d="M12 52 Q36 28 54 10 C56 36 38 56 12 52 Z" fill="#5f8a52"/>
+    <path d="M12 52 Q35 29 48 16" fill="none" stroke="#faf9f5" stroke-width="2.4" stroke-linecap="round"/>
+    <g fill="none" stroke="#faf9f5" stroke-width="1.8" stroke-linecap="round" opacity="0.85">
+      <path d="M24 39 Q22 31 25 24"/>
+      <path d="M33 30 Q32 23 36 17"/>
+      <path d="M27 36 Q35 37 42 33"/>
+      <path d="M37 25 Q44 26 49 21"/>
+    </g>
+    <path d="M12 52 Q9 56 6 58" fill="none" stroke="#5f8a52" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

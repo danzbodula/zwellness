@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "z-wellness-dev",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set MOMLLM_ENV=dev&& C:\\MomLLM\\.venv\\Scripts\\momllm.exe serve"],
+      "port": 8930
+    }
+  ]
+}

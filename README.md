@@ -1,6 +1,8 @@
-# MomLLM
+# Z Wellness
 
 A local AI assistant for a holistic nurse. The model runs on this PC. Patient data never leaves it.
+
+The app is called Z Wellness. The code, the `momllm` command and the `C:\MomLLM` folders keep the working name, because her account's folder locks and every script point at them.
 
 It transcribes scanned notes, answers questions from her sources, researches topics she approves, writes protocol articles into a growing library, interprets labs, and remembers her corrections.
 
@@ -101,14 +103,24 @@ Labels are in `config\sources.toml`.
 | `momllm status` | Shows health and counts |
 | `momllm set-password` | Sets the password for the app in her browser. Stored only as a hash |
 
+## The app
+
+Z Wellness is a web app in `ui\`. The backend serves the built copy from `ui\dist`, so there's nothing else to start.
+
+1. Build it once, and after any change to `ui\`: `cd ui`, then `npm run build`. Node is in `runtime\node`; put it on the path first with `$env:Path = "C:\MomLLM\runtime\node;" + $env:Path`.
+2. Set the app password with `momllm set-password`. On practice data, set `MOMLLM_ENV=dev` first; that password is separate from hers.
+3. Start the backend (`start.cmd`, or `momllm serve`) and open http://127.0.0.1:8930 in a browser.
+
+It stays in the browser, with no wrapper. On her Mac, Safari's **File, Add to Dock** gives it its own window and icon.
+
 ## Using it from her Mac
 
 The AI stays on this PC. The Mac reaches it through an SSH tunnel, on the home network only.
 
-1. On the Mac, make a key: `ssh-keygen -t ed25519 -f ~/.ssh/momllm`.
-2. Copy `~/.ssh/momllm.pub` to the PC. In an admin PowerShell, run `scripts\setup-ssh-server.ps1 -PublicKeyFile <that file>`. You run this yourself; it changes system settings.
-3. On the Mac, save the PC's address with `echo 192.168.1.20 > ~/.momllm-pc`, using the address the script printed.
-4. Copy `mac\connect-momllm.command` to the Mac and run `chmod +x` on it. Double-click it to open the app, and sign in with the app password.
+1. On the Mac, make a key: `ssh-keygen -t ed25519 -f ~/.ssh/z-wellness`.
+2. Copy `~/.ssh/z-wellness.pub` to the PC. In an admin PowerShell, run `scripts\setup-ssh-server.ps1 -PublicKeyFile <that file>`. You run this yourself; it changes system settings.
+3. On the Mac, save the PC's address with `echo 192.168.1.20 > ~/.z-wellness-pc`, using the address the script printed.
+4. Copy `mac\open-z-wellness.command` to the Mac and run `chmod +x` on it. Double-click it to open the app, and sign in with the app password.
 
 The PC only allows key logins from the `mom` account, and only a tunnel to the backend. The firewall rule covers the home network and never the internet.
 

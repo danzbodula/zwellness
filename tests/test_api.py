@@ -70,6 +70,16 @@ def test_password_is_stored_only_as_a_hash(settings):
     assert "a long enough password" not in (settings.secrets_dir / "app-password.json").read_text()
 
 
+def test_the_app_is_public_but_its_data_needs_a_sign_in(settings, services, tmp_path):
+    (tmp_path / "index.html").write_text("<title>Z Wellness</title>", encoding="utf-8")
+    with TestClient(create_app(settings, services, ui=tmp_path)) as c:
+        page = c.get("/")
+        assert page.status_code == 200 and "Z Wellness" in page.text
+        # The app is mounted last, so it never shadows a data route.
+        assert c.get("/status").status_code == 401
+        assert c.get("/protocols").status_code == 401
+
+
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
 def test_docs_are_off_because_they_load_from_a_cdn(client, path):
     assert client.get(path).status_code == 404

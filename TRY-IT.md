@@ -6,8 +6,8 @@ Everything here uses fake data in `dev-data\`. Don't use real patient notes or l
 
 Double-click `start.cmd` in `C:\MomLLM`. Two windows open:
 
-- **MomLLM backend:** leave it open. Closing it stops everything.
-- **MomLLM:** type commands here. Wait about 5 seconds before the first one.
+- **Z Wellness backend:** leave it open. Closing it stops everything.
+- **Z Wellness:** type commands here. Wait about 5 seconds before the first one.
 
 The first command that needs a model takes 10–30 seconds while the model loads onto the graphics card.
 

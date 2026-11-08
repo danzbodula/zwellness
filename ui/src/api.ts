@@ -1,0 +1,119 @@
+/** Talks to the Z Wellness backend. The browser sends her sign-in cookie; nothing here leaves 127.0.0.1. */
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+export const SIGNED_OUT = "momllm-signed-out";
+
+export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    credentials: "same-origin",
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    let detail: unknown;
+    try { detail = (await res.json()).detail; } catch { /* not JSON */ }
+    if (res.status === 401 && path !== "/login") window.dispatchEvent(new Event(SIGNED_OUT));
+    throw new ApiError(res.status, typeof detail === "string" ? detail : "Something went wrong. Please try again.");
+  }
+  return res.json() as Promise<T>;
+}
+
+export const post = <T>(path: string, body: unknown = {}) => api<T>(path, "POST", body);
+export const put = <T>(path: string, body: unknown = {}) => api<T>(path, "PUT", body);
+export const del = <T>(path: string) => api<T>(path, "DELETE");
+
+/** Long work (writing a protocol, reading labs) runs as a job. This waits for it to finish. */
+export async function waitForJob<T>(job: Job, onTick?: (job: Job) => void): Promise<T> {
+  let current = job;
+  while (current.state === "queued" || current.state === "running") {
+    await new Promise((r) => setTimeout(r, 1500));
+    current = await api<Job>(`/jobs/${current.id}`);
+    onTick?.(current);
+  }
+  if (current.state === "failed") throw new ApiError(500, current.error ?? "That didn't finish.");
+  return current.result as T;
+}
+
+export const message = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
+
+// ---- Shapes the backend returns ----
+
+export type Job = { id: string; kind: string; state: "queued" | "running" | "done" | "failed"; error: string | null; result?: unknown };
+
+export type Status = {
+  environment: string;
+  real_data_allowed: boolean;
+  loaded_model: string | null;
+  jobs_waiting: number;
+  notes: Record<NoteStatus, number>;
+  sources: { indexed: number; failed: number };
+  protocols: { saved: number; drafts: number; due_for_research: number };
+  labs: number;
+  corrections: number;
+  searches_waiting: number;
+  holistic_lean: number;
+  web_search: string;
+  site_index: { articles: number; last_download: string | null; downloading: boolean; due: boolean };
+};
+
+export type NoteStatus = "new" | "transcribed" | "reviewed" | "categorized" | "summarized" | "failed";
+export type Flag = { word: string; reason: string; detail: string };
+export type Note = {
+  id: string; status: NoteStatus; image: string; created_at: string; updated_at: string;
+  category: string | null; flags: Flag[]; summary: string | null; failure: string | null;
+};
+export type NoteDetail = Note & { transcription: string };
+
+export type Citation = { number: number; source: string; title: string; page: string; section: string; evidence: string; url: string };
+export type Answer = {
+  answer: string; safety_note: string; covered: boolean; notice: string; citations: Citation[]; uncited: boolean;
+  corrections_applied: string[]; research_requests: string[]; tools_called: string[]; suggested_search: string;
+};
+
+export type ProtocolSummary = {
+  name: string; title: string; topic: string; focus: string; status: string; version: number;
+  pending_feedback: string; pending_section: string; update_reason: string; updated_at: string;
+  searches: string[]; last_researched: string; changes: string[]; flagged_claims: number;
+};
+export type ProtocolDetail = ProtocolSummary & { article: string; file: string; versions: number[]; is_draft: boolean };
+
+export type Proposal = {
+  id: string; query: string; sources: string[]; build_id: string | null; status: "waiting" | "approved" | "done";
+  created_at: string; results: Record<string, { status: string; reason?: string; titles: string[] }> | null;
+};
+export type Plan = { build_id: string; proposals: Proposal[] };
+
+export type LabValue = { name: string; value: string; unit: string; reference_range: string; position: string; in_source: boolean };
+export type LabRecord = {
+  id: string; status: string; created_at: string; context: string; values: LabValue[]; interpretation: string;
+  safety_note: string; notice: string; citations: Citation[]; flags: string[]; research_suggestions: string[];
+  corrections_applied: string[];
+};
+export type LabListItem = { id: string; status: string; created_at: string };
+
+export type Correction = { id: string; topic: string; wrong: string; correct: string; protocol: string | null; created_at: string };
+
+export type Category = "holistic" | "research" | "conventional" | "contested" | "mixed" | "unknown";
+export type SourceRow = { name: string; label: string; category: Category; weight: number };
+export type SiteRow = SourceRow & { searchable: boolean };
+export type Sources = {
+  prefs: { lean: number; blocked: string[]; allowed: string[]; unknown_sites: boolean };
+  sources: SourceRow[];
+  sites: SiteRow[];
+};
+export type Crawl = {
+  running: boolean; saved: number;
+  sites: Record<string, { saved: number; status: string }>;
+  index: { pages: number; last_crawl: string | null };
+};
+
+export type Book = {
+  file: string; title: string; format: string; pages: number; chunks: number; status: string;
+  error: string | null; shelf: string; source: string; evidence: string; url: string;
+};

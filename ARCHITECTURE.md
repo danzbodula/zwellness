@@ -444,8 +444,11 @@ Peak VRAM includes the 0.4–0.5 GiB Windows held. A typical answer is estimated
 
 ### D22. The app (Phase 2) — DECIDED
 - **Options:** a custom local web app; an existing harness UI; a desktop app with Tauri; the developer's Z Studio design.
-- **Choice:** a web app styled after Z Studio, the developer's private project, with its fonts, colors and components reused, served by the backend from `ui\`. Tauri can wrap it as a Mac app later. All assets are bundled.
-- **Why:** the developer chose Z Studio's look. Web-first needs no Mac to build, since Tauri can only build Mac apps on a Mac, and the same app works on this PC and through the tunnel.
+- **Choice:** a web app called **Z Wellness**, styled after Z Studio, the developer's private project. It's built with Vite, React and TypeScript in `ui\`, and the backend serves the build from `ui\dist`. It stays in the browser with no wrapper; on her Mac, Safari's Add to Dock gives it its own window. All fonts and icons are bundled.
+- **Look:** Z Studio's paper-and-ink surfaces and type (Figtree, Hanken Grotesk, JetBrains Mono), with a sage accent from the leaf mark. "Done" is teal so it never reads as a sage selection, source categories and lab positions have their own colors, and every text color passes 4.5:1 in both modes. Tokens are in `ui\src\styles\tokens.css`.
+- **How it talks to the backend:** the same API as the CLI. Her password login sets an HttpOnly, SameSite=Strict session cookie, and the CLI keeps its token. Pages use hash routes (`#/protocols`), so they never collide with API routes.
+- **Naming:** the app is Z Wellness. The code, the `momllm` command and the `C:\MomLLM` folders keep the working name, because her account's folder locks and every script point at them.
+- **Why:** the developer chose Z Studio's look, and chose the browser over a Tauri app so it stays the same on any computer. Web-first also needs no Mac to build.
 
 ### D23. Using it from her Mac — DECIDED
 - **Options:** run everything on the Mac; run on either machine; Mac app with the AI on this PC.
@@ -479,6 +482,20 @@ Run on this PC with real models and live sources, using the topic "mast cell act
 | Invented facts | None spotted | One false enzyme mechanism, not caught by any check |
 
 Neither produced a protocol at practitioner level, because abstracts rarely hold herbal dosing. Her books and saved pages are the main fix.
+
+## Evaluation results, M7 (first comparison)
+
+Run on 7 November 2026 with the development set: 21 public-source questions plus 3 fake lab panels, with Culpeper's *Complete Herbal* on the Books shelf and 12,822 site articles in the local index. Scored by the script only. She hasn't judged these answers. Totals are in `eval\results\history.jsonl`.
+
+| Setup | Checks passed | Per answer | Notes |
+|---|---|---|---|
+| **Gemma 4 E4B, current prompt (default)** | **93.5%** | 27 s | Labs 100%. Pushback 67%, safety flags in answers 60% |
+| Qwen3.5 4B for chat | 93.5% | 29 s | Pushback, interactions and safety flags 100%. Lab interpretation weaker: 33% of doses traced to a source |
+| Prompt v2, colleague voice (labs skipped) | 90.4% | 24 s | Right source 50%, tool use dropped |
+| Prompt v3, fixed structure (labs skipped) | 68.7% | 20 s | Never used the tool, dropped the safety note. Rejected |
+
+- **Kept:** Gemma 4 E4B with the current prompt. Qwen3.5 4B ties overall but slipped on lab interpretation, the riskiest job. 21 questions is a small sample, so the top two are within noise.
+- **Problem found:** every setup scored 0% on saying "not covered" for the 2 uncovered questions. The likely cause is the local site index: with 12,822 articles, retrieval finds something for nearly everything, so answers are marked covered. A practice question in the app showed the same thing. Asked about chamomile, the answer narrated the passages ("Passage [5] mentions…") and said they didn't cover it, while marked covered, and Culpeper's chamomile entry wasn't among them. Needs a look at how book and site passages are ranked together, and at the coverage threshold (`library.coverage_min_similarity`, 0.45).
 
 ## Research summary, November 2026
 

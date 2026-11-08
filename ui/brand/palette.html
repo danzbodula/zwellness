@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Z Wellness Palette</title>
+<link rel="stylesheet" href="../src/styles/tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e2e0d6; font-family: var(--font-sans); }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+  .mode { background: var(--bg-page); color: var(--label); padding: 28px 24px; }
+  h1 { font-family: var(--font-display); font-size: 24px; margin: 0 0 2px; display: flex; gap: 10px; align-items: center; letter-spacing: -0.01em; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--label-2); margin: 22px 0 8px; font-weight: 600; }
+  .sub { color: var(--label-2); margin: 0; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .sw { background: var(--bg-card); border: 1px solid var(--card-border); border-radius: var(--radius-card); overflow: hidden; }
+  .chip-color { height: 40px; border-bottom: 1px solid var(--card-border); }
+  .sw div.t { padding: 6px 8px; font-size: 11.5px; line-height: 1.3; }
+  .sw b { display: block; font-weight: 600; color: var(--label); }
+  .sw span { color: var(--label-3); font-family: var(--font-mono); font-size: 10.5px; }
+  .card { background: var(--bg-card); border: 1px solid var(--card-border); border-radius: var(--radius-card); padding: 14px; }
+  .ui { display: grid; grid-template-columns: 170px 1fr; gap: 12px; }
+  .side { background: var(--bg-sidebar); border: 1px solid var(--card-border); border-radius: var(--radius-card); padding: 8px; font-size: 14px; }
+  .side div { padding: 7px 10px; border-radius: var(--radius-control); color: var(--label); display: flex; justify-content: space-between; }
+  .side .on { background: var(--accent-soft); color: var(--tint-on-soft); font-weight: 600; }
+  .side .count { color: var(--label-3); font-family: var(--font-mono); font-size: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .btn { border: 0; border-radius: var(--radius-control); padding: 7px 13px; font: 600 13.5px var(--font-sans); }
+  .primary { background: var(--fill-primary); color: var(--on-primary); }
+  .tinted { background: var(--accent-soft); color: var(--tint-on-soft); }
+  .plain { background: none; color: var(--tint); padding-left: 4px; }
+  .danger { background: none; color: var(--destructive); }
+  .toggle { width: 40px; height: 24px; border-radius: 12px; background: var(--accent); position: relative; }
+  .toggle::after { content: ""; position: absolute; right: 2px; top: 2px; width: 20px; height: 20px; border-radius: 10px; background: var(--bg-card); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 3px 9px; border-radius: 999px; font-weight: 600; }
+  .dot { width: 7px; height: 7px; border-radius: 4px; display: inline-block; }
+  .p-hol { background: color-mix(in srgb, var(--cat-holistic) 14%, var(--bg-card)); color: var(--cat-holistic-text); }
+  .p-res { background: color-mix(in srgb, var(--cat-research) 14%, var(--bg-card)); color: var(--cat-research-text); }
+  .p-con { background: color-mix(in srgb, var(--cat-conventional) 14%, var(--bg-card)); color: var(--cat-conventional-text); }
+  .p-ctd { background: color-mix(in srgb, var(--cat-contested) 14%, var(--bg-card)); color: var(--cat-contested-text); }
+  .status { font-size: 13px; display: inline-flex; gap: 6px; align-items: center; margin-right: 12px; }
+  .note { font-family: var(--font-sans); font-size: 14.5px; line-height: 1.7; }
+  .flag { background: var(--flag-bg); border-bottom: 2px solid var(--flag-line); padding: 0 2px; border-radius: 3px; }
+  .unclear { background: var(--unclear-bg); color: var(--text-failed); padding: 0 3px; border-radius: 3px; font-weight: 600; }
+  .lab { display: grid; grid-template-columns: 90px 1fr 70px; gap: 10px; align-items: center; font-size: 13.5px; margin: 6px 0; }
+  .lab .num { font-family: var(--font-mono); text-align: right; }
+  .bar { position: relative; height: 8px; background: var(--lab-track); border-radius: 4px; }
+  .band { position: absolute; top: 0; bottom: 0; left: 35%; width: 30%; background: var(--lab-band); border-radius: 4px; }
+  .mark { position: absolute; top: -3px; width: 4px; height: 14px; border-radius: 2px; }
+  .field { background: var(--bg-field); border: 1px solid var(--field-border); border-radius: var(--radius-control); padding: 7px 10px; color: var(--label-3); font-size: 14px; flex: 1; min-width: 160px; }
+  .field.focus { border-color: var(--accent); box-shadow: var(--focus-ring); color: var(--label); }
+  .link { color: var(--tint); text-decoration: underline; text-underline-offset: 2px; font-size: 14px; }
+  .safety { border-left: 3px solid var(--status-attention); padding: 2px 0 2px 10px; color: var(--label-2); font-size: 13.5px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="modes">
+<script>
+  // Each mode is the same markup; data-theme picks the token set.
+  const block = (theme, title) => `
+  <section class="mode" data-theme="${theme}">
+    <h1><img src="leaf.svg" width="30" alt="">Z Wellness palette <span class="sub" style="font-family:var(--font-sans);font-weight:400">· ${title}</span></h1>
+    <p class="sub">Z Studio's paper and ink, with sage from the leaf.</p>
+
+    <h2>Surfaces &amp; ink</h2>
+    <div class="grid">
+      ${sw("--bg-page","Page")}${sw("--bg-card","Card")}${sw("--bg-field","Field")}${sw("--bg-sunken","Well")}
+      ${sw("--label","Text")}${sw("--label-2","Secondary")}${sw("--label-3","Hint")}${sw("--separator","Hairline")}
+    </div>
+
+    <h2>Sage accent</h2>
+    <div class="grid">
+      ${sw("--accent","Accent")}${sw("--tint","Sage text")}${sw("--accent-soft","Selected")}${sw("--leaf-light","Leaf")}
+    </div>
+
+    <h2>Status</h2>
+    <div class="grid">
+      ${sw("--status-ok","Done")}${sw("--status-attention","Needs her")}${sw("--status-failed","Failed")}${sw("--fill-primary","Primary")}
+    </div>
+
+    <h2>Source categories</h2>
+    <div class="grid">
+      ${sw("--cat-holistic","Holistic")}${sw("--cat-research","Research")}${sw("--cat-conventional","Conventional")}${sw("--cat-contested","Contested")}
+    </div>
+
+    <h2>In use</h2>
+    <div class="ui">
+      <div class="side">
+        <div>Home</div><div class="on">Protocols <span class="count">12</span></div><div>Notes <span class="count">3</span></div><div>Labs</div><div>Ask</div><div>Memory</div>
+      </div>
+      <div class="card">
+        <div class="row"><button class="btn primary">Keep in library</button><button class="btn tinted">Disagree</button><button class="btn plain">Read sources</button><button class="btn danger">Discard</button><span class="toggle"></span></div>
+        <div class="row"><span class="field focus">Insulin resistance</span><span class="field">Search her books…</span></div>
+        <div class="row">
+          <span class="pill p-hol"><span class="dot" style="background:var(--cat-holistic)"></span>Holistic</span>
+          <span class="pill p-res"><span class="dot" style="background:var(--cat-research)"></span>Research</span>
+          <span class="pill p-con"><span class="dot" style="background:var(--cat-conventional)"></span>Conventional</span>
+          <span class="pill p-ctd"><span class="dot" style="background:var(--cat-contested)"></span>Contested</span>
+        </div>
+        <div class="row">
+          <span class="status" style="color:var(--text-ok)"><span class="dot" style="background:var(--status-ok)"></span>Reviewed</span>
+          <span class="status" style="color:var(--text-attention)"><span class="dot" style="background:var(--status-attention)"></span>Waiting for review</span>
+          <span class="status" style="color:var(--text-failed)"><span class="dot" style="background:var(--status-failed)"></span>Dose not in source</span>
+        </div>
+      </div>
+      <div class="card" style="grid-column: 1 / -1">
+        <div class="note">Start <span class="flag">Ashwagandha</span> 300 mg twice daily with food. Recheck in <span class="unclear">[unclear]</span> weeks. <a class="link">Source: Hoffmann, p. 412</a></div>
+        <div class="safety">Safety: may add to thyroid medication; avoid in pregnancy.</div>
+        <div class="lab"><span>Fasting insulin</span><div class="bar"><div class="band"></div><div class="mark" style="left:72%;background:var(--lab-outside-optimal)"></div></div><span class="num" style="color:var(--text-attention)">11.2</span></div>
+        <div class="lab"><span>Ferritin</span><div class="bar"><div class="band"></div><div class="mark" style="left:48%;background:var(--lab-optimal)"></div></div><span class="num" style="color:var(--text-ok)">72</span></div>
+        <div class="lab"><span>Vitamin D</span><div class="bar"><div class="band"></div><div class="mark" style="left:8%;background:var(--lab-outside-range)"></div></div><span class="num" style="color:var(--text-failed)">18</span></div>
+      </div>
+    </div>
+  </section>`;
+  function sw(token, name) {
+    return `<div class="sw"><div class="chip-color" style="background:var(${token})"></div><div class="t"><b>${name}</b><span data-token="${token}"></span></div></div>`;
+  }
+  document.write(block("light", "Light") + block("dark", "Dark"));
+  // Show each swatch's resolved value under its name.
+  for (const el of document.querySelectorAll("[data-token]")) {
+    const probe = document.createElement("i");
+    probe.style.color = `var(${el.dataset.token})`;
+    el.parentElement.appendChild(probe);
+    const css = getComputedStyle(probe).color;
+    // Mixed colors come back as color(srgb r g b) with channels from 0 to 1.
+    const scale = css.startsWith("color(") ? 255 : 1;
+    const rgb = css.match(/[\d.]+/g).slice(0, 3).map(n => Number(n) * scale);
+    el.textContent = "#" + rgb.map(c => Math.round(c).toString(16).padStart(2, "0")).join("");
+    probe.remove();
+  }
+</script>
+</div>
+</body>
+</html>

@@ -105,7 +105,10 @@ def _watch_inbox(services: Services, stop: threading.Event) -> None:
             log.warning("Inbox watcher: %s", e.message)
 
 
-def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
+UI_DIST = Path(__file__).resolve().parents[3] / "ui" / "dist"
+
+
+def create_app(settings: Settings, services: Services | None = None, ui: Path = UI_DIST) -> FastAPI:
     services = services or build_services(settings)
     token = ensure_secret(settings.api_token_path)
     sessions = Sessions(settings)
@@ -132,7 +135,7 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
 
     # The interactive docs load from a CDN, so they stay off.
     app = FastAPI(
-        title="MomLLM",
+        title="Z Wellness",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
@@ -369,7 +372,6 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
     app.include_router(api)
 
     # The app's files are public, like a login page. Every data route above needs a sign-in.
-    ui = Path(__file__).resolve().parents[3] / "ui" / "dist"
     if (ui / "index.html").exists():
         app.mount("/", StaticFiles(directory=ui, html=True), name="app")
 

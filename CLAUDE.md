@@ -14,7 +14,7 @@ A local AI assistant for a holistic nurse who is not technical. The model runs o
 4. Interpret a patient's labs holistically and suggest treatments.
 5. Remember her corrections. When she says a suggestion is wrong, it stays wrong.
 
-Phase 1 is a CLI for the developer to build and test. Phase 2 is a simple app for her daily use, with no terminal: a web app served by the backend, styled after the developer's Z Studio, and opened on her Mac through an SSH tunnel. The AI stays on this PC. Phase 2 must be a new front end, not a rewrite.
+Phase 1 is a CLI for the developer to build and test. Phase 2 is a simple app for her daily use, with no terminal: **Z Wellness**, a web app in `ui\` served by the backend, styled after the developer's Z Studio, and opened in her Mac's browser through an SSH tunnel. The AI stays on this PC. Phase 2 must be a new front end, not a rewrite. The code, the `momllm` command and the `C:\MomLLM` folders keep the working name.
 
 ## Privacy hard rules
 
@@ -109,6 +109,7 @@ C:\MomLLM\                 repo: code, docs, fake data only
   src\momllm\core\research\  connectors and outbound gate (no patient data)
   src\momllm\api\          local API
   src\momllm\cli\          thin CLI
+  ui\                      Z Wellness, the app (Vite, React); the backend serves ui\dist
   tests\                   automated tests
   eval\                    fake notes and labs, questions, scoring, totals
   dev-data\                fake working data (gitignored)
@@ -175,6 +176,7 @@ uv run momllm forget <id>               # delete a correction
 uv run momllm add-book <path>           # add a book or saved page to a shelf
 uv run momllm status                    # health, queue, counts
 uv run momllm set-password              # her app password (she types it; stored as a hash)
+cd ui; npm run build                    # build the app into ui\dist (Node is in runtime\node)
 uv run python eval/run_eval.py          # repeatable evaluation; prints totals only
 ```
 
