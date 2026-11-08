@@ -458,6 +458,13 @@ Peak VRAM includes the 0.4–0.5 GiB Windows held. A typical answer is estimated
 - **Why:** the developer chose to keep the AI on this PC. A tunnel keeps rule 9 intact: nothing listens on the network except the SSH server, which is encrypted and accepts only her key.
 - **Consequences:** the PC must be on, with the backend running in her account. Scans viewed on the Mac pass through the browser, so FileVault must be on there. The app has a password login of its own as a second lock.
 
+### D25. A chat-centred app — DECIDED
+- **Options:** a dashboard home with separate pages; a chat-centred app as Z Studio has.
+- **Choice:** chat-centred, as the developer asked. Opening the app shows a greeting, a short update (notes to check, drafts, searches waiting) with suggested next steps, and the question box. An hour with nothing said and it opens on a new chat. Past chats are Recents in the sidebar, each named from its first question, and "Show all" lists them with search. The sidebar holds Ask, Notes, Labs, Protocols and Library, and Settings sits at its foot. Library holds Searches, Books and saved pages, Where research comes from, and Your corrections.
+- **Where chats live:** `patient-notes\.chats\chats.sqlite`, behind the patient folder's lock, because a question can mention a client. Never in the browser.
+- **Follow-ups:** each new question sees the chat's last 3 turns, with each answer cut to 1,500 characters to keep prompts near 8K tokens. A short follow-up (fewer than 4 meaningful words) is searched together with the question before it.
+- **Why:** most of her use is asking questions, and a slimming critic found the 10-item sidebar overwhelming: Today repeated Ask, and four rarely used pages fit one Library page.
+
 ### D24. Ranking and coverage — DECIDED, revised
 - **Options:** vector similarity above a threshold; a count of matching words; matching words weighed by rarity.
 - **Choice:** matching words weighed by rarity, as above. Words are weighed as if the index also held 1,000 passages without them, so a small library with one topic researched doesn't treat that topic as noise. Protocol sections are ranked by the whole section phrase but covered by the topic's own words, counted plainly.

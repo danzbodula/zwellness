@@ -112,3 +112,10 @@ def test_challenge_page_counts_as_unavailable():
 
     with pytest.raises(SourceUnavailable):
         nih_ods(Client(), "magnesium", 5)
+
+
+def test_same_waiting_search_is_proposed_once(services):
+    first = services.desk.propose("berberine insulin resistance")
+    again = services.desk.propose("berberine insulin resistance")
+    assert again["id"] == first["id"]
+    assert len(services.desk.list("waiting")) == 1

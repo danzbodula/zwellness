@@ -5,7 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@fontsource-variable/figtree";
 import "@fontsource-variable/hanken-grotesk";
 import "@fontsource-variable/jetbrains-mono";
-import "./styles/tokens.css";
+import "./styles/ios-tokens.css";
+import "./styles/claude-tokens.css";
 import "./styles/app.css";
 import { App } from "./App";
 

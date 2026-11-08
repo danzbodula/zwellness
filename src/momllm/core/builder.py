@@ -80,9 +80,7 @@ class ProtocolBuilder:
             self.desk.propose(template.format(topic=subject), sources, build_id=build_id)
             for template in self.settings.protocols.searches
         ]
-        (self.builds / f"{build_id}.json").write_text(
-            json.dumps({"topic": topic, "focus": focus}), encoding="utf-8"
-        )
+        self._save_build(build_id, {"kind": "protocol", "topic": topic, "focus": focus})
         return {"build_id": build_id, "proposals": proposals}
 
     def _build(self, build_id: str) -> dict:
@@ -90,6 +88,46 @@ class ProtocolBuilder:
         if not path.exists():
             raise NotFound("That protocol build doesn't exist.")
         return json.loads(path.read_text(encoding="utf-8"))
+
+    def _save_build(self, build_id: str, data: dict) -> None:
+        data = {"created_at": _now(), "finished": False} | data
+        (self.builds / f"{build_id}.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def _finish_build(self, build_id: str) -> None:
+        self._save_build(build_id, self._build(build_id) | {"finished": True})
+
+    def open_builds(self) -> list[dict]:
+        """Builds she started but didn't finish, such as searches sent and the sheet closed before writing.
+
+        Builds made before builds recorded their kind are left out, since there's no telling if they finished.
+        """
+        found = []
+        for path in sorted(self.builds.glob("b-*.json")):
+            build = json.loads(path.read_text(encoding="utf-8"))
+            if "kind" not in build or build.get("finished"):
+                continue
+            proposals = self.desk.list(build_id=path.stem)
+            name = build.get("refresh") or build.get("disagree")
+            subject = f"{build.get('topic', '')} {build.get('focus', '')}".strip()
+            found.append({
+                "build_id": path.stem,
+                "kind": build["kind"],
+                "protocol": name,
+                "title": self.protocols.get(name).title if name and self._exists(name) else subject.title(),
+                "waiting": sum(p["status"] == "waiting" for p in proposals),
+                "done": sum(p["status"] == "done" for p in proposals),
+                "created_at": build["created_at"],
+            })
+        return found
+
+    def set_aside(self, build_id: str) -> None:
+        """Her "not now" for an unfinished build: its unsent searches are dismissed and nothing is written."""
+        for proposal in self.desk.list("waiting", build_id):
+            self.desk.dismiss(proposal["id"])
+        self._finish_build(build_id)
+
+    def _exists(self, name: str) -> bool:
+        return self.protocols.is_saved(name) or self.protocols.is_draft(name)
 
     def write(self, build_id: str) -> Protocol:
         """Drafts the article offline, from whatever is on the shelves after approved research."""
@@ -111,7 +149,9 @@ class ProtocolBuilder:
             searches=[p["query"] for p in self.desk.list("done", build_id)],
             last_researched=_now(),
         )
-        return self.protocols.save_draft(protocol)
+        saved = self.protocols.save_draft(protocol)
+        self._finish_build(build_id)
+        return saved
 
     def due(self) -> list[Protocol]:
         return self.protocols.due(self.settings.protocols.refresh_days)
@@ -125,9 +165,7 @@ class ProtocolBuilder:
         searches = protocol.searches or [protocol.topic]
         sources = self._live_sources()
         proposals = [self.desk.propose(query, sources, build_id=build_id) for query in searches]
-        (self.builds / f"{build_id}.json").write_text(
-            json.dumps({"refresh": name, "after_source": self.library.latest_id()}), encoding="utf-8"
-        )
+        self._save_build(build_id, {"kind": "refresh", "refresh": name, "after_source": self.library.latest_id()})
         return {"build_id": build_id, "proposals": proposals}
 
     def finish_refresh(self, build_id: str) -> dict:
@@ -141,6 +179,7 @@ class ProtocolBuilder:
         when = _now()
         if not new_sources:
             self.protocols.mark_researched(name, when)
+            self._finish_build(build_id)
             return {"protocol": name, "new_sources": 0, "changes": [], "draft": False}
 
         subject = f"{saved.topic} {saved.focus}".strip()
@@ -151,6 +190,7 @@ class ProtocolBuilder:
         draft.last_researched = when
         draft.changes = claim_changes(saved, draft)
         self.protocols.save_draft(draft)
+        self._finish_build(build_id)
         return {"protocol": name, "new_sources": len(new_sources), "changes": draft.changes, "draft": True}
 
     def _write_section(self, subject: str, section: ProtocolSection, feedback: str = "") -> Section:
@@ -203,7 +243,8 @@ class ProtocolBuilder:
                 proposals.append(self.desk.propose(query, sources, build_id=build_id))
             except AppError:
                 continue  # the gate refused it, so it's never shown or sent
-        return {"protocol": name, "proposals": proposals}
+        self._save_build(build_id, {"kind": "disagree", "disagree": name, "topic": protocol.topic})
+        return {"protocol": name, "build_id": build_id, "proposals": proposals}
 
     def _alternative_searches(self, protocol: Protocol, feedback: str) -> list[str]:
         schema = {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 3}
@@ -238,4 +279,8 @@ class ProtocolBuilder:
         protocol.status = "draft"
         protocol.pending_feedback = ""
         protocol.pending_section = ""
-        return self.protocols.save_draft(protocol)
+        saved = self.protocols.save_draft(protocol)
+        for build in self.open_builds():
+            if build["kind"] == "disagree" and build["protocol"] == name:
+                self._finish_build(build["build_id"])
+        return saved

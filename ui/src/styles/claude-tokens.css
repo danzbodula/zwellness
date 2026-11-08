@@ -1,0 +1,171 @@
+/* Z Wellness tokens, Z Studio's hybrid with the leaf's sage: Claude's surface (paper, ink, hairlines; github.com/Yacey/claude-design, MIT) over the iOS
+   structure in ios-tokens.css. Load AFTER ios-tokens.css and the app's theme.css: it keeps the iOS token names, so
+   every component picks the new values up, and adds a few of its own (--fill-primary, --on-primary, --bg-field,
+   --field-border, --card-border, --font-display, --accent, --accent-soft).
+   Selectors are (0,2,0), the same weight as the iOS appearance blocks, so file order decides. The order is light,
+   light with increased contrast, dark, then dark with increased contrast. :root:root is :root at that weight. */
+
+/* ---- Paper (light) ---- */
+:root:root {
+  /* type (all bundled, so they work offline): Figtree, round and friendly, for the UI and body text; Hanken Grotesk,
+     sharper, for headings only; JetBrains Mono for numbers and code */
+  --font-sans: "Figtree Variable", "Figtree", "Segoe UI Variable Text", "Segoe UI",
+    -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-display: "Hanken Grotesk Variable", "Hanken Grotesk", "Figtree Variable", "Segoe UI Variable Display", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+
+  /* surfaces: never pure white. The page is ivory-medium; cards and sheets are ivory-light with a hairline. */
+  --bg: #faf9f5;            /* ivory-light */
+  --bg-2: #f0eee6;          /* ivory-medium */
+  --bg-3: #faf9f5;
+  --bg-grouped: #f0eee6;    /* the page */
+  --bg-grouped-2: #faf9f5;  /* cards */
+  --bg-grouped-3: #f0eee6;
+  --bg-field: #fdfcf9;      /* a field: a shade brighter than its card, with a border */
+
+  /* ink: never pure black */
+  --label: #141413;         /* slate-dark */
+  --label-2: #5e5d59;       /* slate-light: 5.9:1 on paper */
+  --label-3: #6b6a65;       /* hints, placeholders, chevrons: 5.1:1 on cards, 4.7:1 on the page */
+  --label-4: #c2c0b6;
+  --placeholder: #6b6a65;
+
+  /* hairlines, not shadows */
+  --separator: #dedcd1;     /* gray-250 */
+  --separator-opaque: #dedcd1;
+  --card-border: #e8e6dc;   /* ivory-dark: a card's edge on the page */
+  --field-border: #d1cfc5;  /* gray-300 */
+
+  /* warm fills for control backgrounds (ink at low alpha) */
+  --fill: rgb(20 20 19 / 0.12);
+  --fill-2: rgb(20 20 19 / 0.09);
+  --fill-3: rgb(20 20 19 / 0.06);
+  --fill-4: rgb(20 20 19 / 0.04);
+
+  /* the accent is the leaf's sage, and it gives the screens their life: selection, icons, secondary and in-list
+     actions, links, toggles, focus. Primary buttons stay ink. Never orange or clay. */
+  --tint: #4a7340;          /* sage TEXT and glyphs: the leaf's #5F8A52 deepened, 5.2:1 on cards, 4.7:1 on the page */
+  --accent: #5f8a52;        /* the leaf's sage itself, for fills and marks (toggles, progress, dots): 3.8:1, not for text */
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--bg-grouped-2));  /* selected rows, icon tiles, tinted buttons */
+  --tint-on-soft: #3f6436;  /* sage text ON --accent-soft (tinted buttons, selected chips and segments): 5.5:1 */
+  --on-tint: #faf9f5;
+  --fill-tint: #141413;     /* filled controls are ink */
+  --fill-primary: #141413;
+  --on-primary: #faf9f5;
+
+  /* status: one meaning each, muted to sit on paper (dots and icons; --text-* for words) */
+  --status-ok: #3f8f7e;     /* teal, so done never reads as a sage selection */
+  --status-attention: #cc8a3b;
+  --status-failed: #b53333; /* Claude's only red */
+  --status-progress: var(--label-3); /* in progress (waiting on Claude): a neutral dot, apart from attention's amber */
+  --destructive: #b53333;
+  --text-ok: #2c6b5e;
+  --text-attention: #95591c;
+  --text-failed: #b53333;
+  --on-status: #faf9f5;     /* a number or glyph on a status fill (the What's wrong pins) */
+  --knob: #faf9f5;          /* the toggle's knob: paper, not white */
+
+  /* source categories, from the site directory; each always comes with its word */
+  --cat-holistic: var(--accent); --cat-research: #5b85b8; --cat-conventional: #87867f; --cat-contested: #a0699a;
+  --cat-holistic-text: var(--tint); --cat-research-text: #3f6a9e; --cat-conventional-text: #5e5d59; --cat-contested-text: #85507d;
+
+  /* review marks: a low-confidence word, [unclear], and a lab value's range */
+  --flag-bg: color-mix(in srgb, var(--status-attention) 24%, var(--bg-grouped-2));
+  --unclear-bg: color-mix(in srgb, var(--status-failed) 12%, var(--bg-grouped-2));
+  --lab-band: color-mix(in srgb, var(--status-ok) 22%, var(--bg-grouped-2));
+
+  /* the control layer: a warm translucent bar, no glass sheen */
+  --material-bar: rgb(250 249 245 / 0.88);
+  --material-blur: saturate(140%) blur(16px);
+  --shadow-raised: 0 0 0 1px var(--field-border);   /* the selected segment's ring */
+
+  /* Claude's radii are 4-10 px: cards 10, controls 8, sheets 12 */
+  --radius-card: 10px;
+  --radius-control: 8px;
+  --radius-sheet: 12px;
+
+  /* motion: Claude's long-tail ease-out (expo.out) on the iOS durations */
+  --ease-ios: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* app tokens from theme.css */
+  --seg-thumb: #faf9f5;
+  --sidebar-bg: var(--bg-2);
+  --viewer-light: #e8e6dc;
+  --viewer-dark: #1f1e1d;
+  --dim: rgb(20 20 19 / 0.28);
+  --diff-add: color-mix(in srgb, var(--status-ok) 18%, transparent);
+  --diff-del: color-mix(in srgb, var(--status-failed) 12%, transparent);
+}
+
+/* ---- Paper, increased contrast ---- */
+@media (prefers-contrast: more) {
+  :root:root {
+    --label-2: #3d3d3a;
+    --label-3: #5e5d59;
+    --placeholder: #5e5d59;
+    --separator: #b0aea5;
+    --card-border: #b0aea5;
+    --field-border: #87867f;
+    --tint: #3a5c31;
+    --tint-on-soft: #3a5c31;
+    --text-ok: #1f554b;
+    --text-attention: #7a4814;
+    --text-failed: #962a2a;
+  }
+}
+
+/* ---- Ink (dark): system dark unless the app is set to Light, or the app set to Dark ---- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1a1918; --bg-2: #1f1e1d; --bg-3: #262624;
+    --bg-grouped: #1a1918; --bg-grouped-2: #262624; --bg-grouped-3: #30302e;
+    --bg-field: #1f1e1d;
+    --label: #faf9f5; --label-2: #b0aea5; --label-3: #9a9890; --label-4: #4d4c48; --placeholder: #9a9890;
+    --separator: #3d3d3a; --separator-opaque: #3d3d3a; --card-border: #30302e; --field-border: #4d4c48;
+    --fill: rgb(250 249 245 / 0.16); --fill-2: rgb(250 249 245 / 0.12); --fill-3: rgb(250 249 245 / 0.09); --fill-4: rgb(250 249 245 / 0.06);
+    --tint: #a3c78f; --accent: #8fb57c; --tint-on-soft: #b6d6a4; --on-tint: #141413; --fill-tint: #faf9f5; --fill-primary: #faf9f5; --on-primary: #141413;
+    --status-ok: #6fbfae; --status-attention: #dda15e; --status-failed: #e07a72; --status-progress: var(--label-3); --destructive: #e8877f; --on-status: #141413;
+    --text-ok: #7fc9b8; --text-attention: #e3ae6e; --text-failed: #e8877f;
+    --material-bar: rgb(31 30 29 / 0.88);
+    --seg-thumb: #3d3d3a;
+    --cat-research: #7fa6d6; --cat-contested: #c495bc; --cat-research-text: #8fb2de; --cat-conventional-text: #b0aea5; --cat-contested-text: #d0a3c8;
+    --accent-soft: color-mix(in srgb, var(--accent) 18%, var(--bg-grouped-2));
+    --flag-bg: color-mix(in srgb, var(--status-attention) 26%, var(--bg-grouped-2));
+    --unclear-bg: color-mix(in srgb, var(--status-failed) 22%, var(--bg-grouped-2));
+    --lab-band: color-mix(in srgb, var(--status-ok) 24%, var(--bg-grouped-2));
+    --dim: rgb(0 0 0 / 0.5);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1a1918; --bg-2: #1f1e1d; --bg-3: #262624;
+  --bg-grouped: #1a1918; --bg-grouped-2: #262624; --bg-grouped-3: #30302e;
+  --bg-field: #1f1e1d;
+  --label: #faf9f5; --label-2: #b0aea5; --label-3: #9a9890; --label-4: #4d4c48; --placeholder: #9a9890;
+  --separator: #3d3d3a; --separator-opaque: #3d3d3a; --card-border: #30302e; --field-border: #4d4c48;
+  --fill: rgb(250 249 245 / 0.16); --fill-2: rgb(250 249 245 / 0.12); --fill-3: rgb(250 249 245 / 0.09); --fill-4: rgb(250 249 245 / 0.06);
+  --tint: #a3c78f; --accent: #8fb57c; --tint-on-soft: #b6d6a4; --on-tint: #141413; --fill-tint: #faf9f5; --fill-primary: #faf9f5; --on-primary: #141413;
+  --status-ok: #6fbfae; --status-attention: #dda15e; --status-failed: #e07a72; --status-progress: var(--label-3); --destructive: #e8877f; --on-status: #141413;
+  --text-ok: #7fc9b8; --text-attention: #e3ae6e; --text-failed: #e8877f;
+  --material-bar: rgb(31 30 29 / 0.88);
+  --seg-thumb: #3d3d3a;
+  --cat-research: #7fa6d6; --cat-contested: #c495bc; --cat-research-text: #8fb2de; --cat-conventional-text: #b0aea5; --cat-contested-text: #d0a3c8;
+  --accent-soft: color-mix(in srgb, var(--accent) 18%, var(--bg-grouped-2));
+  --flag-bg: color-mix(in srgb, var(--status-attention) 26%, var(--bg-grouped-2));
+  --unclear-bg: color-mix(in srgb, var(--status-failed) 22%, var(--bg-grouped-2));
+  --lab-band: color-mix(in srgb, var(--status-ok) 24%, var(--bg-grouped-2));
+  --dim: rgb(0 0 0 / 0.5);
+}
+
+/* ---- Ink, increased contrast ---- */
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --label-2: #dedcd1; --label-3: #b0aea5; --placeholder: #b0aea5;
+    --separator: #73726c; --card-border: #5e5d59; --field-border: #87867f; --tint: #c2e2b0; --tint-on-soft: #c2e2b0;
+  }
+}
+@media (prefers-contrast: more) {
+  :root[data-theme="dark"] {
+    --label-2: #dedcd1; --label-3: #b0aea5; --placeholder: #b0aea5;
+    --separator: #73726c; --card-border: #5e5d59; --field-border: #87867f; --tint: #c2e2b0; --tint-on-soft: #c2e2b0;
+  }
+}

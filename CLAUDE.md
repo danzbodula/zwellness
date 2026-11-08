@@ -14,7 +14,7 @@ A local AI assistant for a holistic nurse who is not technical. The model runs o
 4. Interpret a patient's labs holistically and suggest treatments.
 5. Remember her corrections. When she says a suggestion is wrong, it stays wrong.
 
-Phase 1 is a CLI for the developer to build and test. Phase 2 is a simple app for her daily use, with no terminal: **Z Wellness**, a web app in `ui\` served by the backend, styled after the developer's Z Studio, and opened in her Mac's browser through an SSH tunnel. The AI stays on this PC. Phase 2 must be a new front end, not a rewrite. The code, the `momllm` command and the `C:\MomLLM` folders keep the working name.
+Phase 1 is a CLI for the developer to build and test. Phase 2 is a simple app for her daily use, with no terminal: **Z Wellness**, a chat-centred web app in `ui\` served by the backend, styled after the developer's Z Studio, and opened in her Mac's browser through an SSH tunnel. The AI stays on this PC. Phase 2 must be a new front end, not a rewrite. The code, the `momllm` command and the `C:\MomLLM` folders keep the working name.
 
 ## Privacy hard rules
 

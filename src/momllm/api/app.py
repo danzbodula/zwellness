@@ -24,6 +24,7 @@ from momllm.core.services import Services, build_services
 log = logging.getLogger("momllm")
 
 RESULT_JOBS = {"add-book", "research", "protocol", "labs", "interpret"}
+CHAT_CONTEXT_TURNS = 3  # earlier turns a follow-up sees
 
 
 class ReviewedText(BaseModel):
@@ -64,6 +65,7 @@ class LabSubmission(BaseModel):
     text: str | None = None
     path: str | None = None
     context: str = ""
+    client: str = ""
 
 
 class ReviewedLabs(BaseModel):
@@ -95,6 +97,10 @@ class CorrectionEdit(BaseModel):
 
 class Password(BaseModel):
     password: str
+
+
+class ChatTitle(BaseModel):
+    title: str
 
 
 def _watch_inbox(services: Services, stop: threading.Event) -> None:
@@ -210,6 +216,42 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
     def ask(body: Question) -> dict:
         return services.jobs.run("ask", lambda: services.answerer.ask(body.question), Priority.QUESTION)
 
+    @api.get("/chats")
+    def chats() -> list[dict]:
+        return services.chats.list()
+
+    @api.post("/chats")
+    def start_chat(body: Question) -> dict:
+        """Starts a chat with its first question, names it, and answers."""
+        def work() -> dict:
+            answer = services.answerer.ask(body.question)
+            chat_id = services.chats.create(services.answerer.title(body.question))
+            services.chats.add_turn(chat_id, body.question, answer)
+            return services.chats.get(chat_id)
+        return services.jobs.run("ask", work, Priority.QUESTION)
+
+    @api.get("/chats/{chat_id}")
+    def chat(chat_id: str) -> dict:
+        return services.chats.get(chat_id)
+
+    @api.post("/chats/{chat_id}/ask")
+    def ask_in_chat(chat_id: str, body: Question) -> dict:
+        def work() -> dict:
+            history = services.chats.history(chat_id, CHAT_CONTEXT_TURNS)
+            services.chats.add_turn(chat_id, body.question, services.answerer.ask(body.question, history))
+            return services.chats.get(chat_id)
+        services.chats.get(chat_id)  # a missing chat is refused before the model starts
+        return services.jobs.run("ask", work, Priority.QUESTION)
+
+    @api.put("/chats/{chat_id}")
+    def rename_chat(chat_id: str, body: ChatTitle) -> dict:
+        return services.chats.rename(chat_id, body.title)
+
+    @api.delete("/chats/{chat_id}")
+    def delete_chat(chat_id: str) -> dict:
+        services.chats.delete(chat_id)
+        return {"deleted": True}
+
     @api.get("/books")
     def books() -> list[dict]:
         return services.library.books()
@@ -257,6 +299,10 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
     def proposal(proposal_id: str) -> dict:
         return services.desk.get(proposal_id)
 
+    @api.post("/research/proposals/{proposal_id}/dismiss")
+    def dismiss_search(proposal_id: str) -> dict:
+        return services.desk.dismiss(proposal_id)
+
     @api.post("/research/proposals/{proposal_id}/approve")
     def approve_search(proposal_id: str) -> dict:
         services.desk.claim(proposal_id)
@@ -280,6 +326,15 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
     @api.get("/protocols/refresh/due")
     def refresh_due() -> list[dict]:
         return [summary(p) for p in services.builder.due()]
+
+    @api.get("/protocols/builds")
+    def open_builds() -> list[dict]:
+        return services.builder.open_builds()
+
+    @api.delete("/protocols/builds/{build_id}")
+    def set_aside_build(build_id: str) -> dict:
+        services.builder.set_aside(build_id)
+        return {"set_aside": True}
 
     @api.post("/protocols/refresh/{build_id}/finish")
     def finish_refresh(build_id: str) -> dict:
@@ -320,11 +375,11 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
 
     @api.post("/labs")
     def submit_labs(body: LabSubmission) -> dict:
-        return job("labs", lambda: services.labs.submit(body.text, body.path, body.context).model_dump())
+        return job("labs", lambda: services.labs.submit(body.text, body.path, body.context, body.client).model_dump())
 
     @api.get("/labs")
     def list_labs() -> list[dict]:
-        return [{"id": r.id, "status": r.status, "created_at": r.created_at} for r in services.labs.list()]
+        return [{"id": r.id, "status": r.status, "created_at": r.created_at, "context": r.context, "client": r.client} for r in services.labs.list()]
 
     @api.get("/labs/{lab_id}")
     def get_labs(lab_id: str) -> dict:

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Library, Plus } from "lucide-react";
+import { ChevronRight, Library, Plus } from "lucide-react";
 import { api, message, post, waitForJob, type Book, type Job } from "../api";
-import { EmptyState, ErrorText, Field, PageHead, Sheet, StatusLabel, Working } from "../ui/kit";
+import { Banner, EmptyState, ErrorText, Field, PageHead, Sheet, StatusLabel, Working } from "../ui/kit";
 
 const SHELVES = ["Books", "Supplements", "Conditions", "Protocols", "Safety and Interactions", "Labs and Biomarkers"];
 
@@ -11,29 +11,48 @@ export function Books() {
   const [adding, setAdding] = useState(false);
   const shelves = new Map<string, Book[]>();
   for (const b of books.data ?? []) shelves.set(b.shelf, [...(shelves.get(b.shelf) ?? []), b]);
+  const failed = (books.data ?? []).filter((b) => b.status !== "indexed");
+  const bookRow = (b: Book) => (
+    <div key={`${b.shelf}-${b.file}`} className="list-row">
+      <span className="row-main"><span className="row-title">{b.title || b.file}</span>
+        <span className="row-sub">{[b.format?.toUpperCase(), b.pages ? `${b.pages} pages` : "", b.evidence].filter(Boolean).join(" · ")}</span></span>
+      {b.status !== "indexed" && <StatusLabel tone="failed">{b.error || "Couldn't be read"}</StatusLabel>}
+    </div>
+  );
 
   return (
     <div className="page">
-      <PageHead title="Books" sub="Everything answers and protocols are drawn from, by shelf. It all stays on this PC."
-        actions={<button className="btn btn-primary" onClick={() => setAdding(true)}><Plus size={16} /> Add a book</button>} />
+      <PageHead title="Books and saved pages" back={{ to: "/library", label: "Library" }} sub="Everything your answers and protocols draw on, shelf by shelf. It all stays on this computer."
+        actions={<button className="btn btn-filled" onClick={() => setAdding(true)}><Plus size={18} aria-hidden /> Add a book</button>} />
       <ErrorText error={books.error} />
-      {books.isPending ? <Working label="Loading shelves" /> : shelves.size === 0 ? (
-        <EmptyState icon={<Library size={44} />} title="No books yet">Add a book or saved page to start a shelf.</EmptyState>
+      {books.isPending ? <Working label="Loading your shelves" /> : shelves.size === 0 ? (
+        <EmptyState icon={<Library size={40} />} title="No books yet"
+          action={<button className="btn btn-filled" onClick={() => setAdding(true)}>Add a book</button>}>
+          Add a book or a saved web page to start a shelf.
+        </EmptyState>
       ) : (
-        [...shelves.entries()].map(([shelf, items]) => (
-          <section key={shelf} className="group">
-            <h2 className="group-title">{shelf} <span className="muted">· {items.length}</span></h2>
+        <>
+          {failed.length > 0 && (
+            <section className="group">
+              <h2 className="group-title">Couldn't be read</h2>
+              <div className="card list">{failed.map(bookRow)}</div>
+            </section>
+          )}
+          <section className="group">
+            <h2 className="group-title">Shelves</h2>
             <div className="card list">
-              {items.map((b) => (
-                <div key={`${b.shelf}-${b.file}`} className="list-row">
-                  <span className="row-main"><b>{b.title || b.file}</b>
-                    <span className="row-sub">{b.format?.toUpperCase()}{b.pages ? ` · ${b.pages} pages` : ""} · {b.chunks} passages{b.evidence ? ` · ${b.evidence}` : ""}</span></span>
-                  {b.status === "indexed" ? <StatusLabel tone="ok">Ready</StatusLabel> : <StatusLabel tone="failed">{b.error || "Couldn't be read"}</StatusLabel>}
-                </div>
+              {[...shelves.entries()].map(([shelf, items]) => (
+                <details key={shelf} className="disclosure list-block" open={shelf === "Books"}>
+                  <summary className="list-row link-row">
+                    <span className="row-main"><span>{shelf}</span><span className="row-sub">{items.length} {items.length === 1 ? "item" : "items"}{shelf === "Books" ? ", your own books" : ", saved by research you approved"}</span></span>
+                    <ChevronRight size={18} className="chev" aria-hidden />
+                  </summary>
+                  <div className="list nested">{items.map(bookRow)}</div>
+                </details>
               ))}
             </div>
           </section>
-        ))
+        </>
       )}
       {adding && <AddBook onClose={() => setAdding(false)} />}
     </div>
@@ -52,20 +71,18 @@ function AddBook({ onClose }: { onClose: () => void }) {
     try {
       const r = await waitForJob<{ status: string; chunks: number; error?: string }>(await post<Job>("/books", { path: path.trim(), shelf }));
       if (r.status === "failed") setError(r.error ?? "That file couldn't be read.");
-      else setResult(r.status === "already indexed" ? "That book is already on your shelves." : `Added: ${r.chunks} passages ready to search.`);
+      else setResult(r.status === "already indexed" ? "That book is already on your shelves." : "Added. It's ready to answer questions.");
       queries.invalidateQueries({ queryKey: ["books"] });
       queries.invalidateQueries({ queryKey: ["status"] });
     } catch (e) { setError(message(e)); }
     setSince(undefined);
   };
   return (
-    <Sheet title="Add a book" onClose={onClose}
-      footer={result ? <button className="btn btn-primary" onClick={onClose}>Done</button>
-        : <><button className="btn btn-plain" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={!path.trim() || since !== undefined} onClick={add}>Add</button></>}>
-      {result ? <p>{result}</p> : (
+    <Sheet title="Add a book" onClose={onClose} cancelLabel={result ? "Close" : "Cancel"}
+      action={!result && <button className="btn btn-filled btn-small" disabled={!path.trim() || since !== undefined} onClick={add}>Add</button>}>
+      {result ? <Banner tone="ok">{result}</Banner> : (
         <>
-          <Field label="File on the PC" hint="The full path of a PDF, EPUB or saved web page on the PC, like C:\Users\mom\Books\herbal.pdf">
+          <Field label="File on the computer" hint="The full location of a PDF, EPUB or saved web page, like C:\Users\mom\Books\herbal.pdf">
             <input className="input mono" value={path} onChange={(e) => setPath(e.target.value)} />
           </Field>
           <Field label="Shelf">
@@ -73,7 +90,7 @@ function AddBook({ onClose }: { onClose: () => void }) {
               {SHELVES.map((s) => <option key={s}>{s}</option>)}
             </select>
           </Field>
-          {since !== undefined && <Working label="Reading the book. Long books take several minutes." since={since} />}
+          {since !== undefined && <Working label="Reading the book. Long books take several minutes" since={since} />}
         </>
       )}
       <ErrorText error={error} />

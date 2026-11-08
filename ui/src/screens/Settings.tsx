@@ -1,6 +1,5 @@
 import { useState } from "react";
-import type { Status } from "../api";
-import { post } from "../api";
+import { post, type Status } from "../api";
 import { Group, PageHead, Segmented } from "../ui/kit";
 
 type Theme = "system" | "light" | "dark";
@@ -24,6 +23,8 @@ export function Settings({ status }: { status: Status }) {
   const signOut = async () => {
     try { await post("/logout"); } finally { window.location.reload(); }
   };
+  const mode = status.environment === "dev" ? "Practice, with made-up notes and labs"
+    : status.real_data_allowed ? "Your real notes and labs" : "Locked until the safety checklist passes";
 
   return (
     <div className="page">
@@ -35,16 +36,13 @@ export function Settings({ status }: { status: Status }) {
             options={[{ value: "system", label: "Automatic" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
         </div>
       </Group>
-      <Group title="This PC">
-        <div className="list-row"><span className="row-main">Mode</span><span>{
-          status.environment === "dev" ? "Practice: fake data only"
-            : status.real_data_allowed ? "Real notes and labs" : "Locked until the safety checklist passes"}</span></div>
-        <div className="list-row"><span className="row-main">Model loaded now</span><span className="mono small">{status.loaded_model ?? "none"}</span></div>
-        <div className="list-row"><span className="row-main">Jobs waiting</span><span className="num">{status.jobs_waiting}</span></div>
-        <div className="list-row"><span className="row-main">Web search</span><span>{status.web_search === "ready" ? "Ready" : "Needs a key"}</span></div>
+      <Group title="This computer" foot="Everything runs here. Only research searches you approve ever leave it.">
+        <div className="list-row"><span className="row-main">Mode</span><span className="row-value">{mode}</span></div>
+        <div className="list-row"><span className="row-main">Working on</span><span className="row-value">{status.jobs_waiting ? `${status.jobs_waiting} ${status.jobs_waiting === 1 ? "task" : "tasks"}` : "Nothing right now"}</span></div>
+        <div className="list-row"><span className="row-main">General web search</span><span className="row-value">{status.web_search === "ready" ? "Ready" : "Not set up"}</span></div>
       </Group>
-      <Group title="Account" foot="Sessions last 12 hours. Restarting Z Wellness on the PC signs everyone out.">
-        <div className="list-row"><span className="row-main">Sign out of Z Wellness</span><button className="btn btn-plain btn-danger" onClick={signOut}>Sign out</button></div>
+      <Group title="Account" foot="You stay signed in for 12 hours. Restarting Z Wellness signs you out.">
+        <div className="list-row"><span className="row-main">Sign out</span><button className="btn btn-destructive" onClick={signOut}>Sign out</button></div>
       </Group>
     </div>
   );

@@ -8,6 +8,7 @@ from momllm.core.answers import Answerer
 from momllm.core.builder import ProtocolBuilder
 from momllm.core.jobs import JobQueue
 from momllm.core.labs import LabDesk
+from momllm.core.chats import ChatStore
 from momllm.core.library import Library
 from momllm.core.llm import LocalModels, ModelClient
 from momllm.core.memory import CorrectionStore
@@ -44,6 +45,7 @@ class Services:
     builder: ProtocolBuilder
     site_index: SiteIndex
     crawler: SiteCrawler
+    chats: ChatStore
 
     def status(self) -> dict:
         """Health and counts only. Nothing here may contain patient or book content."""
@@ -102,7 +104,8 @@ def build_services(
     desk = ResearchDesk(settings, library, client)
     builder = ProtocolBuilder(settings, library, protocols, memory, models, desk)
     crawler = SiteCrawler(settings, client, site_index)
+    chats = ChatStore(settings.chats_path)
     return Services(
         settings, models, store, jobs, pipeline, library, protocols, memory, answerer, labs, desk, builder,
-        site_index, crawler,
+        site_index, crawler, chats,
     )  # fmt: skip

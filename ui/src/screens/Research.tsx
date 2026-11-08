@@ -1,20 +1,34 @@
 import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, ChevronRight, Search, ShieldCheck } from "lucide-react";
-import { api, message, post, waitForJob, type Job, type Proposal } from "../api";
+import { api, del, message, post, waitForJob, type Job, type Proposal, type Sources } from "../api";
 import { Banner, EmptyState, ErrorText, PageHead, StatusLabel, Working, when } from "../ui/kit";
 
-/** Searches waiting for her OK. Each shows the exact words that would leave this PC, and runs only when approved. */
+/** Friendly names for where a search goes, from her sources settings. */
+function useSourceNames(): (name: string) => string {
+  const sources = useQuery({ queryKey: ["sources"], queryFn: () => api<Sources>("/sources"), staleTime: 60_000 });
+  const names = new Map((sources.data?.sources ?? []).map((s) => [s.name, s.label]));
+  return (name) => names.get(name) ?? name;
+}
+
+/** Searches waiting for her OK. Each shows the exact words that would leave this computer, and runs only when sent. */
 export function SearchApproval({ proposals, next }: {
   proposals: Proposal[];
   /** What happens once the searches have run, such as writing the protocol. */
   next?: { label: string; run: () => void };
 }) {
   const queries = useQueryClient();
-  const [state, setState] = useState<Record<string, "running" | "done" | "skipped" | string>>({});
+  const sourceName = useSourceNames();
+  const [state, setState] = useState<Record<string, "running" | "done" | "dismissed" | string>>({});
   const [since, setSince] = useState<number>();
   const pending = proposals.filter((p) => p.status === "waiting" && !state[p.id]);
 
+  const refresh = () => {
+    queries.invalidateQueries({ queryKey: ["proposals"] });
+    queries.invalidateQueries({ queryKey: ["builds"] });
+    queries.invalidateQueries({ queryKey: ["status"] });
+  };
   const approve = async (list: Proposal[]) => {
     setSince(Date.now());
     for (const p of list) {
@@ -27,14 +41,20 @@ export function SearchApproval({ proposals, next }: {
       }
     }
     setSince(undefined);
-    queries.invalidateQueries({ queryKey: ["proposals"] });
-    queries.invalidateQueries({ queryKey: ["status"] });
+    refresh();
+  };
+  const dismiss = async (p: Proposal) => {
+    try {
+      await post(`/research/proposals/${p.id}/dismiss`);
+      setState((s) => ({ ...s, [p.id]: "dismissed" }));
+      refresh();
+    } catch (e) { setState((s) => ({ ...s, [p.id]: message(e) })); }
   };
   const running = Object.values(state).includes("running");
 
   return (
     <div className="approvals">
-      <p className="small muted"><ShieldCheck size={14} /> Only these exact words are sent. No names, numbers or dates can be included.</p>
+      <p className="footnote muted"><ShieldCheck size={14} aria-hidden /> Only these exact words are sent. No names, numbers or dates can be included. Your downloaded holistic site articles are always searched too, on this computer.</p>
       <div className="card list">
         {proposals.map((p) => {
           const s = state[p.id];
@@ -42,16 +62,20 @@ export function SearchApproval({ proposals, next }: {
             <div key={p.id} className="list-row">
               <span className="row-main">
                 <span className="query">“{p.query}”</span>
-                <span className="row-sub">{p.sources.length} source{p.sources.length === 1 ? "" : "s"}: {p.sources.join(", ")}</span>
+                <details className="disclosure row-sub">
+                  <summary>Goes to {p.sources.length} {p.sources.length === 1 ? "source" : "sources"} ›</summary>
+                  {p.sources.map(sourceName).join(", ")}
+                </details>
               </span>
               {s === "running" ? <StatusLabel tone="progress">Searching</StatusLabel>
-                : s === "done" ? <StatusLabel tone="ok">Done</StatusLabel>
-                : s === "skipped" ? <StatusLabel tone="neutral">Skipped</StatusLabel>
+                : s === "done" ? <StatusLabel tone="ok">Sent</StatusLabel>
+                : s === "dismissed" ? <StatusLabel tone="neutral">Not sent</StatusLabel>
                 : s ? <StatusLabel tone="failed">{s}</StatusLabel>
-                : p.status !== "waiting" ? <StatusLabel tone="ok">Done</StatusLabel>
+                : p.status === "done" ? <StatusLabel tone="ok">Sent</StatusLabel>
+                : p.status === "dismissed" ? <StatusLabel tone="neutral">Not sent</StatusLabel>
                 : <span className="row-buttons">
-                    <button className="btn btn-plain" disabled={running} onClick={() => setState((st) => ({ ...st, [p.id]: "skipped" }))}>Skip</button>
-                    <button className="btn btn-tinted" disabled={running} onClick={() => approve([p])}><Check size={15} /> Send</button>
+                    <button className="btn btn-plain" disabled={running} onClick={() => dismiss(p)}>Don't send</button>
+                    <button className="btn btn-tinted" disabled={running} onClick={() => approve([p])}><Check size={16} aria-hidden /> Send</button>
                   </span>}
             </div>
           );
@@ -60,21 +84,72 @@ export function SearchApproval({ proposals, next }: {
       {since !== undefined && <Working label="Searching the approved sources" since={since} />}
       {pending.length > 0 && (
         <div className="row-actions">
-          <button className="btn btn-primary" disabled={running} onClick={async () => { await approve(pending); next?.run(); }}>
+          <button className="btn btn-filled" disabled={running} onClick={async () => { await approve(pending); next?.run(); }}>
             {next ? `Send ${pending.length === 1 ? "it" : "all"} and ${next.label.toLowerCase()}` : `Send ${pending.length === 1 ? "it" : `all ${pending.length}`}`}
           </button>
         </div>
       )}
       {pending.length === 0 && !running && next && (
-        <div className="row-actions"><button className="btn btn-primary" onClick={next.run}>{next.label}</button></div>
+        <div className="row-actions"><button className="btn btn-filled" onClick={next.run}>{next.label}</button></div>
       )}
     </div>
+  );
+}
+
+type Build = { build_id: string; kind: "protocol" | "refresh" | "disagree"; protocol: string | null; title: string; waiting: number; done: number };
+
+const BUILD_TITLE: Record<Build["kind"], (b: Build) => string> = {
+  protocol: (b) => `For a new protocol: ${b.title}`,
+  refresh: (b) => `Fresh research for ${b.title}`,
+  disagree: (b) => `Other approaches for ${b.title}`,
+};
+const BUILD_NEXT: Record<Build["kind"], string> = { protocol: "Write the protocol", refresh: "Check for changes", disagree: "Rewrite the protocol" };
+
+/** One unfinished protocol job: its searches, then the step that turns them into a draft. */
+function BuildGroup({ build, proposals }: { build: Build; proposals: Proposal[] }) {
+  const nav = useNavigate();
+  const queries = useQueryClient();
+  const [since, setSince] = useState<number>();
+  const [error, setError] = useState("");
+  const finish = async () => {
+    setSince(Date.now()); setError("");
+    try {
+      if (build.kind === "protocol") {
+        const draft = await waitForJob<{ name: string }>(await post<Job>(`/protocols/build/${build.build_id}/write`));
+        nav(`/protocols/${draft.name}`);
+      } else if (build.kind === "refresh") {
+        await waitForJob(await post<Job>(`/protocols/refresh/${build.build_id}/finish`));
+        nav(`/protocols/${build.protocol}`);
+      } else {
+        await waitForJob(await post<Job>(`/protocols/${build.protocol}/revise`));
+        nav(`/protocols/${build.protocol}`);
+      }
+      queries.invalidateQueries();
+    } catch (e) { setError(message(e)); setSince(undefined); }
+  };
+  const setAside = async () => {
+    try { await del(`/protocols/builds/${build.build_id}`); queries.invalidateQueries(); } catch (e) { setError(message(e)); }
+  };
+  return (
+    <section className="group">
+      <div className="group-head">
+        <h2 className="group-title">{BUILD_TITLE[build.kind](build)}</h2>
+        <button className="btn btn-plain btn-small" onClick={setAside} disabled={since !== undefined}>Set aside</button>
+      </div>
+      {since !== undefined ? <Working label={`${BUILD_NEXT[build.kind]}. This takes a few minutes`} since={since} />
+        : proposals.length > 0 ? <SearchApproval proposals={proposals} next={{ label: BUILD_NEXT[build.kind], run: finish }} />
+        : <Banner tone="info" action={<button className="btn btn-filled btn-small" onClick={finish}>{BUILD_NEXT[build.kind]}</button>}>
+            {build.done ? `${build.done} ${build.done === 1 ? "search was" : "searches were"} sent, but this was never finished.` : "No searches were sent. It can still be written from your library."}
+          </Banner>}
+      <ErrorText error={error} />
+    </section>
   );
 }
 
 export function Research() {
   const queries = useQueryClient();
   const proposals = useQuery({ queryKey: ["proposals"], queryFn: () => api<Proposal[]>("/research/proposals") });
+  const builds = useQuery({ queryKey: ["builds"], queryFn: () => api<Build[]>("/protocols/builds") });
   const [topic, setTopic] = useState("");
   const [error, setError] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -91,33 +166,39 @@ export function Research() {
   };
 
   const all = proposals.data ?? [];
-  const waiting = all.filter((p) => p.status === "waiting");
+  const openBuilds = builds.data ?? [];
+  const inBuild = new Set(openBuilds.map((b) => b.build_id));
+  const waiting = all.filter((p) => p.status === "waiting" && !(p.build_id && inBuild.has(p.build_id)));
   const done = all.filter((p) => p.status === "done").reverse();
 
   return (
     <div className="page">
-      <PageHead title="Research" sub="Searches go out only with your OK, word for word. What comes back is shelved for your answers and protocols." />
+      <PageHead title="Searches" back={{ to: "/library", label: "Library" }}
+        sub="Searches go out only with your OK, word for word. What comes back is added to your library for answers and protocols." />
       <form className="ask-bar" onSubmit={propose}>
         <input className="input" placeholder="A topic to research, like “berberine insulin resistance”" aria-label="Topic to research"
           value={topic} onChange={(e) => setTopic(e.target.value)} />
-        <button className="btn btn-primary" disabled={!topic.trim()}>Prepare search</button>
+        <button className="btn btn-filled" disabled={!topic.trim()}>Prepare search</button>
       </form>
       <ErrorText error={error || proposals.error} />
 
-      <section className="group">
-        <h2 className="group-title">Waiting for your OK</h2>
-        {proposals.isPending ? <Working label="Loading" />
-          : waiting.length === 0 ? <div className="card card-pad muted">Nothing waiting.</div>
-          : <SearchApproval proposals={waiting} />}
-      </section>
-      {waiting.some((p) => p.build_id) && (
-        <Banner tone="info">Searches made for a protocol are written up from that protocol's page after they run.</Banner>
+      {openBuilds.map((b) => (
+        <BuildGroup key={b.build_id} build={b} proposals={all.filter((p) => p.build_id === b.build_id && p.status === "waiting")} />
+      ))}
+
+      {(proposals.isPending || waiting.length > 0 || openBuilds.length === 0) && (
+        <section className="group">
+          <h2 className="group-title">Waiting for your OK</h2>
+          {proposals.isPending ? <Working label="Loading" />
+            : waiting.length === 0 ? <div className="card card-pad muted">Nothing waiting.</div>
+            : <SearchApproval proposals={waiting} />}
+        </section>
       )}
 
       <section className="group">
-        <h2 className="group-title">Past searches</h2>
+        <h2 className="group-title">Sent searches: the exact words that left this computer</h2>
         {done.length === 0 ? (
-          <EmptyState icon={<Search size={40} />} title="No searches yet">Approved searches and what they found appear here.</EmptyState>
+          <div className="card"><EmptyState icon={<Search size={40} />} title="Nothing sent yet">Searches you send, and what they found, are listed here.</EmptyState></div>
         ) : (
           <div className="card list">
             {done.map((p) => {
@@ -127,15 +208,15 @@ export function Research() {
                 <div key={p.id} className="list-block">
                   <button className="list-row link-row" onClick={() => setOpen(isOpen ? null : p.id)} aria-expanded={isOpen}>
                     <span className="row-main"><span className="query">“{p.query}”</span>
-                      <span className="row-sub">{when(p.created_at)} · {found} found</span></span>
-                    {isOpen ? <ChevronDown size={16} className="chev" /> : <ChevronRight size={16} className="chev" />}
+                      <span className="row-sub">Sent {when(p.created_at)} · {found} found</span></span>
+                    {isOpen ? <ChevronDown size={18} className="chev" aria-hidden /> : <ChevronRight size={18} className="chev" aria-hidden />}
                   </button>
                   {isOpen && (
                     <div className="results">
                       {Object.entries(p.results ?? {}).map(([source, r]) => (
-                        <div key={source} className="result-source">
+                        <div key={source}>
                           <b>{source}</b>{" "}
-                          {r.status === "ok" ? <span className="muted small">{r.titles.length} found</span> : <span className="small text-attention">{r.reason}</span>}
+                          {r.status === "ok" ? <span className="muted footnote">{r.titles.length} found</span> : <span className="footnote text-attention">{r.reason}</span>}
                           {r.titles.length > 0 && <ul>{r.titles.map((t, i) => <li key={i}>{t}</li>)}</ul>}
                         </div>
                       ))}

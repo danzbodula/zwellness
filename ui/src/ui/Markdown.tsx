@@ -15,8 +15,8 @@ function blocks(text: string): ReactNode[] {
     const heading = /^(#{1,4})\s+(.*)$/.exec(line);
     if (!line.trim()) { i++; continue; }
     if (heading) {
-      const level = Math.min(heading[1].length + 1, 5);
-      const Tag = `h${level}` as "h2";
+      // "#" and "##" are both section titles here: the page heading already holds the title.
+      const Tag = (heading[1].length <= 2 ? "h2" : "h3") as "h2";
       out.push(<Tag key={i}>{inline(heading[2])}</Tag>);
       i++;
       continue;

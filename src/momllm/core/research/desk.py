@@ -62,6 +62,11 @@ class ResearchDesk:
             raise NotAllowed(f"These sources are switched off in your settings: {', '.join(off)}.")
         if not chosen:
             raise NotAllowed("Every source is switched off in your settings.")
+        if build_id is None:
+            # The same words already waiting for her OK are shown once, not twice.
+            for waiting in self.list("waiting"):
+                if waiting["build_id"] is None and waiting["query"] == cleaned and set(waiting["sources"]) == set(chosen):
+                    return waiting
         proposal_id = f"q-{secrets.token_hex(6)}"
         with closing(self._connect()) as db, db:
             db.execute(
@@ -101,6 +106,15 @@ class ResearchDesk:
             raise NotAllowed("That search has already been handled.")
         with closing(self._connect()) as db, db:
             db.execute("update proposals set status = 'approved' where id = ?", (proposal_id,))
+        return self.get(proposal_id)
+
+    def dismiss(self, proposal_id: str) -> dict:
+        """Her "Don't send". The search is kept, marked dismissed, so the record shows it was never sent."""
+        proposal = self.get(proposal_id)
+        if proposal["status"] != "waiting":
+            raise NotAllowed("That search has already been handled.")
+        with closing(self._connect()) as db, db:
+            db.execute("update proposals set status = 'dismissed' where id = ?", (proposal_id,))
         return self.get(proposal_id)
 
     def run(self, proposal_id: str) -> dict:

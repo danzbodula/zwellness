@@ -171,6 +171,11 @@ class Settings(BaseModel):
         return self.notes_dir / ".memory" / "corrections.sqlite"
 
     @property
+    def chats_path(self) -> Path:
+        """Inside patient-notes, because a question may mention a client."""
+        return self.notes_dir / ".chats" / "chats.sqlite"
+
+    @property
     def site_index_path(self) -> Path:
         return self.data_root / "index" / "sites.sqlite"
 

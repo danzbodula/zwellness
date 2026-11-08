@@ -57,6 +57,7 @@ class LabRecord(BaseModel):
     status: str = "extracted"
     created_at: str
     context: str = ""
+    client: str = ""  # a name or initials she gives, kept only here
     values: list[LabValue] = Field(default_factory=list)
     interpretation: str = ""
     safety_note: str = ""
@@ -129,7 +130,7 @@ class LabDesk:
         (self.root / record.id / "record.json").write_text(record.model_dump_json(indent=2), encoding="utf-8")
         return record
 
-    def submit(self, text: str | None = None, path: str | None = None, context: str = "") -> LabRecord:
+    def submit(self, text: str | None = None, path: str | None = None, context: str = "", client: str = "") -> LabRecord:
         """Stores the source, then extracts values for her to review."""
         if not self.settings.environment.hardening_passed:
             raise NotAllowed("Real labs can't be added until the security checklist is finished.")
@@ -138,6 +139,7 @@ class LabDesk:
             id=f"l-{secrets.token_hex(6)}",
             created_at=datetime.now(UTC).isoformat(timespec="seconds"),
             context=context,
+            client=client.strip(),
         )
         folder = self.root / record.id
         folder.mkdir()

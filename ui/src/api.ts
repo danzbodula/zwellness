@@ -84,18 +84,18 @@ export type ProtocolSummary = {
 export type ProtocolDetail = ProtocolSummary & { article: string; file: string; versions: number[]; is_draft: boolean };
 
 export type Proposal = {
-  id: string; query: string; sources: string[]; build_id: string | null; status: "waiting" | "approved" | "done";
+  id: string; query: string; sources: string[]; build_id: string | null; status: "waiting" | "approved" | "done" | "dismissed";
   created_at: string; results: Record<string, { status: string; reason?: string; titles: string[] }> | null;
 };
 export type Plan = { build_id: string; proposals: Proposal[] };
 
 export type LabValue = { name: string; value: string; unit: string; reference_range: string; position: string; in_source: boolean };
 export type LabRecord = {
-  id: string; status: string; created_at: string; context: string; values: LabValue[]; interpretation: string;
+  id: string; status: string; created_at: string; context: string; client: string; values: LabValue[]; interpretation: string;
   safety_note: string; notice: string; citations: Citation[]; flags: string[]; research_suggestions: string[];
   corrections_applied: string[];
 };
-export type LabListItem = { id: string; status: string; created_at: string };
+export type LabListItem = { id: string; status: string; created_at: string; context: string; client: string };
 
 export type Correction = { id: string; topic: string; wrong: string; correct: string; protocol: string | null; created_at: string };
 
@@ -117,3 +117,7 @@ export type Book = {
   file: string; title: string; format: string; pages: number; chunks: number; status: string;
   error: string | null; shelf: string; source: string; evidence: string; url: string;
 };
+
+export type ChatSummary = { id: string; title: string; updated_at: string };
+export type ChatTurn = { id: string; question: string; answer: Answer; created_at: string };
+export type Chat = ChatSummary & { created_at: string; turns: ChatTurn[] };

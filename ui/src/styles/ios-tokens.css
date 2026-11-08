@@ -1,0 +1,164 @@
+/* iOS design tokens (HIG, iOS 26 values; fetched 2026-10-12).
+   † marks UIKit defaults not printed on the HIG Color page.
+   Usage: copy into the app and only ever reference var(--…) in components. */
+
+:root {
+  color-scheme: light dark;
+
+  /* System colors: light */
+  --ios-red: rgb(255 56 60);
+  --ios-orange: rgb(255 141 40);
+  --ios-yellow: rgb(255 204 0);
+  --ios-green: rgb(52 199 89);
+  --ios-mint: rgb(0 200 179);
+  --ios-teal: rgb(0 195 208);
+  --ios-cyan: rgb(0 192 232);
+  --ios-blue: rgb(0 136 255);
+  --ios-indigo: rgb(97 85 245);
+  --ios-purple: rgb(203 48 224);
+  --ios-pink: rgb(255 45 85);
+  --ios-brown: rgb(172 127 94);
+
+  --ios-gray: rgb(142 142 147);
+  --ios-gray2: rgb(174 174 178);
+  --ios-gray3: rgb(199 199 204);
+  --ios-gray4: rgb(209 209 214);
+  --ios-gray5: rgb(229 229 234);
+  --ios-gray6: rgb(242 242 247);
+
+  /* Semantic: backgrounds † */
+  --bg: #ffffff;                       /* systemBackground */
+  --bg-2: #f2f2f7;                     /* secondarySystemBackground */
+  --bg-3: #ffffff;                     /* tertiarySystemBackground */
+  --bg-grouped: #f2f2f7;               /* systemGroupedBackground */
+  --bg-grouped-2: #ffffff;             /* secondarySystemGroupedBackground (cards) */
+  --bg-grouped-3: #f2f2f7;             /* tertiarySystemGroupedBackground */
+
+  /* Semantic: labels † */
+  --label: #000000;
+  --label-2: rgb(60 60 67 / 0.6);
+  --label-3: rgb(60 60 67 / 0.3);
+  --label-4: rgb(60 60 67 / 0.18);
+  --placeholder: rgb(60 60 67 / 0.3);
+
+  /* Semantic: separators and fills † */
+  --separator: rgb(60 60 67 / 0.29);
+  --separator-opaque: #c6c6c8;
+  --fill: rgb(120 120 128 / 0.2);
+  --fill-2: rgb(120 120 128 / 0.16);
+  --fill-3: rgb(118 118 128 / 0.12);
+  --fill-4: rgb(116 116 128 / 0.08);
+
+  /* App roles: one tint, status colors with a single meaning each */
+  --tint: var(--ios-blue);
+  --on-tint: #ffffff;
+  --status-ok: var(--ios-green);
+  --status-attention: var(--ios-orange);
+  --status-failed: var(--ios-red);
+  --status-progress: var(--ios-yellow);
+  --destructive: var(--ios-red);
+
+  /* Materials (Liquid Glass approximation): control layer only */
+  --material-bar: rgb(249 249 249 / 0.78);
+  --material-blur: saturate(180%) blur(20px);
+
+  /* Type: Dynamic Type "Large" scale, rem-based so browser text size scales it */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  --text-large-title: 2.125rem; --lh-large-title: 2.5625rem;   /* 34/41 */
+  --text-title1: 1.75rem;       --lh-title1: 2.125rem;         /* 28/34 */
+  --text-title2: 1.375rem;      --lh-title2: 1.75rem;          /* 22/28 */
+  --text-title3: 1.25rem;       --lh-title3: 1.5625rem;        /* 20/25 */
+  --text-headline: 1.0625rem;   --lh-headline: 1.375rem;       /* 17/22 semibold */
+  --text-body: 1.0625rem;       --lh-body: 1.375rem;           /* 17/22 */
+  --text-callout: 1rem;         --lh-callout: 1.3125rem;       /* 16/21 */
+  --text-subhead: 0.9375rem;    --lh-subhead: 1.25rem;         /* 15/20 */
+  --text-footnote: 0.8125rem;   --lh-footnote: 1.125rem;       /* 13/18 */
+  --text-caption1: 0.75rem;     --lh-caption1: 1rem;           /* 12/16 */
+  --text-caption2: 0.6875rem;   --lh-caption2: 0.8125rem;      /* 11/13: the minimum */
+
+  /* Spacing (8-pt grid), radii, targets, motion */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px;
+  --radius-card: 10px; --radius-control: 12px; --radius-sheet: 14px;
+  --hit: 44px; --hit-min: 28px; --row-min: 44px;
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-fast: 180ms; --dur: 300ms;
+  --shadow-raised: 0 1px 3px rgb(0 0 0 / 0.12), 0 1px 1px rgb(0 0 0 / 0.04);
+}
+
+/* Dark appearance */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ios-red: rgb(255 66 69);
+    --ios-orange: rgb(255 146 48);
+    --ios-yellow: rgb(255 214 0);
+    --ios-green: rgb(48 209 88);
+    --ios-mint: rgb(0 218 195);
+    --ios-teal: rgb(0 210 224);
+    --ios-cyan: rgb(60 211 254);
+    --ios-blue: rgb(0 145 255);
+    --ios-indigo: rgb(109 124 255);
+    --ios-purple: rgb(219 52 242);
+    --ios-pink: rgb(255 55 95);
+    --ios-brown: rgb(183 138 102);
+    --ios-gray2: rgb(99 99 102);
+    --ios-gray3: rgb(72 72 74);
+    --ios-gray4: rgb(58 58 60);
+    --ios-gray5: rgb(44 44 46);
+    --ios-gray6: rgb(28 28 30);
+    --bg: #000000; --bg-2: #1c1c1e; --bg-3: #2c2c2e;
+    --bg-grouped: #000000; --bg-grouped-2: #1c1c1e; --bg-grouped-3: #2c2c2e;
+    --label: #ffffff;
+    --label-2: rgb(235 235 245 / 0.6);
+    --label-3: rgb(235 235 245 / 0.3);
+    --label-4: rgb(235 235 245 / 0.16);
+    --placeholder: rgb(235 235 245 / 0.3);
+    --separator: rgb(84 84 88 / 0.6);
+    --separator-opaque: #38383a;
+    --fill: rgb(120 120 128 / 0.36);
+    --fill-2: rgb(120 120 128 / 0.32);
+    --fill-3: rgb(118 118 128 / 0.24);
+    --fill-4: rgb(118 118 128 / 0.18);
+    --material-bar: rgb(29 29 31 / 0.78);
+    --shadow-raised: 0 1px 3px rgb(0 0 0 / 0.5);
+  }
+}
+/* Mirror the dark block under :root[data-theme="dark"] if the app offers a manual toggle. */
+
+/* Increased contrast */
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ios-red: rgb(255 97 101);
+    --ios-orange: rgb(255 160 86);
+    --ios-yellow: rgb(254 223 67);
+    --ios-green: rgb(74 217 104);
+    --ios-blue: rgb(92 184 255);
+    --ios-indigo: rgb(167 170 255);
+    --ios-gray: rgb(174 174 178);
+    --label-2: rgb(235 235 245 / 0.8);
+    --separator: rgb(84 84 88 / 0.9);
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --ios-red: rgb(233 21 45);
+    --ios-orange: rgb(197 83 0);
+    --ios-yellow: rgb(161 106 0);
+    --ios-green: rgb(0 137 50);
+    --ios-blue: rgb(30 110 244);
+    --ios-indigo: rgb(86 74 222);
+    --ios-gray: rgb(108 108 112);
+    --label-2: rgb(60 60 67 / 0.8);
+    --separator: rgb(60 60 67 / 0.5);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root { --material-blur: none; --material-bar: var(--bg-2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur: 1ms; --dur-fast: 1ms; }
+}

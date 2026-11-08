@@ -1,0 +1,310 @@
+/* ========================================================================
+   Claude Design System — CSS Variables  (v0.2 — official-aligned)
+   Paper · Ink · Rust
+   Token values sourced from computed styles on anthropic.com + claude.com
+   (Apr 2026). Naming kept 1:1 to the official swatches where feasible.
+   ======================================================================== */
+
+:root {
+  /* ---------- Backgrounds (ivory / gray ladder) ---------- */
+  --bg:              #FAF9F5;   /* official: ivory-light / gray-050 · primary paper */
+  --bg-tint-1:       #F5F4ED;   /* official: gray-100 · subtle alt section */
+  --bg-tint-2:       #F0EEE6;   /* official: ivory-medium / gray-150 */
+  --bg-soft:         #F0EEE6;   /* official: ivory-medium · secondary panel */
+  --bg-elevated:     #E8E6DC;   /* official: ivory-dark / gray-200 · cards */
+  --bg-code:         #F0EEE6;   /* code block — deeper than body */
+
+  /* ---------- Text (slate / gray ladder) ---------- */
+  --ink:             #141413;   /* official: slate-dark / gray-950 · headings */
+  --ink-soft:        #1F1E1D;   /* official: gray-850 */
+  --text:            #3D3D3A;   /* official: slate-medium / gray-700 · body */
+  --text-soft:       #4D4C48;   /* official: gray-650 */
+  --muted:           #5E5D59;   /* official: slate-light / gray-600 · AA compliant */
+  --muted-soft:      #73726C;   /* official: gray-550 · decorative text */
+  --disabled:        #B0AEA5;   /* official: gray-400 / cloud-medium */
+
+  /* ---------- Borders ---------- */
+  --border:          #E8E6DC;   /* official: ivory-dark / gray-200 */
+  --border-hover:    #DEDCD1;   /* official: gray-250 */
+  --border-strong:   #D1CFC5;   /* official: gray-300 / cloud-light */
+  --divider:         #E8E6DC;
+  --border-faded:    rgba(20, 20, 19, 0.1);   /* official: slate-faded-10 */
+  --border-faded-2:  rgba(20, 20, 19, 0.2);   /* official: slate-faded-20 */
+
+  /* ---------- Accent (clay = rust) ---------- */
+  --accent:          #D97757;   /* official: swatch--clay · primary rust accent */
+  --accent-hover:    #C96442;   /* official: swatch--clay-interactive · button/link hover */
+  --accent-text:     #C6613F;   /* official: swatch--accent · text-safe on ivory (AA) */
+  --accent-text-hover: #B35535;
+  --accent-soft:     #EBC9B7;   /* official: swatch--peach · soft bg wash */
+  --accent-softer:   #F0D6C6;
+  --accent-bg:       rgba(217, 119, 87, 0.08);
+  --accent-border:   rgba(217, 119, 87, 0.25);
+
+  /* ---------- Full gray ladder (claude.com, 20 steps) ----------
+     Use for product-mode UI / dashboards / settings panes. */
+  --gray-000: #FFFFFF;
+  --gray-050: #FAF9F5;
+  --gray-100: #F5F4ED;
+  --gray-150: #F0EEE6;
+  --gray-200: #E8E6DC;
+  --gray-250: #DEDCD1;
+  --gray-300: #D1CFC5;
+  --gray-350: #C2C0B6;
+  --gray-400: #B0AEA5;
+  --gray-450: #9C9A92;
+  --gray-500: #87867F;
+  --gray-550: #73726C;
+  --gray-600: #5E5D59;
+  --gray-650: #4D4C48;
+  --gray-700: #3D3D3A;
+  --gray-750: #30302E;
+  --gray-800: #262624;
+  --gray-850: #1F1E1D;
+  --gray-900: #1A1918;
+  --gray-950: #141413;
+  --gray-1000:#000000;
+
+  /* ---------- Secondary brand swatches (editorial / illustration) ----------
+     Sourced from anthropic.com + claude.com. Warm, muted, from nature.
+     Use sparingly as illustration backgrounds, tag colors, data-viz accents. */
+  --swatch-olive:    #788C5D;
+  --swatch-cactus:   #BCD1CA;
+  --swatch-mineral:  #629987;
+  --swatch-sky:      #6A9BCC;
+  --swatch-heather:  #CBCADB;
+  --swatch-plum:     #827DBD;
+  --swatch-fig:      #C46686;
+  --swatch-coral:    #EBCECE;
+  --swatch-peach:    #EBC9B7;
+  --swatch-oat:      #E3DACC;
+  --swatch-kraft:    #D4A27F;
+  --swatch-manilla:  #EBDBBC;
+  --swatch-clay:     #D97757;   /* alias for --accent */
+
+  /* ---------- Semantic (mapped to official swatches) ---------- */
+  --success:         #788C5D;   /* olive */
+  --success-bg:      rgba(120, 140, 93, 0.10);
+  --warning:         #D4A27F;   /* kraft */
+  --warning-bg:      rgba(212, 162, 127, 0.12);
+  --danger:          #B53333;   /* official error-text from claude.com */
+  --danger-bg:       rgba(181, 51, 51, 0.08);
+  --info:            #6A9BCC;   /* sky */
+  --info-bg:         rgba(106, 155, 204, 0.10);
+
+  /* ---------- Interaction ---------- */
+  --selection-bg:    color-mix(in srgb, var(--accent) 50%, transparent);
+  --focus-ring:      rgba(217, 119, 87, 0.5);
+  --link:            #141413;   /* links inherit ink, underline on hover */
+  --link-hover:      #C6613F;
+  --mark-bg:         var(--swatch-manilla);
+
+  /* ---------- Typography ----------
+     Official first (Anthropic Serif/Sans/Mono — their self-hosted webfonts,
+     falls back gracefully if the Anthropic CDN is unreachable). */
+  --font-display:    "Anthropic Serif", "Tiempos Headline", "Tiempos Text",
+                     "Fraunces", "Instrument Serif", "Source Serif 4",
+                     Georgia, serif;
+  --font-body:       "Anthropic Sans", "Styrene B", "Styrene A",
+                     "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
+                     "PingFang SC", "Source Han Sans SC", "Noto Sans", sans-serif;
+  --font-mono:       "Anthropic Mono", "Söhne Mono", "JetBrains Mono",
+                     "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-logographic:"Noto Sans", "PingFang SC", "Source Han Sans SC",
+                     "Microsoft YaHei", sans-serif;  /* CJK adapter */
+
+  /* Font sizes (px) */
+  --fs-12: 12px; --fs-14: 14px; --fs-16: 16px; --fs-18: 18px;
+  --fs-20: 20px; --fs-22: 22px; --fs-24: 24px; --fs-28: 28px;
+  --fs-32: 32px; --fs-42: 42px; --fs-56: 56px; --fs-72: 72px;
+  --fs-96: 96px; --fs-120: 120px; --fs-160: 160px; --fs-200: 200px;
+  --fs-240: 240px;
+
+  /* ---------- Spacing (8px baseline) ---------- */
+  --s-1:   4px;  --s-2:   8px;  --s-3:  12px;  --s-4:  16px;
+  --s-5:  24px;  --s-6:  32px;  --s-7:  48px;  --s-8:  64px;
+  --s-9:  96px;  --s-10: 128px; --s-11: 160px; --s-12: 200px;
+
+  /* ---------- Radii ---------- */
+  --radius-sm:  4px;
+  --radius:     6px;
+  --radius-md:  8px;
+  --radius-lg: 10px;
+  --radius-pill: 100vw;  /* only for dots / true pills */
+
+  /* ---------- Motion ---------- */
+  --ease-expo:     cubic-bezier(0.16, 1, 0.3, 1);   /* signature */
+  --ease-quart:    cubic-bezier(0.23, 1, 0.32, 1);  /* power4.out */
+  --ease-cubic:    cubic-bezier(0.33, 1, 0.68, 1);  /* power3.out */
+  --ease-quad:     cubic-bezier(0.39, 1, 0.74, 1);  /* power2.out */
+  --ease-in-out:   cubic-bezier(0.65, 0, 0.35, 1);
+
+  --dur-instant: 0.1s;
+  --dur-fast:    0.15s;
+  --dur-base:    0.3s;
+  --dur-medium:  0.5s;
+  --dur-slow:    0.8s;
+
+  /* ---------- Content widths ---------- */
+  --w-prose:    680px;
+  --w-wide:    1080px;
+  --w-screen:  1440px;
+}
+
+/* ========================================================================
+   Dark mode — aligned to claude.com product pages (dark-first)
+   gray-900 is the real product bg, not gray-950 black.
+   ======================================================================== */
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:              #1A1918;   /* official: gray-900 */
+    --bg-tint-1:       #1F1E1D;   /* official: gray-850 */
+    --bg-tint-2:       #141413;   /* official: gray-950 */
+    --bg-soft:         #262624;   /* official: gray-800 */
+    --bg-elevated:     #30302E;   /* official: gray-750 */
+    --bg-code:         #141413;
+
+    --ink:             #FAF9F5;   /* gray-050 */
+    --ink-soft:        #E8E6DC;   /* gray-200 */
+    --text:            #B0AEA5;   /* gray-400 / cloud-medium · AA on gray-900 */
+    --text-soft:       #9C9A92;   /* gray-450 */
+    --muted:           #87867F;   /* gray-500 / cloud-dark */
+    --muted-soft:      #73726C;   /* gray-550 */
+    --disabled:        #4D4C48;
+
+    --border:          #3D3D3A;   /* gray-700 */
+    --border-hover:    #4D4C48;   /* gray-650 */
+    --border-strong:   #5E5D59;   /* gray-600 */
+    --divider:         #30302E;
+
+    --accent:          #D97757;   /* clay — same as light, ample contrast on gray-900 */
+    --accent-hover:    #E08B6D;
+    --accent-text:     #E08B6D;   /* AA on dark */
+    --accent-text-hover:#F09C82;
+    --accent-soft:     #4A3428;   /* dark peach wash for illustration bg */
+    --accent-bg:       rgba(217, 119, 87, 0.12);
+    --accent-border:   rgba(217, 119, 87, 0.3);
+
+    --selection-bg:    color-mix(in srgb, var(--accent) 50%, transparent);
+    --link:            var(--ink);
+    --link-hover:      #E08B6D;
+    --mark-bg:         #4A3428;
+  }
+}
+
+/* ========================================================================
+   Base resets for Claude aesthetic
+   ======================================================================== */
+
+* { box-sizing: border-box; }
+*::selection { background: var(--selection-bg); color: var(--ink); }
+
+html { font-size: 16px; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.6;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+  color: var(--ink);
+  font-weight: 400;   /* editorial default — override to 700 for product/news style */
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+a {
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: 1px solid var(--border);
+  transition: border-color var(--dur-fast) var(--ease-quad);
+}
+a:hover { border-bottom-color: var(--accent); }
+
+em, i { font-style: italic; color: var(--ink); }
+strong, b { font-weight: 600; color: var(--ink); }
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+}
+
+pre {
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 20px 24px;
+  overflow-x: auto;
+  line-height: 1.6;
+}
+pre code { background: none; border: none; padding: 0; }
+
+hr {
+  border: 0;
+  height: 1px;
+  background: var(--divider);
+  margin: var(--s-7) 0;
+}
+
+img { max-width: 100%; height: auto; display: block; }
+
+::marker { color: var(--accent); }
+
+input, textarea, select, button {
+  font-family: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* ========================================================================
+   Utility classes
+   ======================================================================== */
+
+.tabular    { font-variant-numeric: tabular-nums lining-nums; }
+.oldstyle   { font-variant-numeric: oldstyle-nums proportional-nums; }
+.display    { font-family: var(--font-display); }
+.mono       { font-family: var(--font-mono); }
+.muted      { color: var(--muted); }
+.accent     { color: var(--accent-text); }
+
+/* Product-mode heading (news / claude-code style): heavy sans h1 */
+.heading-product {
+  font-family: var(--font-body);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Editorial-mode heading (homepage / essays): light serif h1 */
+.heading-editorial {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.03em;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

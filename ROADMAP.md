@@ -326,6 +326,9 @@ Requirements:
 
 - [x] Build every screen: sign-in, Home, Ask, Notes with side-by-side review, Labs, Protocols, Research, Sources, Memory, Books, Settings.
 - [x] Check each screen against the practice data in light, dark and narrow windows, and ask a question end to end.
+- [x] Refit to the z-wellness-design skill (Z Studio's design system in sage), and make it chat-centred as Z Studio is: a greeting with updates and suggestions, kept chats in Recents, follow-up questions (D25).
+- [x] Slim the navigation to 5 places, after a slimming critic.
+- [ ] Pass both critics (usefulness, design) at 9 or more. See `ui\critique\`.
 - [ ] Upload a lab PDF or a book from the Mac. Today labs are pasted as text, and books are added by a path on the PC.
 - [ ] Start the backend when her account logs in.
 - [ ] She tries it on her Mac, and the developer collects what's confusing.

@@ -4,6 +4,7 @@ import re
 
 from momllm.config import Settings
 from momllm.core.agent import Agent
+from momllm.core.chats import tidy_title
 from momllm.core.claims import cited_numbers, strip_citations
 from momllm.core.library import Library, Passage
 from momllm.core.llm import ModelClient
@@ -13,6 +14,8 @@ from momllm.core.terms import query_terms
 from momllm.core.tools import LocalTools, source_of
 
 NOT_COVERED = "Your library doesn't cover this. This is a general answer, not checked against your sources."
+FOLLOW_UP_WORDS = 4  # fewer meaningful words than this, and a question is searched with the one before it
+EARLIER_ANSWER_CHARS = 1500  # each earlier answer is cut to this, to keep prompts near 8K tokens
 SAFETY_HEADING = re.compile(r"^[#*\s]*safety and evidence", re.IGNORECASE | re.MULTILINE)
 SAFETY_LINE = re.compile(r"^[#*\s]*safety and evidence[\s:*]*$", re.IGNORECASE)
 RULE = re.compile(r"^\s*([*_-])\1{2,}\s*$")
@@ -77,17 +80,44 @@ class Answerer:
         self.library = library
         self.protocols = protocols
         self.memory = memory
+        self.models = models
         self.agent = Agent(models, settings.agent.max_steps)
 
-    def ask(self, question: str) -> dict:
+    def title(self, question: str) -> str:
+        """Names a chat from its first question, in three to six words, as Claude does."""
+        messages = [
+            {"role": "system", "content": self.settings.prompt("chat_title")},
+            {"role": "user", "content": f"<question>\n{question}\n</question>"},
+        ]
+        try:
+            name = tidy_title(self.models.chat(messages, max_tokens=20, temperature=0.2))
+        except Exception:  # a name isn't worth failing the answer for; the words of the question stand in
+            name = ""
+        if not name or len(name.split()) > 8:
+            name = tidy_title(" ".join(question.split()[:6]))
+        return name
+
+    def ask(self, question: str, history: list[dict] | None = None) -> dict:
+        """Answers one question. `history` holds the chat's earlier turns, so a follow-up keeps its thread."""
+        history = history or []
         tools = LocalTools(self.library, self.protocols, allow_save=True)
-        found = tools.fp_search(question)  # always search first, so grounding doesn't depend on the model
-        corrections = self.memory.relevant(question)
+        # A short follow-up ("and the dose?") is searched together with the question before it.
+        query = question
+        if history and len(query_terms(question)) < FOLLOW_UP_WORDS:
+            query = f"{history[-1]['question']} {question}"
+        found = tools.fp_search(query)  # always search first, so grounding doesn't depend on the model
+        corrections = self.memory.relevant(query)
         instructions = self.settings.prompt("grounded" if tools.covered else "general")
         system = "\n\n".join(filter(None, [self.settings.prompt("system"), instructions, corrections_block(corrections)]))
         user = f"{found}\n\nQuestion: {question}" if tools.covered else f"Question: {question}"
+        earlier = []
+        for turn in history:
+            earlier += [
+                {"role": "user", "content": f"Question: {turn['question']}"},
+                {"role": "assistant", "content": turn["answer"][:EARLIER_ANSWER_CHARS]},
+            ]
 
-        reply = self.agent.run([{"role": "system", "content": system}, {"role": "user", "content": user}], tools)
+        reply = self.agent.run([{"role": "system", "content": system}, *earlier, {"role": "user", "content": user}], tools)
         if not tools.covered:
             reply = strip_citations(reply)
         answer, safety_note = split_safety_note(reply)

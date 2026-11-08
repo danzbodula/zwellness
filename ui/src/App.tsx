@@ -1,17 +1,18 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { NavLink, Route, Routes } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BookOpenText, Brain, FlaskConical, House, Library, MessageCircle, NotebookPen, Search, Settings as SettingsIcon,
-  SlidersHorizontal, WifiOff,
+  BookOpenText, FlaskConical, Library as LibraryIcon, MessageCircle, NotebookPen, Plus, Search, Settings as SettingsIcon, WifiOff,
+  type LucideIcon,
 } from "lucide-react";
 import { api, ApiError, message, post, SIGNED_OUT, type Status } from "./api";
 import { EmptyState, ErrorText } from "./ui/kit";
-import { Home } from "./screens/Home";
-import { Ask } from "./screens/Ask";
+import { ChatPage, Home } from "./screens/Ask";
+import { ChatsPage, SidebarRecents } from "./screens/Chats";
 import { NoteReview, Notes } from "./screens/Notes";
 import { LabDetail, Labs } from "./screens/Labs";
 import { ProtocolPage, Protocols } from "./screens/Protocols";
+import { Library, LIBRARY_PATHS } from "./screens/Library";
 import { Research } from "./screens/Research";
 import { Sources } from "./screens/Sources";
 import { Memory } from "./screens/Memory";
@@ -36,13 +37,13 @@ export function App() {
   if (needsSignIn) {
     return <SignIn onDone={() => { setSignedOut(false); queries.clear(); status.refetch(); }} />;
   }
-  if (status.isPending) return <div className="splash"><img src="./leaf.svg" alt="" className="working-leaf" /></div>;
+  if (status.isPending) return <div className="splash" aria-busy="true"><img src="./leaf.svg" alt="" width={48} height={48} /></div>;
   if (status.isError) {
     return (
       <div className="splash">
-        <EmptyState icon={<WifiOff size={44} />} title="Can't reach Z Wellness"
-          action={<button className="btn btn-primary" onClick={() => status.refetch()}>Try again</button>}>
-          Check that the PC is on and Z Wellness is running. On the Mac, keep the connect window open.
+        <EmptyState icon={<WifiOff size={40} />} title="Can't reach Z Wellness"
+          action={<button className="btn btn-filled" onClick={() => status.refetch()}>Try again</button>}>
+          Check that the computer it runs on is switched on. On the Mac, keep the connect window open.
         </EmptyState>
       </div>
     );
@@ -50,56 +51,79 @@ export function App() {
   return <Shell status={status.data} />;
 }
 
-function Shell({ status }: { status: Status }) {
-  const waitingNotes = status.notes.transcribed ?? 0;
-  const protocolsWaiting = status.protocols.drafts + status.protocols.due_for_research;
-  const nav = [
-    { to: "/", label: "Home", icon: House, end: true },
-    { to: "/ask", label: "Ask", icon: MessageCircle },
-    { to: "/notes", label: "Notes", icon: NotebookPen, count: waitingNotes },
+type Section = { to: string; label: string; icon: LucideIcon; end?: boolean; count?: number; also?: string[] };
+
+/** Five places, everything else one tap away inside Library. */
+function sections(status: Status): Section[] {
+  return [
+    { to: "/", label: "Ask", icon: MessageCircle, end: true, also: ["/chat"] },
+    { to: "/notes", label: "Notes", icon: NotebookPen, count: status.notes.transcribed ?? 0 },
     { to: "/labs", label: "Labs", icon: FlaskConical },
-    { to: "/protocols", label: "Protocols", icon: BookOpenText, count: protocolsWaiting },
-    { to: "/research", label: "Research", icon: Search, count: status.searches_waiting },
-    { to: "/sources", label: "Sources", icon: SlidersHorizontal },
-    { to: "/memory", label: "Memory", icon: Brain },
-    { to: "/books", label: "Books", icon: Library },
-    { to: "/settings", label: "Settings", icon: SettingsIcon },
+    { to: "/protocols", label: "Protocols", icon: BookOpenText, count: status.protocols.drafts + status.protocols.due_for_research },
+    { to: "/library", label: "Library", icon: LibraryIcon, count: status.searches_waiting, also: LIBRARY_PATHS },
   ];
+}
+
+function Shell({ status }: { status: Status }) {
+  const location = useLocation();
+  const nav = useNavigate();
+  const all = sections(status);
+  // A new screen opens at its top, never at the last screen's scroll position.
+  useEffect(() => { document.getElementById("main")?.scrollTo({ top: 0 }); }, [location.pathname]);
+  const isOn = (s: Section, active: boolean) => active || !!s.also?.some((p) => location.pathname.startsWith(p));
+  const link = (s: Section, className: string, size: number) => (
+    <NavLink to={s.to} end={s.end} className={({ isActive }) => `${className} ${isOn(s, isActive) ? "on" : ""}`}>
+      <s.icon size={size} aria-hidden />
+      <span className="nav-label">{s.label}</span>
+      {!!s.count && <span className="nav-count" aria-label={`${s.count} waiting`}>{s.count}</span>}
+    </NavLink>
+  );
   return (
     <div className="shell">
       <nav className="sidebar" aria-label="Z Wellness">
-        <div className="brand"><img src="./leaf.svg" alt="" width={28} height={28} /><span>Z Wellness</span></div>
+        <div className="brand"><img src="./leaf.svg" alt="" width={30} height={30} /><span>Z Wellness</span></div>
         <ul>
-          {nav.map(({ to, label, icon: Icon, end, count }) => (
-            <li key={to}>
-              <NavLink to={to} end={end} className={({ isActive }) => `nav-item ${isActive ? "on" : ""}`}>
-                <Icon size={18} aria-hidden />
-                <span className="nav-label">{label}</span>
-                {!!count && <span className="nav-count" aria-label={`${count} waiting`}>{count}</span>}
-              </NavLink>
+          {all.map((s) => (
+            <li key={s.to} className={s.to === "/" ? "nav-ask" : undefined}>
+              {link(s, "nav-item", 20)}
+              {s.to === "/" && <button className="icon-btn nav-new" aria-label="New chat" title="New chat"
+                onClick={() => nav("/", { state: { fresh: true } })}><Plus size={18} /></button>}
             </li>
           ))}
         </ul>
-        {status.environment === "dev" && <p className="sidebar-foot">Practice mode: fake notes and labs only</p>}
+        <SidebarRecents />
+        <div className="sidebar-foot">
+          {status.environment === "dev" && <p><b>Practice mode.</b> Made-up notes and labs only.</p>}
+          <NavLink to="/settings" className={({ isActive }) => `nav-item ${isActive ? "on" : ""}`}>
+            <SettingsIcon size={20} aria-hidden /><span className="nav-label">Settings</span>
+          </NavLink>
+        </div>
       </nav>
       <main className="main" id="main">
         <Routes>
           <Route index element={<Home status={status} />} />
-          <Route path="ask" element={<Ask />} />
+          <Route path="ask" element={<Navigate to="/" replace />} />
+          <Route path="chat/:id" element={<ChatPage />} />
+          <Route path="chats" element={<ChatsPage />} />
           <Route path="notes" element={<Notes />} />
           <Route path="notes/:id" element={<NoteReview />} />
           <Route path="labs" element={<Labs />} />
           <Route path="labs/:id" element={<LabDetail />} />
           <Route path="protocols" element={<Protocols />} />
           <Route path="protocols/:name" element={<ProtocolPage />} />
+          <Route path="library" element={<Library status={status} />} />
           <Route path="research" element={<Research />} />
           <Route path="sources" element={<Sources />} />
           <Route path="memory" element={<Memory />} />
           <Route path="books" element={<Books />} />
           <Route path="settings" element={<Settings status={status} />} />
-          <Route path="*" element={<EmptyState icon={<Search size={44} />} title="Nothing here">This page doesn't exist.</EmptyState>} />
+          <Route path="*" element={<div className="page"><EmptyState icon={<Search size={40} />} title="Nothing here"
+            action={<Link className="btn btn-filled" to="/">Go to Ask</Link>}>This page doesn't exist.</EmptyState></div>} />
         </Routes>
       </main>
+      <nav className="tabbar" aria-label="Z Wellness">
+        {all.map((s) => <span key={s.to} className="tab-wrap">{link(s, "tab", 22)}</span>)}
+      </nav>
     </div>
   );
 }
@@ -125,11 +149,12 @@ function SignIn({ onDone }: { onDone: () => void }) {
       <form className="signin-card" onSubmit={submit}>
         <img src="./leaf.svg" alt="" width={56} height={56} />
         <h1>Z Wellness</h1>
-        <p className="page-sub">Sign in to your holistic assistant.</p>
+        <p className="page-sub">Your holistic practice, kept on your own computer.</p>
         <input className="input" type="password" autoComplete="current-password" placeholder="Password" aria-label="Password"
           value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
-        <button className="btn btn-primary btn-block" disabled={busy || !password}>{busy ? "Signing in…" : "Sign in"}</button>
-        {error && <ErrorText error={error} />}
+        <button className="btn btn-filled btn-block" disabled={busy || !password}>{busy ? "Signing in…" : "Sign in"}</button>
+        <ErrorText error={error} />
+        <p className="signin-note">Notes, labs and questions never leave this computer.</p>
       </form>
     </div>
   );

@@ -84,7 +84,9 @@ def render_markdown(p: Protocol) -> str:
         for claim in section.claims:
             lines.append(f"- {clean_claim(claim.text)}")
             for citation in claim.citations:
-                link = f"[{citation.title}]({citation.url})" if citation.url else citation.title
+                # PubMed marks translated titles with [brackets], which would break the link.
+                title = citation.title.replace("[", "").replace("]", "")
+                link = f"[{title}]({citation.url})" if citation.url else title
                 lines.append(f"  - Source: {link}{_place(citation)} ({citation.evidence})")
             for flag in claim.flags:
                 lines.append(f"  - **Check:** {flag}")

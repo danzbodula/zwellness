@@ -182,3 +182,8 @@ def test_correction_applies_to_lab_interpretation(services, models):
 
 def test_corrections_are_stored_inside_the_patient_lock(services):
     assert services.settings.memory_path.is_relative_to(services.settings.notes_dir)
+
+
+def test_labs_can_carry_a_client_label(services):
+    record = services.labs.submit(text=LABS, client="  J.T.  ")
+    assert services.labs.get(record.id).client == "J.T."

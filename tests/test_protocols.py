@@ -283,3 +283,47 @@ def test_model_research_request_only_records_it(services, models, research):
     result = services.answerer.ask("Anything at all")
     assert result["research_requests"] == ["mast cell"]
     assert research.requests == []
+
+
+def test_dismissed_search_leaves_the_queue_and_is_never_sent(services, research):
+    plan = services.builder.plan("mast cell")
+    first = plan["proposals"][0]["id"]
+    services.desk.dismiss(first)
+    assert first not in [p["id"] for p in services.desk.list("waiting")]
+    assert services.desk.get(first)["status"] == "dismissed"
+    with pytest.raises(NotAllowed):
+        services.desk.claim(first)
+    assert research.requests == []
+
+
+def test_unfinished_build_stays_listed_until_written(services, models):
+    plan = shelve(services)
+    builds = services.builder.open_builds()
+    assert [b["build_id"] for b in builds] == [plan["build_id"]]
+    assert builds[0]["kind"] == "protocol" and builds[0]["done"] == 1
+    models.reply = "- Mast cell quercetin 500 mg daily was studied in adults [1]."
+    services.builder.write(plan["build_id"])
+    assert services.builder.open_builds() == []
+
+
+def test_set_aside_build_dismisses_its_searches(services):
+    plan = services.builder.plan("mast cell")
+    services.builder.set_aside(plan["build_id"])
+    assert services.builder.open_builds() == []
+    assert services.desk.list("waiting", plan["build_id"]) == []
+
+
+def test_disagreement_build_closes_when_revised(services, models):
+    plan = shelve(services)
+    models.reply = "- Mast cell quercetin 500 mg daily was studied in adults [1]."
+    name = services.builder.write(plan["build_id"]).name
+    result = services.builder.disagree(name, "lean on diet first")
+    assert any(b["build_id"] == result["build_id"] and b["kind"] == "disagree" for b in services.builder.open_builds())
+    services.builder.revise(name)
+    assert services.builder.open_builds() == []
+
+
+def test_bracketed_title_keeps_its_link_whole():
+    citation = {"title": "[Molecular mechanisms of insulin resistance].", "url": "https://pubmed.ncbi.nlm.nih.gov/1/", "evidence": "Peer-reviewed"}
+    protocol = Protocol(name="x", title="X", topic="x", sections=[Section(heading="H", claims=[Claim(text="A point [1]", citations=[citation])])])
+    assert "[Molecular mechanisms of insulin resistance.](https://pubmed.ncbi.nlm.nih.gov/1/)" in render_markdown(protocol)

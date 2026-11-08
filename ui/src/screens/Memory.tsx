@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Brain, Plus } from "lucide-react";
 import { api, del, message, put, type Correction } from "../api";
-import { EmptyState, ErrorText, PageHead, Sheet, Working, when } from "../ui/kit";
+import { EmptyState, ErrorText, Field, PageHead, Sheet, Working, when } from "../ui/kit";
 import { CorrectSheet } from "./Ask";
 
 export function Memory() {
@@ -16,25 +16,26 @@ export function Memory() {
 
   return (
     <div className="page">
-      <PageHead title="Memory" sub="Your corrections. They outrank every other source, in answers, protocols and labs."
-        actions={<button className="btn btn-primary" onClick={() => setAdding(true)}><Plus size={16} /> Add a correction</button>} />
+      <PageHead title="Your corrections" back={{ to: "/library", label: "Library" }} sub="What you've taught it. Corrections outrank every other source in answers, protocols and labs."
+        actions={<button className="btn btn-filled" onClick={() => setAdding(true)}><Plus size={18} aria-hidden /> Add a correction</button>} />
       <ErrorText error={list.error} />
       {list.isPending ? <Working label="Loading" /> : items.length === 0 ? (
-        <EmptyState icon={<Brain size={44} />} title="No corrections yet">
-          When something's wrong in an answer or protocol, choose Something's wrong. It's remembered here.
+        <EmptyState icon={<Brain size={40} />} title="No corrections yet"
+          action={<button className="btn btn-filled" onClick={() => setAdding(true)}>Add a correction</button>}>
+          When an answer or protocol gets something wrong, choose Something's wrong, and it's remembered here.
         </EmptyState>
       ) : (
         <div className="card list">
           {items.map((c) => (
-            <div key={c.id} className="list-row correction">
+            <div key={c.id} className="list-row">
               <span className="row-main">
                 <span>{c.correct}</span>
-                {c.wrong && <span className="row-sub">Instead of: <s>{c.wrong}</s></span>}
-                <span className="row-sub">{c.topic && `${c.topic} · `}{c.protocol && `protocol ${c.protocol} · `}{when(c.created_at)}</span>
+                {c.wrong && <span className="row-sub">Instead of: {c.wrong}</span>}
+                <span className="row-sub">{[c.topic, c.protocol && `protocol: ${c.protocol}`, when(c.created_at)].filter(Boolean).join(" · ")}</span>
               </span>
               <span className="row-buttons">
                 <button className="btn btn-plain" onClick={() => setEditing(c)}>Edit</button>
-                <button className="btn btn-plain btn-danger" onClick={() => setDeleting(c)}>Forget</button>
+                <button className="btn btn-destructive" onClick={() => setDeleting(c)}>Forget…</button>
               </span>
             </div>
           ))}
@@ -55,8 +56,10 @@ function EditCorrection({ item, onClose }: { item: Correction; onClose: () => vo
   };
   return (
     <Sheet title="Edit correction" onClose={onClose}
-      footer={<><button className="btn btn-plain" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={!text.trim()} onClick={save}>Save</button></>}>
-      <textarea className="input" rows={4} value={text} onChange={(e) => setText(e.target.value)} aria-label="Correction" />
+      action={<button className="btn btn-filled btn-small" disabled={!text.trim() || text.trim() === item.correct} onClick={save}>Save</button>}>
+      <Field label="What's right">
+        <textarea className="input" rows={4} value={text} onChange={(e) => setText(e.target.value)} />
+      </Field>
       <ErrorText error={error} />
     </Sheet>
   );
@@ -69,7 +72,7 @@ function ForgetCorrection({ item, onClose }: { item: Correction; onClose: () => 
   };
   return (
     <Sheet title="Forget this correction?" onClose={onClose}
-      footer={<><button className="btn btn-plain" onClick={onClose}>Cancel</button><button className="btn btn-destructive" onClick={forget}>Forget it</button></>}>
+      action={<button className="btn btn-destructive-filled btn-small" onClick={forget}>Forget</button>}>
       <p>“{item.correct}”</p>
       <p className="muted">Answers and protocols stop using it. This can't be undone.</p>
       <ErrorText error={error} />
