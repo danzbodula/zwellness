@@ -1,0 +1,151 @@
+# Standard cautions for common herbs and supplements, added to an answer's "Safety and evidence" note, marked
+# General knowledge, when the answer names the herb and the note doesn't already cover it (CONSTITUTION.md §7).
+# STARTER LIST from general knowledge, written 8 November 2026, waiting on her review. She can change or remove any.
+# kind is one of: Interaction, Pregnancy and nursing, Contraindication, Dose limit.
+# check: words that show the note already covers this caution, so it isn't added twice.
+
+[[herb]]
+name = "Berberine"
+aliases = ["berberine"]
+cautions = [
+  { kind = "Interaction", text = "adds to metformin, sulfonylureas and insulin, so watch for low blood sugar", check = ["glucose", "blood sugar", "hypoglyc"] },
+  { kind = "Interaction", text = "inhibits CYP3A4 and CYP2D6, so it can raise levels of many medicines", check = ["cyp"] },
+  { kind = "Pregnancy and nursing", text = "avoid; it can harm a newborn", check = ["pregnan"] },
+]
+
+[[herb]]
+name = "Goldenseal"
+aliases = ["goldenseal", "hydrastis"]
+cautions = [
+  { kind = "Interaction", text = "inhibits CYP3A4 and CYP2D6, so it can raise levels of many medicines", check = ["cyp"] },
+  { kind = "Pregnancy and nursing", text = "avoid", check = ["pregnan"] },
+]
+
+[[herb]]
+name = "Sage"
+aliases = ["sage", "salvia officinalis"]
+cautions = [
+  { kind = "Dose limit", text = "contains thujone; avoid large doses, long use and the essential oil", check = ["thujone"] },
+  { kind = "Contraindication", text = "avoid medicinal doses with epilepsy or a seizure disorder", check = ["seizure", "epilep"] },
+  { kind = "Pregnancy and nursing", text = "avoid medicinal doses; it can also reduce breast milk", check = ["pregnan", "milk"] },
+]
+
+[[herb]]
+name = "Chamomile"
+aliases = ["chamomile", "camomile", "matricaria"]
+cautions = [
+  { kind = "Contraindication", text = "daisy-family allergy, including ragweed", check = ["ragweed", "daisy", "asteraceae"] },
+  { kind = "Interaction", text = "may add to sedatives", check = ["sedat"] },
+]
+
+[[herb]]
+name = "Ashwagandha"
+aliases = ["ashwagandha", "withania"]
+cautions = [
+  { kind = "Pregnancy and nursing", text = "avoid", check = ["pregnan"] },
+  { kind = "Contraindication", text = "hyperthyroidism, as it can raise thyroid hormone", check = ["thyroid"] },
+  { kind = "Interaction", text = "may add to sedatives, thyroid medicine and immunosuppressants", check = ["sedat", "immunosupp"] },
+]
+
+[[herb]]
+name = "Licorice"
+aliases = ["licorice", "liquorice", "glycyrrhiza"]
+cautions = [
+  { kind = "Contraindication", text = "high blood pressure, low potassium, or heart or kidney disease; DGL avoids this", check = ["blood pressure", "potassium"] },
+  { kind = "Interaction", text = "diuretics, digoxin and corticosteroids", check = ["diuretic", "digoxin"] },
+  { kind = "Pregnancy and nursing", text = "avoid", check = ["pregnan"] },
+]
+
+[[herb]]
+name = "St John's wort"
+aliases = ["st john's wort", "st. john's wort", "st johns wort", "hypericum"]
+cautions = [
+  { kind = "Interaction", text = "lowers levels of many medicines, including birth control pills and warfarin, and risks serotonin syndrome with antidepressants", check = ["serotonin", "birth control", "contracept"] },
+]
+
+[[herb]]
+name = "Ginkgo"
+aliases = ["ginkgo"]
+cautions = [
+  { kind = "Interaction", text = "bleeding risk with blood thinners; stop before surgery", check = ["bleed", "thinner", "anticoag"] },
+]
+
+[[herb]]
+name = "Turmeric"
+aliases = ["turmeric", "curcumin"]
+cautions = [
+  { kind = "Interaction", text = "may add to blood thinners", check = ["bleed", "thinner", "anticoag", "warfarin"] },
+  { kind = "Contraindication", text = "gallstones or a blocked bile duct", check = ["gallstone", "bile"] },
+]
+
+[[herb]]
+name = "Kava"
+aliases = ["kava"]
+cautions = [
+  { kind = "Contraindication", text = "liver disease; avoid with alcohol", check = ["liver", "hepat"] },
+]
+
+[[herb]]
+name = "Calamus"
+aliases = ["calamus", "vacha", "acorus"]
+cautions = [
+  { kind = "Dose limit", text = "some kinds contain beta-asarone, which is toxic; use only beta-asarone-free calamus, short term, and not in pregnancy", check = ["asarone"] },
+]
+
+[[herb]]
+name = "Valerian"
+aliases = ["valerian"]
+cautions = [
+  { kind = "Interaction", text = "adds to sedatives and alcohol", check = ["sedat", "alcohol"] },
+]
+
+[[herb]]
+name = "Cinnamon"
+aliases = ["cinnamon", "cassia"]
+cautions = [
+  { kind = "Dose limit", text = "cassia is high in coumarin, which can harm the liver at high doses; Ceylon is low in it", check = ["coumarin"] },
+]
+
+[[herb]]
+name = "Motherwort"
+aliases = ["motherwort", "leonurus"]
+cautions = [
+  { kind = "Pregnancy and nursing", text = "avoid; it stimulates the uterus", check = ["pregnan", "uter"] },
+]
+
+[[herb]]
+name = "Fenugreek"
+aliases = ["fenugreek"]
+cautions = [
+  { kind = "Pregnancy and nursing", text = "avoid medicinal doses; it stimulates the uterus", check = ["pregnan", "uter"] },
+  { kind = "Interaction", text = "adds to glucose-lowering medicines", check = ["glucose", "blood sugar"] },
+]
+
+[[herb]]
+name = "Gymnema"
+aliases = ["gymnema"]
+cautions = [
+  { kind = "Interaction", text = "adds to glucose-lowering medicines, so watch for low blood sugar", check = ["glucose", "blood sugar", "hypoglyc"] },
+]
+
+[[herb]]
+name = "Iron"
+aliases = ["iron supplement", "iron supplements", "ferrous", "iron bisglycinate"]
+cautions = [
+  { kind = "Contraindication", text = "iron overload or hemochromatosis; check ferritin and saturation first", check = ["overload", "hemochromat"] },
+  { kind = "Dose limit", text = "toxic in overdose; keep away from children", check = ["overdose", "children"] },
+]
+
+[[herb]]
+name = "Marshmallow"
+aliases = ["marshmallow", "althaea"]
+cautions = [
+  { kind = "Interaction", text = "its mucilage can slow the absorption of other medicines; take them an hour or two apart", check = ["absor", "apart"] },
+]
+
+[[herb]]
+name = "Slippery elm"
+aliases = ["slippery elm", "ulmus"]
+cautions = [
+  { kind = "Interaction", text = "its mucilage can slow the absorption of other medicines; take them an hour or two apart", check = ["absor", "apart"] },
+]

@@ -93,4 +93,10 @@ $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -in
     Select-Object -First 1).IPAddress
 ""
 "Done. On the Mac, run open-z-wellness.command with this PC's address: $ip"
-"The Wi-Fi network must be set to Private on this PC, or the firewall rule won't apply."
+$public = Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq "Public" }
+foreach ($net in $public) {
+    ""
+    Write-Host "This PC's '$($net.InterfaceAlias)' network is marked Public, so the firewall will block the Mac." -ForegroundColor Yellow
+    Write-Host "If it's your home network, mark it Private (Settings > Network & internet > $($net.InterfaceAlias) > Network profile type)," -ForegroundColor Yellow
+    Write-Host "or run:  Set-NetConnectionProfile -InterfaceAlias '$($net.InterfaceAlias)' -NetworkCategory Private" -ForegroundColor Yellow
+}

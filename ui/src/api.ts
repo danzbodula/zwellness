@@ -59,6 +59,8 @@ export type Status = {
   searches_waiting: number;
   holistic_lean: number;
   web_search: string;
+  web_engine: string;
+  name?: string;  // the practitioner's first name, for greetings
   site_index: { articles: number; last_download: string | null; downloading: boolean; due: boolean };
 };
 
@@ -70,10 +72,14 @@ export type Note = {
 };
 export type NoteDetail = Note & { transcription: string };
 
-export type Citation = { number: number; source: string; title: string; page: string; section: string; evidence: string; url: string };
+export type Citation = { number: number; source: string; title: string; page: string; section: string; evidence: string; url: string; excerpt?: string };
 export type Answer = {
   answer: string; safety_note: string; covered: boolean; notice: string; citations: Citation[]; uncited: boolean;
   corrections_applied: string[]; research_requests: string[]; tools_called: string[]; suggested_search: string;
+  mode?: "sources" | "web";
+  web?: { verdict: "definitive" | "partial" | "none"; settled?: boolean; missing?: string; expandable?: boolean; queries: string[]; rounds: number; elapsed: number };
+  web_expanded?: string;
+  web_save?: import("./screens/WebResearch").SavedPage; crawl_id?: string; web_error?: string; web_url?: string;
 };
 
 export type ProtocolSummary = {
@@ -82,12 +88,12 @@ export type ProtocolSummary = {
   searches: string[]; last_researched: string; changes: string[]; flagged_claims: number;
 };
 /** One point of an article: its short name, what it says, any dose, and its numbered sources. */
-export type ProtocolPoint = { label: string; text: string; dose: string; sources: number[]; flags: string[] };
+export type ProtocolPoint = { label: string; text: string; dose: string; target?: string; caution?: string; sources: number[]; flags: string[] };
 export type SourceKind = "yours" | "holistic" | "research" | "contested" | "conventional";
-export type ProtocolSource = { number: number; title: string; url: string; page: string; section: string; evidence: string; kind: SourceKind };
+export type ProtocolSource = { number: number; title: string; url: string; page: string; section: string; evidence: string; kind: SourceKind; excerpt?: string };
 export type ProtocolView = {
   glance: ProtocolPoint[];
-  sections: { heading: string; note: string; layout: "table" | "list"; points: ProtocolPoint[] }[];
+  sections: { heading: string; note: string; layout: "table" | "list" | "prose" | "steps"; columns?: string[]; points: ProtocolPoint[] }[];
   sources: ProtocolSource[];
   mix: Record<SourceKind, number>;
 };
@@ -109,6 +115,9 @@ export type LabRecord = {
   corrections_applied: string[];
 };
 export type LabListItem = { id: string; status: string; created_at: string; context: string; client: string };
+
+export type ClientSummary = { name: string; notes: number; labs: number; last: string };
+export type ClientDetail = { name: string; notes: Note[]; labs: LabListItem[] };
 
 export type Correction = { id: string; topic: string; wrong: string; correct: string; protocol: string | null; created_at: string };
 
@@ -134,3 +143,13 @@ export type Book = {
 export type ChatSummary = { id: string; title: string; updated_at: string };
 export type ChatTurn = { id: string; question: string; answer: Answer; created_at: string };
 export type Chat = ChatSummary & { created_at: string; turns: ChatTurn[] };
+
+/** A chosen file as base64, for the upload routes. The browser reads it; nothing is sent until she adds it. */
+export function readFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",", 2)[1] ?? "");
+    reader.onerror = () => reject(new Error("That file couldn't be read. Try choosing it again."));
+    reader.readAsDataURL(file);
+  });
+}

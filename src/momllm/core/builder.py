@@ -1,11 +1,12 @@
 """Builds protocols from approved research. It holds no patient data, so it may use the research desk."""
 
 import json
+import re
 import secrets
 from datetime import UTC, datetime
 
 from momllm.config import ProtocolSection, Settings
-from momllm.core.answers import plain
+from momllm.core.answers import excerpt, plain
 from momllm.core.claims import bullets, check_claim, cited_numbers
 from momllm.core.errors import AppError, NotAllowed, NotFound
 from momllm.core.library import Library, Passage
@@ -20,11 +21,44 @@ from momllm.core.protocols import (
     claim_changes,
     clean_claim,
     slugify,
+    split_lead,
 )
 from momllm.core.research.desk import ResearchDesk
 from momllm.core.tools import passage_block
 
 NOT_COVERED = "The approved research didn't cover this section."
+
+
+# Words too common to show a passage is about the topic ("insulin resistance" is about insulin, not resistance).
+GENERIC_TOPIC_WORDS = {
+    "resistance", "syndrome", "disease", "disorder", "deficiency", "health", "chronic", "condition", "support",
+    "adult", "adults", "children", "women", "with", "from", "type",
+}  # fmt: skip
+MIN_ON_TOPIC = 2  # with fewer on-topic passages than this, all are kept rather than writing from one
+
+
+def on_topic(passages: list, subject: str) -> list:
+    """Drops passages that never mention the topic: an acne article ranked for "root causes" of insulin resistance
+    wrote most of an earlier draft's errors."""
+    words = [w for w in re.findall(r"[a-z]{4,}", subject.lower()) if w not in GENERIC_TOPIC_WORDS]
+    words = words or re.findall(r"[a-z]{3,}", subject.lower())
+    kept = [p for p in passages if any(w in f"{p.title} {p.section} {p.text}".lower() for w in words)]
+    return kept if len(kept) >= MIN_ON_TOPIC else passages
+
+
+# A point that would change a prescription is hers to decide with the prescriber: it's flagged, never just stated.
+MEDICATION_CHANGE = re.compile(
+    r"\b(taper|stop|discontinu|switch|reduc|lower(?:ing)? the dose|come off|wean)\w*\b[^.,;:]{0,30}?"
+    r"\b(metformin|insulin|statins?|levothyroxine|medications?|meds|prescriptions?|warfarin)\b",
+    re.IGNORECASE,
+)
+
+
+def medication_flags(text: str) -> list[str]:
+    return ["changes_medication"] if MEDICATION_CHANGE.search(text) else []
+
+
+DEFAULT_STYLE ='Start each bullet with what it\'s about in bold, two to four words, then a colon: "- **Berberine**: ...".'
 
 
 def _now() -> str:
@@ -33,8 +67,9 @@ def _now() -> str:
 
 def _citation(passage: Passage) -> Citation:
     return Citation(
-        title=passage.title, url=passage.url, page=passage.page, section=passage.section, evidence=passage.evidence
-    )
+        title=passage.title, url=passage.url, page=passage.page, section=passage.section, evidence=passage.evidence,
+        excerpt=excerpt(passage.text),
+    )  # fmt: skip
 
 
 def _citations(passages: list[Passage]) -> list[Citation]:
@@ -153,10 +188,13 @@ class ProtocolBuilder:
         name = slugify(subject)
         known = self.protocols.is_saved(name) or self.protocols.is_draft(name)
         version = self.protocols.get(name).version + 1 if known else 1
-        sections = [self._write_section(subject, s) for s in self.settings.protocols.sections]
+        sections: list[Section] = []
+        for config in self.settings.protocols.sections:  # in order, each told what the ones before it covered
+            already = [split_lead(clean_claim(c.text))[0] for s in sections for c in s.claims]
+            sections.append(self._write_section(subject, config, already=[a for a in already if a][-24:]))
         protocol = Protocol(
             name=name,
-            title=f"{subject.title()}: Functional Protocol",
+            title=subject.title(),
             topic=topic,
             focus=focus,
             version=version,
@@ -243,16 +281,21 @@ class ProtocolBuilder:
             )
         return summary
 
-    def _write_section(self, subject: str, section: ProtocolSection, feedback: str = "") -> Section:
+    def _write_section(
+        self, subject: str, section: ProtocolSection, feedback: str = "", already: list[str] | None = None
+    ) -> Section:
         ask = section.ask.format(topic=subject)
         passages, covered = self.library.search(ask, about=subject)
         if not covered or not passages:
             return Section(heading=section.heading, note=NOT_COVERED)
+        passages = on_topic(passages, subject)
 
         corrections = corrections_block(self.memory.relevant(f"{subject} {section.heading} {feedback}"))
-        system = "\n\n".join(filter(None, [self.settings.prompt("protocol_section"), corrections]))
+        style = f"How this section is written: {(section.style or DEFAULT_STYLE).replace('{Topic}', subject.capitalize())}"
+        system = "\n\n".join(filter(None, [self.settings.prompt("protocol_section"), style, corrections]))
         disagreement = f"\n\nShe rejected the earlier version: {feedback}\nFind other approaches." if feedback else ""
-        user = f"{passage_block(passages)}\n\nTopic: {subject}\nSection: {section.heading}{disagreement}"
+        earlier = f"\n\nEarlier sections already cover: {'; '.join(already)}. Don't repeat them." if already else ""
+        user = f"{passage_block(passages)}\n\nTopic: {subject}\nSection: {section.heading}{disagreement}{earlier}"
         reply = self.models.chat(
             [{"role": "system", "content": system}, {"role": "user", "content": user}],
             max_tokens=900,
@@ -264,11 +307,14 @@ class ProtocolBuilder:
         claims = []
         for line in bullets(plain(reply)):
             numbers = cited_numbers(line, len(passages))
+            flags = check_claim(line, passages)
+            if not section.dose_check:  # a lab range like "180 IU/L" isn't a dose
+                flags = [f for f in flags if not f.startswith("dose_not_in_source")]
             claims.append(
                 Claim(
                     text=line,
                     citations=_citations([passages[n - 1] for n in numbers]),
-                    flags=check_claim(line, passages) + self._product_flags(line),
+                    flags=flags + self._product_flags(line) + medication_flags(line),
                 )
             )
         return Section(heading=section.heading, claims=claims)

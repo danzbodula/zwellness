@@ -105,7 +105,10 @@ class SiteDirectory:
         """Zero means the site isn't used: blocked, switched off by the knob, or unknown."""
         prefs = prefs or self.prefs()
         host = host.lower()
-        domain = next((d for d in self.sites if host in {d, d.removeprefix("www.")}), host)
+        domain = next(
+            (d for d in self.sites if host in {d, d.removeprefix("www."), f"www.{d.removeprefix('www.')}"}),
+            host,
+        )
         category = self.category_of(host)
         if domain in prefs.allowed:
             return max(weight(category, prefs.lean), UNKNOWN_WEIGHT)

@@ -305,6 +305,14 @@ details.disclosure[open] > summary .chev { transform: rotate(90deg); }
 .chip-action { background: var(--accent-soft); color: var(--tint-on-soft); display: inline-flex; align-items: center; text-decoration: none; }
 .chip-action:hover { text-decoration: none; background: color-mix(in srgb, var(--accent) 22%, var(--bg-grouped-2)); }
 .composer { position: relative; }
+.composer-field { position: relative; }
+.composer-mode { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-2); flex-wrap: wrap; }
+.composer-mode .segmented { align-self: center; }
+.composer-hint {
+  display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-caption1); line-height: var(--lh-caption1);
+  color: var(--label-2);
+}
+.composer-hint.web { color: var(--tint); }
 .composer-input {
   display: block; width: 100%; resize: none; min-height: 60px; max-height: 240px; padding: 18px 64px 18px var(--space-4);
   background: var(--bg-field); color: var(--label); border: 1px solid var(--field-border); border-radius: var(--radius-sheet);
@@ -344,6 +352,22 @@ details.disclosure[open] > summary .chev { transform: rotate(90deg); }
 .sources li { display: flex; gap: var(--space-3); align-items: baseline; flex-wrap: wrap; font-size: var(--text-subhead); line-height: var(--lh-subhead); }
 .source-num { font-family: var(--font-mono); color: var(--label-3); min-width: 24px; }
 .turn-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+.answer-origin { display: flex; align-items: center; gap: var(--space-2); color: var(--tint); font-size: var(--text-subhead); font-weight: 600; }
+.show-more-wrap { margin-top: var(--space-1); display: flex; flex-direction: column; gap: var(--space-2); }
+.show-more {
+  width: 100%; min-height: 54px; padding: 13px 18px; border-radius: var(--radius-card);
+  background: var(--fill-primary); color: var(--on-primary);
+  font-size: var(--text-headline); font-weight: 650; letter-spacing: -0.01em;
+}
+.show-more:not(:disabled):hover { opacity: 0.9; }
+.show-more svg { flex: none; }
+.show-more-note { text-align: center; font-size: var(--text-footnote); line-height: var(--lh-footnote); color: var(--label-2); }
+.whole-protocol { margin-top: var(--space-2); border-top: 1px solid var(--separator); padding-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.whole-protocol-head { display: flex; align-items: center; gap: var(--space-2); color: var(--tint); font-weight: 600; font-size: var(--text-subhead); }
+.answer-origin .muted { font-weight: 400; }
+.web-searches { border-top: 1px dashed var(--separator); padding-top: var(--space-2); font-size: var(--text-footnote); line-height: var(--lh-footnote); color: var(--label-2); }
+.web-searches summary { cursor: pointer; }
+.web-searches ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
 
 /* ---- Notes review ---- */
 .review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
@@ -379,7 +403,8 @@ details.disclosure[open] > summary .chev { transform: rotate(90deg); }
 .changes ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
 .changes .added { color: var(--text-ok); }
 .changes .removed { color: var(--text-failed); text-decoration: line-through; }
-.toolbar { position: sticky; top: 0; z-index: 2; padding: var(--space-3) 0; background: var(--material-bar); backdrop-filter: var(--material-blur); border-bottom: 1px solid var(--separator); }
+/* Not sticky and not frosted: on Windows, text scrolling under a blurred layer is drawn soft. */
+.toolbar { padding: var(--space-3) 0; border-bottom: 1px solid var(--separator); }
 .article { padding: var(--space-6); }
 
 /* ---- Sources ---- */
@@ -662,9 +687,107 @@ details.disclosure[open] > summary .chev { transform: rotate(90deg); }
 /* A chat answer is open prose on the page, as Claude sets replies; the safety note keeps its own rule. */
 .chat-turns .answer { background: none; border: 0; border-radius: 0; padding: 0; }
 /* The article's sticky action bar runs the width of the page's column with the buttons inset. */
-.toolbar { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
+.toolbar { padding-inline: 0; }
 /* A sheet's trailing action sits as far from the edge as Cancel does. */
 .sheet-head { padding-inline: var(--space-2); }
 .sheet-head .sheet-action > .btn-filled { margin-right: var(--space-2); }
 /* The source a citation mark jumped to is marked, as the article's are. */
 .sources li:focus { outline: none; background: var(--accent-soft); border-radius: var(--radius-control); }
+
+/* ---- Larger text (Settings): every rem-based size grows by about a fifth, body 17 -> 20 pt ---- */
+/* Medium on purpose: big enough to read without glasses at arm's length, small enough that a phone line still holds a
+   sentence and a laptop screen still shows a whole answer. The reading columns widen a little to keep line length. */
+html[data-text="large"] { font-size: 118.75%; }
+html[data-text="large"] .page { max-width: 980px; }
+html[data-text="large"] .page-wide { max-width: 1320px; }
+html[data-text="large"] .chat-col { max-width: 860px; }
+html[data-text="large"] .protocol { max-width: 1060px; }
+html[data-text="large"] .glance ul, html[data-text="large"] .lab-reading { max-width: 860px; }
+
+/* ---- The cited passage, one tap away ---- */
+.passage { margin-top: var(--space-1); }
+.passage > summary { cursor: pointer; color: var(--tint); font-size: var(--text-footnote); font-weight: 500; min-height: 32px; display: inline-flex; align-items: center; }
+.passage blockquote { margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); border-left: 3px solid var(--separator); color: var(--label-2); font-size: var(--text-subhead); line-height: var(--lh-subhead); max-width: 720px; }
+
+/* Web research: the newest-posts box beside an address, and a blog being saved */
+.ask-bar .input.input-narrow { flex: 0 0 5.5rem; text-align: center; }
+.crawl { display: flex; flex-direction: column; gap: var(--space-3); }
+.crawl-head { margin: 0; font-size: var(--text-footnote); color: var(--label-2); font-variant-numeric: tabular-nums; }
+.crawl-list { max-height: 26rem; overflow-y: auto; }
+.answer .crawl, .answer .web-saved { margin-top: var(--space-2); }
+@media (max-width: 640px) { .ask-bar .input.input-narrow { flex-basis: auto; } }
+
+/* Answers and articles laid out as Claude writes them: a table for comparisons and named things, a caution as the
+   one boxed note (amber icon), a tip unboxed with a sage lightbulb, and a bold line on its own as a small heading. */
+.md strong { font-weight: 600; color: var(--label); }
+.md .md-subhead { font: 600 var(--text-subhead) / var(--lh-subhead) var(--font-sans); color: var(--label); margin: var(--space-5) 0 var(--space-2); }
+.md-table-wrap { overflow-x: auto; margin: var(--space-2) 0 var(--space-4); border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--bg-grouped-2); max-width: 100%; }
+.md-table { border-collapse: collapse; width: 100%; font-size: var(--text-subhead); line-height: var(--lh-subhead); }
+.md-table th, .md-table td { text-align: left; vertical-align: top; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--separator); }
+.md-table thead th { border-top: 0; font: 500 var(--text-footnote) / var(--lh-footnote) var(--font-sans); color: var(--label-2); background: var(--fill-4); }
+.md-table tbody th { font-weight: 600; color: var(--label); min-width: 7rem; }
+.md-table td { color: var(--label); }
+.md-note { display: flex; gap: var(--space-2); align-items: flex-start; margin: var(--space-3) 0; }
+.md-note-icon { flex: none; margin-top: 2px; }
+.md-warn { background: var(--flag-bg); border-radius: var(--radius-card); padding: var(--space-3) var(--space-4); }
+.md-warn .md-note-icon { color: var(--text-attention); }
+.md-tip .md-note-icon { color: var(--tint); }
+.answer .md { max-width: 760px; }
+
+/* Protocols as a guide: "Start here" and steps as numbered moves (a sage number, the action in bold, why beneath),
+   "The picture" as a paragraph, and tables whose Target, Dose and Watch out columns appear only when filled. */
+.glance-steps, .steps { list-style: none; margin: 0; padding: 0; counter-reset: none; }
+.glance-steps { display: flex; flex-direction: column; gap: var(--space-3); max-width: 720px; }
+.glance-steps > li, .steps > li { display: flex; gap: var(--space-3); align-items: flex-start; font-size: var(--text-subhead); line-height: var(--lh-subhead); }
+.steps > li { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--separator); }
+.steps > li:first-child { border-top: 0; }
+.step-num { flex: none; width: 24px; height: 24px; border-radius: 12px; background: var(--accent-soft); color: var(--tint-on-soft); font: 600 var(--text-footnote) / 24px var(--font-sans); text-align: center; font-variant-numeric: tabular-nums; }
+.step-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.step-label { font-weight: 600; color: var(--label); }
+.step-why { color: var(--label-2); }
+.glance-caution { margin: var(--space-4) 0 0; max-width: 720px; font-size: var(--text-subhead); line-height: var(--lh-subhead); }
+.prose p { margin: 0; max-width: 720px; font-size: var(--text-body); line-height: var(--lh-body); }
+.prose .check-mark { display: inline-flex; margin-left: var(--space-1); }
+.ptable td.target, .ptable td.dose { width: 16%; }
+.ptable td.caution { width: 24%; color: var(--label-2); }
+.glance li.flagged, .steps li.flagged { background: none; }
+.ptable td.target, .ptable td.dose { width: 20%; min-width: 8rem; }
+.ptable td.dose { font-variant-numeric: tabular-nums; }
+
+/* The protocol's Summary: a label column and what it says, on hairline rows, like a grouped list */
+.summary-list { margin: 0; max-width: 760px; }
+.summary-row { display: grid; grid-template-columns: 8.5rem 1fr; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--separator); font-size: var(--text-subhead); line-height: var(--lh-subhead); }
+.summary-row:first-child { border-top: 0; padding-top: 0; }
+.summary-row dt { font-weight: 600; color: var(--label); }
+.summary-row dd { margin: 0; color: var(--label); overflow-wrap: anywhere; }
+.summary-row dd .check-mark { display: flex; margin-top: var(--space-1); }
+@media (max-width: 640px) { .summary-row { grid-template-columns: 1fr; gap: 2px; } }
+
+/* Ask about this protocol: the chat's own turns and composer, under the article */
+.protocol-ask { display: flex; flex-direction: column; gap: var(--space-4); }
+.protocol-ask .turn { display: flex; flex-direction: column; gap: var(--space-3); }
+.protocol-ask-box .composer-input { width: 100%; }
+.source-flash { background: var(--accent-soft); transition: background 600ms cubic-bezier(0.16, 1, 0.3, 1); }
+.build-topics { margin: 0 0 var(--space-3); color: var(--label-2); font-size: var(--text-subhead); line-height: var(--lh-subhead); max-width: 720px; }
+
+/* Review answers: Z Wellness beside Claude, the critic's scores, and her Good / Bad */
+.review-item { gap: var(--space-3); }
+.review-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); align-items: start; }
+.review-side { min-width: 0; }
+.review-side-title { margin: 0 0 var(--space-2); font: 600 var(--text-footnote) / var(--lh-footnote) var(--font-sans); color: var(--label-2); }
+.review-claude .review-side-title { color: var(--tint); }
+.review-sources ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); font-size: var(--text-footnote); color: var(--label-2); }
+.review-critic { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-3); }
+.score-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.score-chip { display: inline-flex; align-items: baseline; gap: 4px; padding: 4px 10px; border-radius: 6px; background: var(--fill-3); font-size: var(--text-footnote); }
+.score-name { color: var(--label-2); }
+.score-value { font-weight: 600; color: var(--label); font-variant-numeric: tabular-nums; }
+.score-of { color: var(--label-3); }
+.review-notes { font-size: var(--text-subhead); color: var(--label-2); }
+.review-grade { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.review-ask { font-weight: 600; }
+.review-note { width: 100%; resize: vertical; }
+.review-summary { display: flex; flex-direction: column; gap: var(--space-2); }
+.review-summary-head { display: flex; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.review-runs { margin-bottom: var(--space-3); }
+@media (max-width: 900px) { .review-pair { grid-template-columns: 1fr; } }

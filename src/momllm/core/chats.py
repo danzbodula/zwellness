@@ -97,6 +97,19 @@ class ChatStore:
             db.execute("update chats set updated_at = ? where id = ?", (turn["created_at"], chat_id))
         return turn
 
+    def set_expansion(self, chat_id: str, turn_id: str, text: str) -> dict:
+        """Stores the long "whole protocol" reading on its turn, so it is still there when she comes back."""
+        self.get(chat_id)
+        with closing(self._connect()) as db, db:
+            row = db.execute(
+                "select answer from turns where id = ? and chat_id = ?", (turn_id, chat_id)
+            ).fetchone()
+            if row is None:
+                raise NotFound("That answer doesn't exist.")
+            answer = json.loads(row["answer"]) | {"web_expanded": text}
+            db.execute("update turns set answer = ? where id = ?", (json.dumps(answer), turn_id))
+        return self.get(chat_id)
+
     def rename(self, chat_id: str, title: str) -> dict:
         title = tidy_title(title)
         if not title:

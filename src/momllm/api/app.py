@@ -6,6 +6,7 @@ import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
@@ -14,8 +15,9 @@ from pydantic import BaseModel
 
 from momllm.api.sessions import SESSION_COOKIE, SESSION_HOURS, Sessions
 from momllm.config import ConfigError, Settings
-from momllm.core.errors import AppError, NotAllowed
+from momllm.core.errors import AppError, NotAllowed, NotFound
 from momllm.core.jobs import Priority
+from momllm.core.links import LinkRequest, chat_title, crawl_answer, failed_answer, read_request, saved_answer
 from momllm.core.keys import ensure_secret
 from momllm.core.notes import Status
 from momllm.core.protocols import summary, view
@@ -23,7 +25,7 @@ from momllm.core.services import Services, build_services
 
 log = logging.getLogger("momllm")
 
-RESULT_JOBS = {"add-book", "research", "protocol", "labs", "interpret"}
+RESULT_JOBS = {"add-book", "research", "protocol", "labs", "interpret", "web-save", "web-ask", "web-doctor"}
 CHAT_CONTEXT_TURNS = 3  # earlier turns a follow-up sees
 
 
@@ -34,6 +36,7 @@ class ReviewedText(BaseModel):
 
 class Question(BaseModel):
     question: str
+    mode: Literal["sources", "web"] = "sources"  # web means Search mode: the question goes to the web engine
 
 
 class BookFile(BaseModel):
@@ -53,6 +56,11 @@ class ProtocolRequest(BaseModel):
     focus: str = ""
 
 
+class ProtocolQuestion(BaseModel):
+    question: str
+    history: list[dict] = []  # earlier questions and answers on the page, for follow-ups; nothing is kept
+
+
 class Disagreement(BaseModel):
     feedback: str
     section: str = ""
@@ -60,6 +68,20 @@ class Disagreement(BaseModel):
 
 class ApproveProtocol(BaseModel):
     accept_flags: bool = False
+
+
+class LabUpload(BaseModel):
+    filename: str
+    data: str  # the file, base64
+    context: str = ""
+    client: str = ""
+
+
+class BookUpload(BaseModel):
+    filename: str
+    data: str  # the file, base64
+    shelf: str = "Books"
+    label: str = "book"
 
 
 class LabSubmission(BaseModel):
@@ -95,6 +117,34 @@ class NewCorrection(BaseModel):
 class CorrectionEdit(BaseModel):
     correct: str
     wrong: str | None = None
+
+
+class WebPage(BaseModel):
+    url: str
+
+
+class WebQuestion(BaseModel):
+    question: str
+    depth: str = "standard"
+
+
+class WebQuery(BaseModel):
+    query: str
+
+
+class Grade(BaseModel):
+    grade: str  # good, bad, or "" to clear
+    note: str = ""
+
+
+class LibraryBuild(BaseModel):
+    topics: list[str] | None = None  # None means her topic list in config\library_topics.toml
+    per_topic: int | None = None
+
+
+class BlogCrawl(BaseModel):
+    url: str
+    latest: int = 0  # 0 means every post
 
 
 class Password(BaseModel):
@@ -222,9 +272,33 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
     def chats() -> list[dict]:
         return services.chats.list()
 
+    def link_turn(request: LinkRequest) -> dict:
+        """A link she wants saved, or a blog she wants gone through. Only the address goes to the web engine."""
+        try:
+            if request.kind == "crawl":
+                return crawl_answer(services.web.start_crawl(request.url, request.latest))
+            saved = services.jobs.run("web-save", lambda: services.web.save_link(request.url), Priority.QUESTION)
+            return saved_answer(saved)
+        except AppError as e:
+            return failed_answer(request, e.message)
+
     @api.post("/chats")
     def start_chat(body: Question) -> dict:
         """Starts a chat with its first question, names it, and answers."""
+        if (request := read_request(body.question)) is not None:
+            answer = link_turn(request)
+            chat_id = services.chats.create(chat_title(request))
+            services.chats.add_turn(chat_id, body.question, answer)
+            return services.chats.get(chat_id)
+
+        if body.mode == "web":
+            def web_work() -> dict:
+                answer = services.web.answer_for_chat(body.question)  # only the question, never the chat
+                chat_id = services.chats.create(answer.get("title") or body.question)
+                services.chats.add_turn(chat_id, body.question, answer)
+                return services.chats.get(chat_id)
+            return services.jobs.run("ask", web_work, Priority.QUESTION)
+
         def work() -> dict:
             answer = services.answerer.ask(body.question)
             chat_id = services.chats.create(services.answerer.title(body.question))
@@ -238,12 +312,45 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
 
     @api.post("/chats/{chat_id}/ask")
     def ask_in_chat(chat_id: str, body: Question) -> dict:
+        if (request := read_request(body.question)) is not None:
+            services.chats.get(chat_id)
+            services.chats.add_turn(chat_id, body.question, link_turn(request))
+            return services.chats.get(chat_id)
+
+        if body.mode == "web":
+            services.chats.get(chat_id)  # a missing chat is refused before the engine runs
+
+            def web_work() -> dict:
+                answer = services.web.answer_for_chat(body.question)  # only this question; no earlier turns
+                services.chats.add_turn(chat_id, body.question, answer)
+                return services.chats.get(chat_id)
+            return services.jobs.run("ask", web_work, Priority.QUESTION)
+
         def work() -> dict:
             history = services.chats.history(chat_id, CHAT_CONTEXT_TURNS)
             services.chats.add_turn(chat_id, body.question, services.answerer.ask(body.question, history))
             return services.chats.get(chat_id)
         services.chats.get(chat_id)  # a missing chat is refused before the model starts
         return services.jobs.run("ask", work, Priority.QUESTION)
+
+    @api.post("/chats/{chat_id}/turns/{turn_id}/expand")
+    def expand_turn(chat_id: str, turn_id: str) -> dict:
+        """The "whole protocol" button: a longer reading of the same saved web sources, never a new search."""
+        chat = services.chats.get(chat_id)
+        turn = next((t for t in chat["turns"] if t["id"] == turn_id), None)
+        if turn is None:
+            raise NotFound("That answer doesn't exist.")
+        answer = turn["answer"]
+        if answer.get("mode") != "web":
+            raise NotAllowed("Only a web answer can be expanded.")
+        if not answer.get("web_sources") and not answer.get("citations"):
+            raise NotAllowed("That answer has no saved sources to expand from.")
+
+        def work() -> dict:
+            text = services.web.expand_answer(turn["question"], answer)
+            return services.chats.set_expansion(chat_id, turn_id, text)
+
+        return services.jobs.run("web-expand", work, Priority.QUESTION)
 
     @api.put("/chats/{chat_id}")
     def rename_chat(chat_id: str, body: ChatTitle) -> dict:
@@ -263,6 +370,10 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
         return job(
             "add-book", lambda: services.library.add_book(Path(body.path), body.shelf, body.label, body.url)
         )
+
+    @api.post("/books/upload")
+    def upload_book(body: BookUpload) -> dict:
+        return job("add-book", lambda: services.library.add_upload(body.filename, body.data, body.shelf, body.label))
 
     @api.get("/sources")
     def sources() -> dict:
@@ -310,6 +421,67 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
         services.desk.claim(proposal_id)
         return job("research", lambda: services.desk.run(proposal_id))
 
+    # ---- Web research: the developer's web-search engine, given only what she types or a page she saves ----
+
+    @api.post("/web/pages")
+    def save_web_page(body: WebPage) -> dict:
+        services.web.engine.check()  # a missing engine is reported before the job starts
+        return job("web-save", lambda: services.web.save_link(body.url))
+
+    @api.post("/web/crawls")
+    def start_crawl(body: BlogCrawl) -> dict:
+        return services.web.start_crawl(body.url, body.latest)
+
+    @api.get("/reviews")
+    def reviews() -> list[dict]:
+        return services.reviews.list()
+
+    @api.get("/reviews/{run_id}")
+    def review(run_id: str) -> dict:
+        return services.reviews.get(run_id)
+
+    @api.put("/reviews/{run_id}/items/{item_id}")
+    def grade_answer(run_id: str, item_id: str, body: Grade) -> dict:
+        return services.reviews.grade(run_id, item_id, body.grade, body.note)
+
+    @api.get("/web/topics")
+    def library_topics() -> dict:
+        return services.web.topics()
+
+    @api.post("/web/build")
+    def build_library(body: LibraryBuild) -> dict:
+        return services.web.start_build(body.topics, body.per_topic)
+
+    @api.get("/web/crawls/{crawl_id}")
+    def crawl(crawl_id: str) -> dict:
+        return services.web.crawl(crawl_id)
+
+    @api.post("/web/crawls/{crawl_id}/stop")
+    def stop_crawl(crawl_id: str) -> dict:
+        return services.web.stop_crawl(crawl_id)
+
+    @api.post("/web/search")
+    def web_search(body: WebQuery) -> list[dict]:
+        return services.web.search(body.query)  # no model, so it doesn't wait for the GPU queue
+
+    @api.post("/web/ask")
+    def web_ask(body: WebQuestion) -> dict:
+        services.web.engine.check()
+        return job("web-ask", lambda: services.web.ask(body.question, body.depth))
+
+    @api.post("/web/doctor")
+    def web_doctor() -> dict:
+        services.web.engine.check()
+        return job("web-doctor", services.web.doctor)
+
+    @api.get("/web/status")
+    def web_status() -> dict:
+        return services.web.status()
+
+    @api.post("/web/cancel")
+    def web_cancel() -> dict:
+        return services.web.cancel()
+
     @api.post("/protocols/build")
     def build_protocol(body: ProtocolRequest) -> dict:
         return services.builder.plan(body.topic, body.focus)
@@ -346,12 +518,19 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
     def protocol(name: str) -> dict:
         found = services.protocols.get(name)
         return summary(found) | {
-            "view": view(found, services.settings.protocols.table_sections()),
+            "view": view(found, services.settings.protocols.table_sections(), services.settings.protocols.by_heading()),
             "article": services.protocols.article(name),
             "file": str(services.protocols.folder(name) / "protocol.html"),
             "versions": services.protocols.versions(name),
             "is_draft": services.protocols.is_draft(name),
         }
+
+    @api.post("/protocols/{name}/ask")
+    def ask_about_protocol(name: str, body: ProtocolQuestion) -> dict:
+        services.protocols.get(name)  # a missing protocol is refused before the model starts
+        return services.jobs.run(
+            "ask", lambda: services.answerer.ask_protocol(name, body.question, body.history), Priority.QUESTION
+        )
 
     @api.post("/protocols/{name}/keep")
     def keep_protocol(name: str, body: ApproveProtocol) -> dict:
@@ -380,6 +559,10 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
     def submit_labs(body: LabSubmission) -> dict:
         return job("labs", lambda: services.labs.submit(body.text, body.path, body.context, body.client).model_dump())
 
+    @api.post("/labs/upload")
+    def upload_labs(body: LabUpload) -> dict:
+        return job("labs", lambda: services.labs.submit_upload(body.filename, body.data, body.context, body.client).model_dump())
+
     @api.get("/labs")
     def list_labs() -> list[dict]:
         return [{"id": r.id, "status": r.status, "created_at": r.created_at, "context": r.context, "client": r.client} for r in services.labs.list()]
@@ -396,7 +579,15 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
     def interpret_labs(lab_id: str) -> dict:
         if services.labs.get(lab_id).status not in {"reviewed", "interpreted"}:
             raise NotAllowed("These labs haven't been reviewed yet, so they can't be interpreted.")
-        return job("interpret", lambda: services.labs.interpret(lab_id).model_dump())
+        return job("interpret", lambda: services.interpret_labs(lab_id).model_dump())
+
+    @api.get("/clients")
+    def clients() -> list[dict]:
+        return services.clients()
+
+    @api.get("/clients/{name}")
+    def client(name: str) -> dict:
+        return services.client(name)
 
     @api.get("/corrections")
     def corrections() -> list[dict]:

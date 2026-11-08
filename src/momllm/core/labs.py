@@ -21,8 +21,11 @@ from momllm.core.llm import ModelClient
 from momllm.core.memory import CorrectionStore, corrections_block
 from momllm.core.protocols import ProtocolLibrary, to_tool_text
 from momllm.core.tools import LocalTools
+from momllm.core.uploads import MB, stage_private
 
 LAB_ID = re.compile(r"^l-[0-9a-f]{12}$")
+LAB_FILE_TYPES = [".pdf", ".txt"]
+LAB_UPLOAD_LIMIT = 20 * MB
 SAFETY_ONLY = (
     'Write only the section headed "Safety and evidence" for this reading: herb-drug interactions, contraindications '
     "such as pregnancy, and where modern research agrees or differs. A few sentences. Nothing else."
@@ -248,6 +251,17 @@ class LabDesk:
         record.values = self._extract(source)
         return self._save(record)
 
+    def submit_upload(self, filename: str, data: str, context: str = "", client: str = "") -> LabRecord:
+        """A lab report sent from the browser. It's staged inside the patient lock under a random name, copied into
+        its lab folder as the original, and the staged copy removed."""
+        if not self.settings.environment.hardening_passed:
+            raise NotAllowed("Real labs can't be added until the security checklist is finished.")
+        staged = stage_private(self.root / ".uploads", filename, data, LAB_FILE_TYPES, LAB_UPLOAD_LIMIT)
+        try:
+            return self.submit(path=str(staged), context=context, client=client)
+        finally:
+            staged.unlink(missing_ok=True)
+
     def _read_source(self, text: str | None, path: str | None) -> str:
         if path:
             file = Path(path)
@@ -298,7 +312,7 @@ class LabDesk:
         record.interpretation = ""
         return self._save(record)
 
-    def interpret(self, lab_id: str) -> LabRecord:
+    def interpret(self, lab_id: str, client_notes: str = "") -> LabRecord:
         """Runs offline, from her shelves, saved protocols and corrections."""
         record = self.get(lab_id)
         if record.status not in {"reviewed", "interpreted"}:
@@ -323,6 +337,8 @@ class LabDesk:
         passages = "".join(f"{block}\n\n" for block in reference)
         protocols = "".join(f"<passage>\n{text}\n</passage>\n\n" for text in saved)
         context = f"<context>\n{record.context}\n</context>\n\n" if record.context else ""
+        # Her reviewed notes for this client, so herbs are checked against the medicines and conditions in them.
+        context += f"<notes>\n{client_notes}\n</notes>\n\n" if client_notes else ""
         reply = self.agent.run(
             [
                 {"role": "system", "content": system},

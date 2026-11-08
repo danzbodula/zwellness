@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, FlaskConical, Plus, ShieldAlert, ThumbsDown, X } from "lucide-react";
-import { api, message, post, put, waitForJob, type Job, type LabListItem, type LabRecord, type LabValue } from "../api";
-import { Banner, EmptyState, ErrorText, EvidenceTag, Field, PageHead, Sheet, StatusLabel, Working, when, type Tone } from "../ui/kit";
+import { api, message, post, put, readFile, waitForJob, type Job, type LabListItem, type LabRecord, type LabValue } from "../api";
+import { Banner, CitedPlace, EmptyState, ErrorText, EvidenceTag, Field, PageHead, Passage, Sheet, StatusLabel, Working, when, type Tone } from "../ui/kit";
 import { Markdown } from "../ui/Markdown";
 import { CorrectSheet, sameSourceOnce, showSource } from "./Ask";
 import { flagText } from "./ProtocolArticle";
+import { ClientLink } from "./Clients";
 
 const STATUS: Record<string, [Tone, string]> = {
   extracted: ["attention", "Check the values"],
@@ -66,12 +67,16 @@ function AddLabs({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState("");
   const [context, setContext] = useState("");
   const [client, setClient] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [since, setSince] = useState<number>();
   const [error, setError] = useState("");
   const submit = async () => {
     setSince(Date.now()); setError("");
     try {
-      const record = await waitForJob<LabRecord>(await post<Job>("/labs", { text, context, client }));
+      const job = file
+        ? await post<Job>("/labs/upload", { filename: file.name, data: await readFile(file), context, client })
+        : await post<Job>("/labs", { text, context, client });
+      const record = await waitForJob<LabRecord>(job);
       queries.invalidateQueries({ queryKey: ["labs"] });
       queries.invalidateQueries({ queryKey: ["status"] });
       nav(`/labs/${record.id}`);
@@ -79,14 +84,20 @@ function AddLabs({ onClose }: { onClose: () => void }) {
   };
   return (
     <Sheet title="Add labs" onClose={onClose} wide
-      action={<button className="btn btn-filled btn-small" disabled={!text.trim() || since !== undefined} onClick={submit}>{since !== undefined ? "Reading…" : "Read values"}</button>}>
+      action={<button className="btn btn-filled btn-small" disabled={(!text.trim() && !file) || since !== undefined} onClick={submit}>{since !== undefined ? "Reading…" : "Read values"}</button>}>
       {since !== undefined && <Working label="Reading the values" since={since} />}
       <Field label="Client" hint="A name or initials, so you can find these labs again. It stays on this computer.">
         <input className="input" value={client} onChange={(e) => setClient(e.target.value)} />
       </Field>
-      <Field label="Lab report" hint="Copy the results from the PDF or patient portal and paste them here.">
-        <textarea className="input" rows={10} value={text} onChange={(e) => setText(e.target.value)} />
+      <Field label="Lab report" hint="A PDF of the report (one with selectable text), or paste the results below.">
+        <input className="input" type="file" accept=".pdf,.txt,application/pdf,text/plain" aria-label="Choose a lab report"
+          onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       </Field>
+      {!file && (
+        <Field label="Or paste the results">
+          <textarea className="input" rows={8} value={text} onChange={(e) => setText(e.target.value)} />
+        </Field>
+      )}
       <Field label="What's going on" hint="Optional: symptoms or goals.">
         <textarea className="input" rows={3} value={context} onChange={(e) => setContext(e.target.value)} />
       </Field>
@@ -171,7 +182,7 @@ export function LabDetail() {
   return (
     <div className="page page-wide">
       <PageHead title={r.client ? `Labs for ${r.client}` : "Lab panel"} back={{ to: "/labs", label: "Labs" }}
-        sub={<>{labStatus(r.status)} <span className="muted">· added {when(r.created_at)}</span></>} />
+        sub={<>{labStatus(r.status)} <span className="muted">· added {when(r.created_at)}</span>{r.client && <> · <ClientLink name={r.client} /></>}</>} />
       {r.context && <p className="muted">{r.context}</p>}
       {missing > 0 && <Banner tone="failed">{missing} {missing > 1 ? "values weren't" : "value wasn't"} found in the report. Check {missing > 1 ? "them" : "it"} against the original.</Banner>}
 
@@ -231,10 +242,10 @@ export function LabDetail() {
             {r.citations.length > 0 && (
               <section className="sources">
                 <h3>Sources</h3>
-                <ol>{sameSourceOnce(r.citations).map(({ numbers, c }) => (
+                <ol>{sameSourceOnce(r.citations).map(({ numbers, c, excerpts }) => (
                   <li key={numbers.join("-")} tabIndex={-1} data-cite={numbers.map((n) => `${r.id}-${n}`).join(" ")}>
                     <span className="source-num">{numbers.join(", ")}</span>
-                    <span>{c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.title}</a> : c.title}{c.page && <span className="muted">, p. {c.page}</span>}</span>
+                    <span>{c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.title}</a> : c.title}<CitedPlace page={c.page} section={c.section} title={c.title} /><Passage texts={excerpts} /></span>
                     <EvidenceTag label={c.evidence} />
                   </li>))}
                 </ol>

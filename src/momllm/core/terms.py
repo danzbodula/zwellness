@@ -84,6 +84,13 @@ class Terms:
         subject = [w for w in self.words if w not in self.config.framing]
         return self._held(text, subject or self.words)
 
+    def subject_matches(self, text: str) -> list[str]:
+        """The subject words this text holds, so a caller can tell a page about "chronic" from a page about
+        chronic constipation. Framing words are not counted unless the question has no subject words."""
+        subject = [w for w in self.words if w not in self.config.framing] or self.words
+        text = text.lower()
+        return [w for w in subject if any(p.search(text) for p in self._patterns[w])]
+
     def _held(self, text: str, words: list[str]) -> float:
         total = sum(self.weights[w] for w in words)
         if not total:

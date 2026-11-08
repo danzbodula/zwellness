@@ -48,6 +48,16 @@ SAVE = _function(
 )  # fmt: skip
 
 
+MIN_ABOUT = 2  # with fewer passages on the subject than this, all are kept rather than answering from one
+
+
+def about_the_subject(passages: list) -> list:
+    """Drops passages that hold none of the question's subject words. A Long COVID lung-pattern article ranked for a
+    question about fatigue after meals once set an answer's wrong TCM pattern."""
+    kept = [p for p in passages if p.subject > 0]
+    return kept if len(kept) >= MIN_ABOUT else passages
+
+
 class LocalTools:
     """Passages keep one numbering across a whole conversation, so citations stay valid."""
 
@@ -83,6 +93,7 @@ class LocalTools:
             return "You have enough passages. Write your answer now."
         found, covered = self.library.search(query, shelf)
         self.covered = self.covered or covered
+        found = about_the_subject(found)
         fresh = [p for p in found if not any(p.text == known.text for known in self.passages)]
         start = len(self.passages) + 1
         self.passages += fresh

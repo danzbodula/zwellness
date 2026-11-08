@@ -132,6 +132,9 @@ Needs the books folder and formats.
 - [x] Build the site directory, which labels sites as holistic, research, conventional or contested.
 - [x] Build the knob: holistic lean from 0 to 10, and block or allow any source, site or category.
 - [ ] Add the sources on the developer's list.
+- [x] Wire in the developer's web-search engine (D28): save a web page from a link, shelved and labeled; ask the web with numbered sources; search; doctor; Stop. Tested on a holistic blog post and against the live engine.
+- [x] Save a link or a whole blog from chat ("save this to your memory <link>", "go through <blog> and save the posts"), with live progress and Stop. Tested on joyfulhearthousecalls.com: 74 posts found.
+- [ ] Let her set an unlisted site's category, so saved pages from new sites aren't "Unrated".
 - [x] Build a local index of the holistic sites, so searches never leave the machine. `crawl` downloads politely and incrementally, and every shelf search uses it. First download: 12,822 articles.
 
 **Done when:** `fp` searches approved sources, results land on shelves with evidence labels, and guard tests prove patient-handling code has no research client.
@@ -331,7 +334,25 @@ Requirements:
 - [x] Slim the navigation to 5 places, after a slimming critic.
 - [x] Make protocols easy to read: At a glance first, a chart of what kinds of source it rests on, tables for herbs, markers and cautions, and numbered sources listed once (D26).
 - [x] Read labs against her functional ranges as well as the lab's own, with an optimal band on each bar (D27).
+- [x] Answers laid out as Claude would (D29) and protocols as a guide after Claude's exemplar (D26), held to `CONSTITUTION.md`.
 - [ ] Pass both critics (usefulness, design) at 9 or more. See `ui\critique\`. After three attempts each (8 November 2026), the best scores were usefulness 6 and intuitiveness 8, held down by what small local models write from a thin library, and design 8 / 8 / 9 (non-AI-slop, ease on the eyes, Claude nativity). Every task was finished without help in every attempt. Her own books and her review of real answers are the next real test.
+- [x] Web research page: save a web page from a link, and ask the web with sources she can open and save.
+- [x] Search mode in a chat: a Sources only / Search switch, her books, saved pages and downloaded holistic articles first, then two bounded web rounds, DuckDuckGo preferred over Bing's unreliable RSS, results checked for the question's subject, holistic sites read first from her directory, her blocks respected, no other turn sent, only cited pages listed, a partial protocol with doses treated as settled with a "Still open" note, a stored **Show me more** expansion, and "No definitive answer found" only when it has no usable answer (D30).
+- [ ] Stop her own passages from shaping a second-round Search query, so only what she typed leaves the PC. Deferred by the developer, 8 November 2026 (D30).
+- [x] Build the library from her topic list, holistic sites only, from the Web research page or `web build` (D31).
+- [x] Review page: Z Wellness's answer beside Claude's, the critic's scores, and her Good / Bad grade (D31).
+- [ ] She grades the first review, and the next round of prompt changes uses her grades.
+- [ ] Chats survive leaving the page (D33):
+  - [ ] Create the chat and its question at once, run the answer in the background, and let the page pick up progress when she comes back.
+  - [ ] Make the Z Wellness logo open the chat that's thinking, or home if none is.
+  - [ ] Show an interrupted answer with a retry button after a backend restart.
+- [ ] Cross-vetted rating on every sourced statement (D32):
+  - [ ] Count independent sources only: same owner or copied text counts once, including a `family` for sites under one owner.
+  - [ ] Draft a reliability level for each site, and let the current provider change any of them in the app.
+  - [ ] Check every source individually against each statement: supports, contradicts or unrelated. Code checks doses.
+  - [ ] Build a practice test of statements and passages, and ship only once the "supports" judgments prove reliable.
+  - [ ] Show the rating on chat answers, with each source's own result in the detail view.
+  - [ ] Show it on protocols, with every dose rated individually and refreshed by the monthly re-research.
 - [ ] Upload a lab PDF or a book from the Mac. Today labs are pasted as text, and books are added by a path on the PC.
 - [ ] Start the backend when her account logs in.
 - [ ] She tries it on her Mac, and the developer collects what's confusing.
@@ -351,6 +372,7 @@ Requirements:
 | Which whole-web search engine, if any? Each needs a key she enters | M5a |
 | Does the site directory label each site the way she would? | M5a |
 | Which functional lab ranges does she use, and from which source? `config\functional_ranges.toml` holds starter values for her to check (D27) | M5c |
+| Are the standard herb cautions in `config\herb_cautions.toml` the ones she'd give? (D29) | M6 |
 | Is her practice under $2M in yearly revenue? Chandra OCR 2's free license requires it | M4 |
 | Does this PC support Device Encryption? | M1 |
 

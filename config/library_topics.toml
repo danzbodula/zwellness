@@ -1,0 +1,38 @@
+# What "Build the library" researches. For each topic it searches the web, keeps only articles from sites the site
+# directory (config\sites.toml) marks holistic, and saves the best few to her library, each put on a shelf.
+# STARTER LIST, written 8 November 2026. She can add, remove or reword any topic. Topics are generic: no names,
+# numbers or dates (rule 6).
+
+per_topic = 3   # articles saved for each topic
+
+topics = [
+  # Metabolic and hormonal
+  "insulin resistance",
+  "thyroid health hypothyroidism",
+  "adrenal HPA axis stress",
+  "PCOS",
+  "perimenopause and menopause",
+  # Gut and immune
+  "gut health leaky gut",
+  "SIBO",
+  "mast cell activation syndrome",
+  "autoimmune disease root causes",
+  "chronic inflammation",
+  # Blood and nutrients
+  "iron deficiency and low ferritin",
+  "vitamin D",
+  "magnesium",
+  "methylation and B12",
+  # Nervous system and sleep
+  "insomnia and sleep",
+  "anxiety herbs",
+  "POTS and dysautonomia",
+  # Herbs and traditions
+  "adaptogenic herbs",
+  "liver support and detoxification herbs",
+  "Ayurveda dosha basics",
+  "traditional Chinese medicine spleen qi",
+  # Infections and environment
+  "Lyme disease",
+  "mold illness",
+]

@@ -1,6 +1,8 @@
 # Main settings. Paths, models and behavior live here, not in code.
 # MOMLLM_ENV picks the environment. There is no default, on purpose.
 
+practitioner_name = "Kathy"   # the name the app greets her by
+
 [environments.dev]
 data_root = "C:/MomLLM/dev-data"
 secrets_dir = "secrets"
@@ -74,28 +76,52 @@ max_steps = 5
 refresh_days = 30
 searches =["{topic}", "{topic} supplements", "{topic} herbal", "{topic} diet", "{topic} biomarkers", "{topic} interactions"]
 
+# The article's sections, in the order she reads them, modeled on eval\exemplars\insulin-resistance.md.
+# layout: prose (a short paragraph), steps (numbered), list, or table. style is added to that section's prompt.
 [[protocols.sections]]
-heading = "Root-cause framework"
-ask = "root causes, mechanisms and contributing factors of {topic}"
+heading = "The picture"
+layout = "prose"
+ask = "what is {topic}, how it develops over time, its early signs and why it matters"
+style = "Write exactly 3 bullets that read as a short paragraph, filling in these sentences in plain words: \"- {Topic} is ___ [n]\", \"- It matters because ___ [n]\", and \"- In TCM it often maps to ___, and in Ayurveda to ___ [n]\" (only if a passage says so; otherwise leave that bullet out). Bold the one or two words that matter most in each. Never start with a verb, never list tests or treatments, and never start with a name and a colon."
 
 [[protocols.sections]]
-heading = "Labs and markers"
+heading = "Root causes"
+ask = "root causes, mechanisms and contributing factors of {topic}"
+style = "Each bullet names one driver to look for, in bold, then a colon and how it feeds the problem, in one sentence: \"- **Poor sleep**: ...\"."
+
+[[protocols.sections]]
+heading = "How to assess"
 layout = "table"
-ask = "labs, biomarkers and testing for {topic}"
+columns = ["Marker", "What it tells you", "Target"]
+ask = "labs, biomarkers, functional optimal ranges and how to test for {topic}"
+dose_check = false
+style = "Each bullet is one lab test or sign: \"- **Marker name**: what the result tells you, in a few words. Target: the optimal or functional range exactly as the passage gives it.\" Leave out \"Target:\" when the passage gives no range."
+
+[[protocols.sections]]
+heading = "First steps"
+layout = "steps"
+ask = "diet and lifestyle approaches for {topic}"
+style = "At most 5 bullets, one thing to do each, in the order you'd start them, covering food, movement and sleep where the passages allow: the action in bold, then a colon and why it helps in a few words: \"- **Walk after meals**: ...\"."
 
 [[protocols.sections]]
 heading = "Herbs and supplements"
 layout = "table"
+columns = ["Herb or nutrient", "Why it fits", "Dose", "Watch out"]
 ask = "herbs, supplements and traditional dosing for {topic}"
+style = "Each bullet is one herb or nutrient: \"- **Name**: why it fits this picture, in a few words (its action or energetics). Dose: exactly as the passage gives it. Watch out: the caution the passage gives.\" Leave out \"Dose:\" or \"Watch out:\" when the passage doesn't give one."
 
 [[protocols.sections]]
-heading = "Diet and lifestyle"
-ask = "diet and lifestyle approaches for {topic}"
+heading = "Track progress"
+ask = "monitoring, retesting and tracking progress in {topic}"
+style = "At most 3 bullets: a standard test from How to assess to recheck, or a simple home measure (waist, energy after meals), in bold, then a colon and when or how often, if a passage says: \"- **Fasting insulin**: ...\". Leave out research markers that clinics don't offer."
+dose_check = false
 
 [[protocols.sections]]
 heading = "Safety and interactions"
 layout = "table"
+columns = ["Watch for", "Concern"]
 ask = "safety, contraindications and drug interactions in {topic}"
+style = "Each bullet is one combination or situation to watch for, in bold, then a colon and the concern in a few words: \"- **Herb with a drug**: ...\"."
 
 [library]
 book_extensions = [".pdf", ".epub", ".html", ".htm", ".txt", ".md"]
@@ -108,3 +134,30 @@ candidates = 30
 # A question is covered when a passage holds this share of its words, weighted by how rare each word is.
 coverage_min_share = 0.5
 query_instruction = "Given a question about holistic health, retrieve passages from reference books that answer it"
+
+# The developer's web-search engine (rule 6's exception). The app runs it as a separate process for each call and
+# reads its JSON. It's given only what she types on the Web research page, or a web address she saves.
+[websearch]
+script = "C:/Users/danzb/OneDrive/Documents/deepseek-harness/default-workspace/qwen-websearch.ps1"
+# Which search backend the app asks for: auto, bing, ddg, brave, tavily or searxng. DDG is the default because
+# Bing's RSS returned only dictionary pages for several multi-word health questions.
+backend = "ddg"
+search_seconds = 60
+fetch_seconds = 60
+ask_seconds = { quick = 90, standard = 240, deep = 420 }
+doctor_seconds = 180
+blog_seconds = 120        # reading a whole blog archive
+blog_max_posts = 500      # the most posts one crawl saves
+page_chars = 60000        # the most of one saved page that's kept
+shelve_chars = 4000       # how much of a page the model reads to choose its shelf
+
+# A chat question answered with Search mode: it plans searches, reads pages, and asks the writer for a direct
+# answer. A second round runs only when the first didn't settle it; after that it says no definitive answer.
+chat_rounds = 2
+chat_queries = 3
+chat_pages = 4
+chat_page_chars = 5000
+chat_context_chars = 20000
+chat_answer_tokens = 1400
+chat_expand_chars = 16000       # the "whole protocol" expansion: same sources, a longer answer
+chat_expand_tokens = 1800

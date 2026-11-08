@@ -139,3 +139,16 @@ def test_add_book_and_ask(client, services, tmp_path):
     assert client.get(f"/jobs/{job['id']}").json()["result"]["status"] == "indexed"
     answer = client.post("/ask", json={"question": "Valerian root restless mind sleep"}).json()
     assert answer["covered"]
+
+
+def test_a_sign_in_survives_a_restart(settings):
+    from momllm.api.sessions import Sessions
+    from momllm.passwords import set_password
+
+    set_password(settings, "a made-up password 123")
+    session = Sessions(settings).sign_in("a made-up password 123")
+    restarted = Sessions(settings)
+    assert restarted.valid(session)
+    assert session not in settings.secrets_dir.joinpath("sessions.json").read_text(encoding="utf-8")  # only a hash
+    restarted.sign_out(session)
+    assert not Sessions(settings).valid(session)

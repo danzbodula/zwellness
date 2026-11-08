@@ -254,6 +254,19 @@ class LocalModels:
         result = self.embedder.post("/v1/embeddings", {"input": texts})
         return [item["embedding"] for item in sorted(result["data"], key=lambda d: d["index"])]
 
+    def open_endpoint(self, role: str) -> tuple[str, str, str]:
+        """Loads a model for a local tool, such as the web-search engine: its base URL, model id and key.
+        The server stays on 127.0.0.1 and keeps its key."""
+        self.gpu.ensure(role, preset_args(getattr(self.settings.models, role)))
+        try:
+            response = httpx.get(
+                f"{self.gpu.url}/v1/models", headers={"Authorization": f"Bearer {self.gpu.key}"}, timeout=10
+            )
+            model = response.json()["data"][0]["id"]
+        except (httpx.HTTPError, KeyError, IndexError, ValueError) as e:
+            raise ModelUnavailable("The local model didn't answer.") from e
+        return f"{self.gpu.url}/v1", model, self.gpu.key
+
     def loaded_model(self) -> str | None:
         return self.gpu.loaded
 

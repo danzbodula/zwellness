@@ -5,7 +5,7 @@ import pytest
 from momllm.core.claims import check_claim, cited_numbers, strip_citations
 from momllm.core.errors import NotAllowed
 from momllm.core.library import Passage
-from momllm.core.protocols import Claim, Protocol, Section, render_html, render_markdown
+from momllm.core.protocols import Citation, Claim, Protocol, Section, render_html, render_markdown, view
 
 
 def passage(text):
@@ -248,7 +248,7 @@ def test_revision_keeps_the_old_version_and_applies_her_objection(services, mode
     plan = shelve(services)
     models.reply = "- Mast cell quercetin 500 mg daily was studied in adults [1]."
     protocol = services.builder.write(plan["build_id"])
-    services.builder.disagree(protocol.name, "Quercetin is too harsh", "Root-cause framework")
+    services.builder.disagree(protocol.name, "Quercetin is too harsh", "Root causes")
 
     revised = services.builder.revise(protocol.name)
 
@@ -263,7 +263,7 @@ def test_summary_rests_on_the_articles_own_points(services, models):
     plan = shelve(services)
     models.reply = "- **Quercetin**: Mast cell quercetin 500 mg daily was studied in adults [1]."
     protocol = services.builder.write(plan["build_id"])
-    assert protocol.summary, "an article with cited points gets an At a glance summary"
+    assert protocol.summary, "an article with cited points gets a Summary"
     first = protocol.summary[0]
     assert first.citations  # carried over from the point it cites
     assert not first.flags  # its 500 mg is in that point
@@ -387,3 +387,71 @@ def test_the_writer_is_released_after_a_protocol(services, models):
     models.reply = "- **Quercetin**: Mast cell quercetin 500 mg daily was studied in adults [1]."
     services.builder.write(plan["build_id"])
     assert released == ["writer"]
+
+
+def test_points_split_into_target_dose_and_caution_columns():
+    from momllm.core.protocols import split_parts
+
+    text, parts = split_parts("Lowers glucose and lipids. Dose: 500 mg twice daily. Watch out: stacks with metformin.")
+    assert text == "Lowers glucose and lipids"
+    assert parts == {"dose": "500 mg twice daily", "caution": "stacks with metformin"}
+    assert split_parts("Rises years before glucose. Target: 2–6 µIU/mL")[1] == {"target": "2–6 µIU/mL"}
+    assert split_parts("A plain point with no parts")[1] == {}
+
+
+def test_sections_take_their_layout_and_columns_from_the_settings():
+    from momllm.config import load_settings
+
+    settings = load_settings("dev").protocols
+    cite = Citation(title="A made-up source", evidence="Holistic practitioner source")
+    protocol = Protocol(name="x", title="X", topic="x", sections=[
+        Section(heading="The picture", claims=[Claim(text="It starts **early** [1]", citations=[cite])]),
+        Section(heading="First steps", claims=[Claim(text="**Walk after meals**: muscle takes up glucose [1]", citations=[cite])]),
+        Section(heading="Herbs and supplements", claims=[
+            Claim(text="**Berberine**: bitter and cooling. Dose: 500 mg with meals. Watch out: not in pregnancy [1]", citations=[cite])]),
+    ])  # fmt: skip
+    shown = {s["heading"]: s for s in view(protocol, settings.table_sections(), settings.by_heading())["sections"]}
+    assert shown["The picture"]["layout"] == "prose"
+    assert shown["First steps"]["layout"] == "steps"
+    herbs = shown["Herbs and supplements"]
+    assert herbs["layout"] == "table" and herbs["columns"][2] == "Dose"
+    point = herbs["points"][0]
+    assert (point["label"], point["dose"], point["caution"]) == ("Berberine", "500 mg with meals", "not in pregnancy")
+
+
+def test_a_watch_out_without_a_harm_goes_back_into_the_text():
+    cite = Citation(title="A made-up source", evidence="Holistic practitioner source")
+    protocol = Protocol(name="x", title="X", topic="x", sections=[Section(heading="Herbs and supplements", claims=[
+        Claim(text="**Melatonin**: an antioxidant. Watch out: use beyond sleep support [1]", citations=[cite]),
+        Claim(text="**Berberine**: lowers glucose. Watch out: stacks with metformin [1]", citations=[cite]),
+    ])])  # fmt: skip
+    points = view(protocol, {"Herbs and supplements"})["sections"][0]["points"]
+    assert points[0]["caution"] == "" and "use beyond sleep support" in points[0]["text"]
+    assert points[1]["caution"] == "stacks with metformin"
+
+
+def test_off_topic_passages_are_dropped_and_drug_changes_flagged():
+    from momllm.core.builder import medication_flags, on_topic
+    from momllm.core.library import Passage
+
+    def passage(text: str) -> Passage:
+        return Passage(title="A made-up page", page="", section="", text=text, similarity=1.0)
+
+    kept = on_topic([passage("Acne and sebum."), passage("Insulin rises first."), passage("Fasting insulin test.")],
+                    "insulin resistance")  # fmt: skip
+    assert [p.text for p in kept] == ["Insulin rises first.", "Fasting insulin test."]
+    assert medication_flags("Often used to taper off metformin after a few days") == ["changes_medication"]
+    assert medication_flags("Lowers glucose alongside a low-carb diet") == []
+
+
+def test_a_question_about_a_protocol_is_answered_from_it(services, models):
+    plan = shelve(services)
+    models.reply = "- Mast cell quercetin 500 mg daily was studied in adults [1]."
+    protocol = services.builder.write(plan["build_id"])
+    models.reply = "**Quercetin** is in it because it calms mast cells [1].\n\n**Safety and evidence**\n- **Interaction**: a made-up caution [1]"
+    answer = services.answerer.ask_protocol(protocol.name, "Why is quercetin in this?")
+    prompt = models.chats[-1][-1]["content"]
+    assert "<protocol>" in prompt and "quercetin" in prompt.lower() and '<passage number="1"' in prompt
+    assert answer["citations"][0]["number"] == 1
+    assert answer["citations"][0]["url"].startswith("https://clinicaltrials.gov/")  # the same source 1 as the page
+    assert answer["safety_note"].startswith("- **Interaction**")

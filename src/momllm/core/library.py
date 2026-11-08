@@ -19,6 +19,9 @@ from momllm.config import Settings
 from momllm.core.errors import AppError, NotFound
 from momllm.core.llm import ModelClient
 from momllm.core.terms import Terms, bucket
+from momllm.core.uploads import MB, save_named
+
+BOOK_UPLOAD_LIMIT = 150 * MB
 
 log = logging.getLogger("momllm")
 
@@ -120,30 +123,49 @@ class _TextExtractor(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
-        self.heading = ""
+        self.heading = ""  # the first heading: a saved page's title
+        # The text under each heading, so an old herbal's entries are cited by their own names, not by the first
+        # heading in that part of the book.
+        self.segments: list[list] = [["", []]]
         self._skipping = 0
         self._in_heading = False
+        self._first = True
 
     def handle_starttag(self, tag: str, attrs: list) -> None:
         if tag in self.SKIP:
             self._skipping += 1
-        if tag in self.HEADINGS and not self.heading:
+        if tag in self.HEADINGS and not self._skipping:
             self._in_heading = True
+            self.segments.append(["", []])
 
     def handle_endtag(self, tag: str) -> None:
         if tag in self.SKIP and self._skipping:
             self._skipping -= 1
         if tag in self.BLOCKS:
             self.parts.append("\n\n")
-        if tag in self.HEADINGS:
+            self.segments[-1][1].append("\n\n")
+        if tag in self.HEADINGS and self._in_heading:
             self._in_heading = False
+            self._first = False
 
     def handle_data(self, data: str) -> None:
         if self._skipping:
             return
         self.parts.append(data)
+        self.segments[-1][1].append(data)
         if self._in_heading:
-            self.heading += data
+            self.segments[-1][0] += data
+            if self._first:
+                self.heading += data
+
+    def sections(self) -> list[tuple[str, str]]:
+        """(heading, text) for each part of the file that holds text."""
+        found = []
+        for heading, parts in self.segments:
+            text, heading = "".join(parts), " ".join(heading.split())
+            if " ".join(text.split()) not in {"", heading}:  # a heading with nothing under it isn't a passage
+                found.append((heading, text))
+        return found
 
 
 def parse_epub(path: Path) -> tuple[str, list[Page]]:
@@ -175,8 +197,9 @@ def parse_epub(path: Path) -> tuple[str, list[Page]]:
                 continue
             extractor = _TextExtractor()
             extractor.feed(archive.read(member).decode("utf-8", errors="ignore"))
-            section = " ".join(extractor.heading.split()) or f"Part {index}"
-            pages.append(Page(index=index, label="", section=section, text="".join(extractor.parts)))
+            # One page per heading: chunks never cross a page, so each passage is cited by its own entry.
+            for heading, text in extractor.sections():
+                pages.append(Page(index=index, label="", section=heading or f"Part {index}", text=text))
     return title.strip(), pages
 
 
@@ -286,6 +309,32 @@ class Library:
             evidence=finding.evidence or source.evidence, url=finding.url,
         )  # fmt: skip
 
+    def web_page(self, url: str, text: str) -> dict | None:
+        """The saved copy of this address, if its text hasn't changed since."""
+        digest = hashlib.sha256(f"{url}\n{text}".encode("utf-8")).hexdigest()
+        with closing(self._connect()) as db:
+            row = db.execute("select file, chunks, shelf from books where sha256 = ?", (digest,)).fetchone()
+        return dict(row) if row else None
+
+    def add_web_page(
+        self, file: str, title: str, text: str, *, shelf: str, source: str, evidence: str, url: str
+    ) -> dict:
+        """Shelves a web page she saved. Saving the same address again replaces the earlier copy."""
+        if shelf not in SHELVES:
+            raise BookError(f"Shelf must be one of: {', '.join(SHELVES)}.")
+        page = Page(index=1, label="", section=title, text=text)
+        self._check_has_text([page])
+        digest = hashlib.sha256(f"{url}\n{text}".encode("utf-8")).hexdigest()
+        with closing(self._connect()) as db:
+            existing = db.execute("select file, chunks from books where sha256 = ?", (digest,)).fetchone()
+            same_url = db.execute("select file from books where url = ? and format = 'web'", (url,)).fetchall()
+        if existing:
+            return {"file": existing["file"], "status": "already saved", "chunks": existing["chunks"]}
+        for row in same_url:
+            self.remove_book(row["file"])
+        count = self._index(file, title, "web", digest, [page], shelf=shelf, source=source, evidence=evidence, url=url)
+        return {"file": file, "status": "replaced" if same_url else "indexed", "chunks": count}
+
     def add_book(self, source: Path, shelf: str = "Books", label: str = "book", url: str = "") -> dict:
         """Parses and indexes one book or saved page. Failures are recorded so they can be reported."""
         if not source.is_file():
@@ -322,6 +371,24 @@ class Library:
             self._record_failure(stored, suffix.lstrip("."), digest, e.message)
             return {"file": stored.name, "status": "failed", "chunks": 0, "error": e.message}
         return {"file": stored.name, "status": "indexed", "chunks": count}
+
+    def remove_book(self, file: str) -> int:
+        """Takes a book off the shelves and out of the index, by its file name. Its file stays in books\\, so it can be
+        added again, for example after the reader improves. Returns how many entries were removed."""
+        with closing(self._connect()) as db, db:
+            rows = db.execute("select id from books where file = ?", (file,)).fetchall()
+            for row in rows:
+                for chunk in db.execute("select id from chunks where book_id = ?", (row["id"],)).fetchall():
+                    db.execute("delete from chunks_fts where rowid = ?", (chunk["id"],))
+                    db.execute("delete from vec_chunks where chunk_id = ?", (chunk["id"],))
+                db.execute("delete from chunks where book_id = ?", (row["id"],))
+                db.execute("delete from books where id = ?", (row["id"],))
+        return len(rows)
+
+    def add_upload(self, filename: str, data: str, shelf: str = "Books", label: str = "book") -> dict:
+        """A book or saved page sent from the browser, such as from her Mac. Saved under its own name on her shelves."""
+        path = save_named(self.settings.books_dir, filename, data, self.config.book_extensions, BOOK_UPLOAD_LIMIT)
+        return self.add_book(path, shelf, label)
 
     def _check_has_text(self, pages: list[Page]) -> None:
         total = sum(len(p.text.strip()) for p in pages)

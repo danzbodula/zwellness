@@ -5,6 +5,7 @@ import { ChevronRight, Inbox, NotebookPen, ZoomIn, ZoomOut } from "lucide-react"
 import { api, message, post, put, waitForJob, type Job, type Note, type NoteDetail, type NoteStatus } from "../api";
 import { Banner, EmptyState, ErrorText, Field, PageHead, Segmented, StatusLabel, Working, when, type Tone } from "../ui/kit";
 import { Markdown } from "../ui/Markdown";
+import { ClientLink } from "./Clients";
 
 const STATUS: Record<NoteStatus, [Tone, string]> = {
   new: ["progress", "Reading the scan"],
@@ -124,7 +125,7 @@ export function NoteReview() {
   return (
     <div className="page page-wide">
       <PageHead title={[n.client, n.category ?? (reviewed ? "Handwritten note" : "Check this note")].filter(Boolean).join(" · ")} back={{ to: "/notes", label: "Notes" }}
-        sub={<><NoteStatusLabel status={n.status} /> <span className="muted">· scanned {when(n.created_at)}</span></>} />
+        sub={<><NoteStatusLabel status={n.status} /> <span className="muted">· scanned {when(n.created_at)}</span>{n.client && <> · <ClientLink name={n.client} /></>}</>} />
       {n.failure && <Banner tone="failed">{n.failure}</Banner>}
       <div className="review">
         <div className="scan-pane">

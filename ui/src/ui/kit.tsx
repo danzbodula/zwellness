@@ -66,6 +66,28 @@ export function Toast({ children, onDone }: { children: ReactNode; onDone: () =>
   return <div className="toast" role="status"><CircleCheck size={18} aria-hidden />{children}</div>;
 }
 
+/** Where in a source a point comes from: its page, or for a book without pages (an EPUB) its entry, such as
+ * Culpeper's "Camomile". A web article's section is its own title, so it isn't repeated. */
+export function CitedPlace({ page, section, title }: { page?: string; section?: string; title: string }) {
+  if (page) return <span className="muted">, p. {page}</span>;
+  const s = (section ?? "").trim().replace(/[.:]+$/, "");
+  if (!s || title.toLowerCase().includes(s.toLowerCase())) return null;
+  const shown = s === s.toUpperCase() ? s.toLowerCase().replace(/(^|\s)\S/g, (m) => m.toUpperCase()) : s;
+  return <span className="muted">, “{shown}”</span>;
+}
+
+/** The passage a source was cited for, one tap away, so a point can be checked without leaving the page. */
+export function Passage({ texts }: { texts: (string | undefined)[] }) {
+  const shown = [...new Set(texts.filter((t): t is string => !!t))];
+  if (!shown.length) return null;
+  return (
+    <details className="passage">
+      <summary>{shown.length === 1 ? "Show the passage" : `Show the ${shown.length} passages`}</summary>
+      {shown.map((t, i) => <blockquote key={i}>{t}</blockquote>)}
+    </details>
+  );
+}
+
 export type Tone = "ok" | "attention" | "failed" | "progress" | "neutral";
 
 export function StatusLabel({ tone, children }: { tone: Tone; children: ReactNode }) {

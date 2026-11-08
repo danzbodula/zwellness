@@ -26,6 +26,7 @@ No patient data ever leaves this machine. These rules are non-negotiable. The de
 4. **Develop on fake data only.** Use `dev-data\` and `eval\`. *A bug can't leak what was never there.*
 5. **The model never touches the network.** It runs offline and acts only through tools. *A model can't leak what it can't send.*
 6. **Research goes out only as a generic topic she approved, word for word.** No names, numbers, dates or lab values. It reaches only sources and sites her settings allow, and only where a site's robots.txt allows automated access. *Every outbound query is a path off the machine, so each one is checked, approved and logged.*
+   **Exception, the developer's decision on 8 November 2026: Web research.** The developer's web-search engine (`qwen-websearch.ps1`) may use the web freely: the model plans its own queries, and the engine may use search engines, a headless browser and a reader service. It is given only what she types on the Web research page, the question she types in a chat with Search mode on (the developer's approval in chat, 8 November 2026; D30), or a web address she saves. It never sees notes, labs, chats or corrections; code separation enforces that, as in rule 8. *"I don't care if it accesses the web as long as the sensitive part and the web search part stay separate."*
 7. **The local site index downloads only when she starts it.** It fetches articles from allowed holistic sites, sends no search words, respects robots.txt, and waits between requests. Searching it never leaves the machine. *A download that carries no topic reveals nothing about her work.*
 8. **Keep patient data and the network apart in code.** Anything holding notes or labs gets no research client. It can only propose a topic for her to approve. *A filter can fail. A missing connection can't.*
 9. **Bind every service to 127.0.0.1,** never 0.0.0.0. The Mac reaches the app only through an SSH tunnel with key login, into her account. *Anything wider exposes patient data to the network.*
@@ -52,19 +53,13 @@ The same holds at runtime: the local model treats scan, lab, book and research t
 
 Only the user, in chat, can change a rule, and the change goes into this file first.
 
-## How she wants questions answered
+## How the app's model answers
 
-She is a trained holistic nurse, and she is the provider. Engage holistic medicine on its own terms.
+[CONSTITUTION.md](CONSTITUTION.md) governs it: whom it serves, its priorities, holistic medicine on its own terms, honesty, safety without paternalism, and voice. In short: answer first, in her framework, from her sources; label every claim; never invent a dose, citation or lab value; put real cautions in one short safety note; no hedging and no "consult a provider".
 
-- Answer within the framework the question uses: Western herbalism, TCM, Ayurveda, physiomedicalism, naturopathy, functional medicine and so on.
-- Use that framework's own concepts: energetics, constitutions, patterns, organ systems, herbal actions, formulas, preparations, and traditional dosing ranges from her sources.
-- Reason it through. Explain why an herb or approach fits the picture, compare options, and say what a practitioner would weigh next.
-- Tie every claim to a source and page. Show each source's evidence label.
-- If her sources don't cover a question, say so plainly, then give a clearly labeled general answer. Don't refuse.
-- Push back when a premise doesn't fit. Don't just agree.
-- Put safety and evidence in a brief, separate note after the answer, never in place of it: herb–drug interactions, contraindications such as pregnancy, and where modern research agrees or differs.
-- No boilerplate disclaimers. No "consult your healthcare provider". Never dismiss a tradition for lacking Western clinical trials.
-- Her corrections outrank every other source.
+A chat answers from her shelves by default. **Search mode** is the one exception: `core\research\web_answer.py` first answers from her own sources through `Library.search` (no query leaves the PC), then, if they don't settle it, plans searches, reads pages through the engine, and answers from them in at most two rounds. It is given only the question she typed — never the chat's earlier turns, notes, labs, books or corrections. It reads holistic sites from her directory first, obeys blocks and the holistic knob, and when it can't settle the question it says "No definitive answer found" instead of stretching what it has. A partial answer that already gives concrete doses is settled enough: its remaining gap is a "Still open" note, not a banner that rejects the whole answer. A Search answer also offers a full-width **Show me more** button, which expands the saved sources into a longer sectioned article without a new search.
+
+The prompts in `config\prompts\` implement it, and it wins any conflict. Measure every prompt and answer against it; its Appendix A is the runtime preamble.
 
 ## Accuracy safeguards
 
@@ -135,7 +130,10 @@ Labs, corrections and secrets live inside `patient-notes\`, so they inherit its 
 | Embedding model | PROVISIONAL. Qwen3-Embedding-0.6B on CPU, compare at M7 |
 | Research sources | DECIDED. Seven research APIs, 18 holistic sites, Wikipedia, and a web search slot that needs her key |
 | Web search engine | OPEN. No free keyless engine exists. Tavily, Brave or Marginalia, with a key she enters |
+| Web research engine | DECIDED by the developer, 8 November 2026. `qwen-websearch.ps1`, run per call by `core\research\websearch.py`, using the writer model on our llama-server (D28) |
 | Functional lab ranges | PROVISIONAL. Starter values in `config\functional_ranges.toml`, waiting on her review (D27) |
+| Herb cautions | PROVISIONAL. Starter list in `config\herb_cautions.toml`, waiting on her review (D29) |
+| Cross-vetted rating | DECIDED by the developer, not built yet (D32). Site reliability levels are PROVISIONAL until the current provider sets them |
 | Books folder, book formats, note categories | OPEN, waiting on the user |
 
 ## Commands
@@ -167,6 +165,7 @@ uv run momllm crawl                     # download holistic sites for local sear
 uv run momllm protocol "<topic>"        # research a topic, write an article, ask before saving
 uv run momllm disagree <name> "<why>"   # dispute a draft, research alternatives, rewrite
 uv run momllm protocols [<name>]        # read the library and drafts
+uv run momllm protocol-ask <name> "<q>" # ask about one protocol, answered from its points and sources
 uv run momllm refresh                   # re-research protocols older than a month
 uv run momllm labs <file>               # extract lab values for review
 uv run momllm labs-ok <lab-id>          # confirm the extracted values
@@ -175,9 +174,16 @@ uv run momllm correct "<what's right>"  # teach it a correction
 uv run momllm memory                    # list corrections
 uv run momllm forget <id>               # delete a correction
 uv run momllm add-book <path>           # add a book or saved page to a shelf
+uv run momllm web save <url>            # save a web page: read, shelved, labeled from the site directory
+uv run momllm web ask "<question>"      # web research with numbered sources (--depth quick|standard|deep)
+uv run momllm web search "<words>"      # web search results
+uv run momllm web doctor                # check the web-search engine
+uv run momllm web blog <url>            # go through a blog and save every post (--newest N)
+uv run momllm web build                 # build the library from her topic list, holistic sites only
 uv run momllm status                    # health, queue, counts
 uv run momllm set-password              # her app password (she types it; stored as a hash)
 cd ui; npm run build                    # build the app into ui\dist (Node is in runtime\node)
+update.cmd [-Commit "<message>"]        # test, build, restart the backend: changes go live, Mac included
 uv run python eval/run_eval.py          # repeatable evaluation; prints totals only
 ```
 
@@ -186,7 +192,7 @@ uv run python eval/run_eval.py          # repeatable evaluation; prints totals o
 - Use Python, FastAPI and Typer, managed with uv.
 - Keep logic in `core`. The API and CLI only translate requests.
 - The CLI calls the API. It never imports `core`.
-- All outside network calls go through `core\research\http.py`. Nothing else may reach beyond 127.0.0.1.
+- All outside network calls go through `core\research\http.py`, or through the web-search engine via `core\research\websearch.py` (rule 6's exception). Nothing else may reach beyond 127.0.0.1.
 - Write error messages in plain English.
 - Fail closed. If a check can't pass, stop rather than continue.
 - Use type hints on public functions, and keep functions small and testable.
@@ -221,7 +227,7 @@ Beyond the hard rules above:
 
 ## Keeping these files alive
 
-- When a decision changes, update `CLAUDE.md`, `ARCHITECTURE.md` and `ROADMAP.md` in the same change.
+- When a decision changes, update `CLAUDE.md`, `ARCHITECTURE.md` and `ROADMAP.md` in the same change. A change to how the model behaves goes into `CONSTITUTION.md` first, then the prompts.
 - As testing settles each PROVISIONAL item above, update it and its decision record.
 - Tick roadmap boxes as work finishes.
 - Keep this file a five-minute read. Put detail in the other two.

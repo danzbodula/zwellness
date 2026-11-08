@@ -111,7 +111,12 @@ class SiteIndexSettings(BaseModel):
 class ProtocolSection(BaseModel):
     heading: str
     ask: str
-    layout: str = "list"  # "table" lays out named points (herbs, markers, cautions) as rows
+    # How the section reads: "prose" (a short paragraph), "steps" (numbered), "list", or "table" (named points as
+    # rows: herbs, markers, cautions).
+    layout: str = "list"
+    style: str = ""  # how this section's points are written, added to the section prompt
+    columns: list[str] = []  # a table's column names: the name, then what it says, then any Target, Dose or Watch out
+    dose_check: bool = True  # False where numbers are lab ranges, not doses
 
 
 class ProtocolSettings(BaseModel):
@@ -120,7 +125,40 @@ class ProtocolSettings(BaseModel):
     sections: list[ProtocolSection]
 
     def table_sections(self) -> set[str]:
-        return {s.heading for s in self.sections if s.layout == "table"}
+        return {s.heading for s in self.sections if s.layout == "table"} | LEGACY_TABLES
+
+    def by_heading(self) -> dict[str, "ProtocolSection"]:
+        return {s.heading: s for s in self.sections}
+
+
+# Sections of protocols written before November 2026's layout, still shown as tables.
+LEGACY_TABLES = {"Labs and markers", "Herbs and supplements", "Safety and interactions"}
+
+
+class WebSearchSettings(BaseModel):
+    """The developer's web-search engine, run as a separate process. See core\\research\\websearch.py."""
+
+    script: Path
+    # The engine's search backend: auto, bing, ddg, brave, tavily or searxng. DuckDuckGo is the app's default
+    # because Bing's RSS returned unrelated pages for several multi-word health questions.
+    backend: str = "auto"
+    search_seconds: int = 60
+    fetch_seconds: int = 60
+    ask_seconds: dict[str, int] = {"quick": 90, "standard": 240, "deep": 420}
+    doctor_seconds: int = 180
+    blog_seconds: int = 120
+    blog_max_posts: int = 500
+    page_chars: int = 60000
+    shelve_chars: int = 4000
+    # A chat question searched on the web: bounded rounds, then it says plainly what it couldn't settle.
+    chat_rounds: int = 2
+    chat_queries: int = 3
+    chat_pages: int = 4
+    chat_page_chars: int = 5000
+    chat_context_chars: int = 20000
+    chat_answer_tokens: int = 1400
+    chat_expand_chars: int = 16000
+    chat_expand_tokens: int = 1800
 
 
 class Source(BaseModel):
@@ -144,6 +182,8 @@ class Settings(BaseModel):
     site_index: SiteIndexSettings
     agent: AgentSettings
     protocols: ProtocolSettings
+    websearch: WebSearchSettings
+    practitioner_name: str = ""  # the name the app greets her by
     prompt_variants: dict[str, str] = {}  # for the evaluation, such as {"system": "variants/system-v2"}
 
     @property
@@ -235,6 +275,16 @@ class Settings(BaseModel):
         if not path.exists():
             return []
         return [FunctionalRange(**m) for m in _read_toml(path).get("marker", [])]
+
+    def library_topics(self) -> dict:
+        """The topics "Build the library" researches, from config\\library_topics.toml. Missing file, none."""
+        path = self.config_dir / "library_topics.toml"
+        return _read_toml(path) if path.exists() else {}
+
+    def herb_cautions(self) -> list[dict]:
+        """Standard cautions for common herbs, from config\\herb_cautions.toml. Missing file, none."""
+        path = self.config_dir / "herb_cautions.toml"
+        return list(_read_toml(path).get("herb", [])) if path.exists() else []
 
     @property
     def source_prefs_path(self) -> Path:

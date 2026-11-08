@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Library, Plus } from "lucide-react";
-import { api, message, post, waitForJob, type Book, type Job } from "../api";
+import { api, message, post, readFile, waitForJob, type Book, type Job } from "../api";
 import { Banner, EmptyState, ErrorText, Field, PageHead, Sheet, StatusLabel, Working } from "../ui/kit";
 
 const SHELVES = ["Books", "Supplements", "Conditions", "Protocols", "Safety and Interactions", "Labs and Biomarkers"];
@@ -62,6 +62,7 @@ export function Books() {
 function AddBook({ onClose }: { onClose: () => void }) {
   const queries = useQueryClient();
   const [path, setPath] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [shelf, setShelf] = useState("Books");
   const [since, setSince] = useState<number>();
   const [result, setResult] = useState("");
@@ -69,7 +70,10 @@ function AddBook({ onClose }: { onClose: () => void }) {
   const add = async () => {
     setSince(Date.now()); setError("");
     try {
-      const r = await waitForJob<{ status: string; chunks: number; error?: string }>(await post<Job>("/books", { path: path.trim(), shelf }));
+      const job = file
+        ? await post<Job>("/books/upload", { filename: file.name, data: await readFile(file), shelf })
+        : await post<Job>("/books", { path: path.trim(), shelf });
+      const r = await waitForJob<{ status: string; chunks: number; error?: string }>(job);
       if (r.status === "failed") setError(r.error ?? "That file couldn't be read.");
       else setResult(r.status === "already indexed" ? "That book is already on your shelves." : "Added. It's ready to answer questions.");
       queries.invalidateQueries({ queryKey: ["books"] });
@@ -79,12 +83,21 @@ function AddBook({ onClose }: { onClose: () => void }) {
   };
   return (
     <Sheet title="Add a book" onClose={onClose} cancelLabel={result ? "Close" : "Cancel"}
-      action={!result && <button className="btn btn-filled btn-small" disabled={!path.trim() || since !== undefined} onClick={add}>Add</button>}>
+      action={!result && <button className="btn btn-filled btn-small" disabled={(!path.trim() && !file) || since !== undefined} onClick={add}>Add</button>}>
       {result ? <Banner tone="ok">{result}</Banner> : (
         <>
-          <Field label="File on the computer" hint="The full location of a PDF, EPUB or saved web page, like C:\Users\mom\Books\herbal.pdf">
-            <input className="input mono" value={path} onChange={(e) => setPath(e.target.value)} />
+          <Field label="Book or saved page" hint="A PDF or EPUB with selectable text, or a saved web page. Up to 150 MB.">
+            <input className="input" type="file" accept=".pdf,.epub,.html,.htm,.txt,.md" aria-label="Choose a book"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </Field>
+          {!file && (
+            <details className="disclosure">
+              <summary className="footnote muted">Or a file already on the PC ›</summary>
+              <Field label="Location on the PC" hint="Like C:\Users\mom\Books\herbal.pdf">
+                <input className="input" value={path} onChange={(e) => setPath(e.target.value)} />
+              </Field>
+            </details>
+          )}
           <Field label="Shelf">
             <select className="input" value={shelf} onChange={(e) => setShelf(e.target.value)}>
               {SHELVES.map((s) => <option key={s}>{s}</option>)}

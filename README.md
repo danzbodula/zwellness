@@ -53,8 +53,31 @@ uv run momllm serve
 | `momllm refresh` | Re-researches saved protocols older than a month, and offers any update |
 | `momllm refresh <name>` | Re-researches one protocol now |
 | `momllm discard <name>` | Throws away a draft. The saved version stays |
+| `momllm protocol-ask <name> "why berberine?"` | Asks about one protocol, answered from its own points and sources |
 
 Readable HTML copies are in `protocols\<name>\protocol.html`.
+
+### Web research
+
+These use the developer's web-search engine, `qwen-websearch.ps1`. Its path is `[websearch] script` in `config\app.toml`. It's given only the words typed here or the link being saved.
+
+| Command | What it does |
+|---|---|
+| `momllm web save <url>` | Reads the page, puts it on a shelf, labels it from the site directory, and adds it to the library |
+| `momllm web ask "<question>"` | Researches the question on the web and answers with numbered sources. `--depth quick`, `standard` or `deep` |
+| `momllm web search "<words>"` | Shows web search results |
+| `momllm web doctor` | Checks the engine: model, search, browser and page reading |
+| `momllm web blog <url>` | Goes through a blog and saves every post. `--newest 10` saves only the newest 10 |
+| `momllm web build` | Builds the library from the topics in `config\library_topics.toml`, saving articles from holistic sites only. Ctrl+C stops it |
+| `momllm web cancel` | Stops a running web search. Ctrl+C does the same |
+
+In the app, they're on **Library, Web research**. In a chat, paste a link with "save this" to save it, or a blog's address with "go through the posts" to save them all; the chat shows each post as it's saved.
+
+**Library, Review answers** shows Z Wellness's answers beside Claude's, with a critic's scores, for you to mark Good or Bad. Your grades stay on this PC and guide the next round of prompt changes.
+
+The box under a chat has two modes. **Sources only** (the default) answers from her shelves, books and saved protocols. **Search** first answers from her own sources — books, saved pages and the holistic articles she has already downloaded — and that part sends nothing. If they don't settle the question, it plans its own web searches, reads pages from the sites her directory allows, and answers with numbered sources. It reads holistic sites first, obeys her blocked sites and holistic knob, and never reads an unlisted site unless she has turned those on. Only the question she types leaves this PC; earlier turns, notes, labs, books and corrections stay. A second round runs only when the first didn't settle the question. If it still can't, the answer says **No definitive answer found** and what is missing, rather than stretching what it has. A partial answer that gives concrete doses counts as settled: it shows the protocol, with the remaining gap in a short **Still open** note rather than a banner over the whole answer.
+
+A Search answer also has a full-width **Show me more** button: it writes a longer, sectioned protocol from the same saved pages, with no new search, and keeps it on the answer for when she comes back. The answer shows the searches it sent, or says no query was sent, and links every source it used. When a sources-only answer is uncovered, a **Search wider for this** button repeats the question in Search mode.
 
 ### Questions
 
@@ -111,16 +134,26 @@ Z Wellness is a web app in `ui\`. The backend serves the built copy from `ui\dis
 2. Set the app password with `momllm set-password`. On practice data, set `MOMLLM_ENV=dev` first; that password is separate from hers.
 3. Start the backend (`start.cmd`, or `momllm serve`) and open http://127.0.0.1:8930 in a browser.
 
+To put changes live, double-click `update.cmd` (or run `update -Commit "what changed"`). It runs the tests, builds the app and restarts the backend in the background, and stops at the first failure without changing anything. The Mac needs nothing: reload the page in Safari.
+
 It stays in the browser, with no wrapper. On her Mac, Safari's **File, Add to Dock** gives it its own window and icon.
 
 ## Using it from her Mac
 
 The AI stays on this PC. The Mac reaches it through an SSH tunnel, on the home network only.
 
-1. On the Mac, make a key: `ssh-keygen -t ed25519 -f ~/.ssh/z-wellness`.
+1. On the Mac, make a key: `ssh-keygen -t ed25519 -f ~/.ssh/z-wellness`. If you give it a passphrase, run `ssh-add --apple-use-keychain ~/.ssh/z-wellness` once so the script can unlock it after a reboot.
 2. Copy `~/.ssh/z-wellness.pub` to the PC. In an admin PowerShell, run `scripts\setup-ssh-server.ps1 -PublicKeyFile <that file>`. You run this yourself; it changes system settings.
-3. On the Mac, save the PC's address with `echo 192.168.1.20 > ~/.z-wellness-pc`, using the address the script printed.
-4. Copy `mac\open-z-wellness.command` to the Mac and run `chmod +x` on it. Double-click it to open the app, and sign in with the app password.
+3. On the Mac, save the PC's address with `echo 192.168.1.30 > ~/.z-wellness-pc`, using the address the script printed.
+4. Copy `mac\open-z-wellness.command` to the Mac and run `chmod +x` on it. Double-click it to open the app, and sign in with the app password. The script loads the Keychain copy of a passphrase-protected key itself.
+
+If the Mac asks for the passphrase again after a reboot, put this in `~/.ssh/config`:
+
+```text
+Host 192.168.1.30
+    AddKeysToAgent yes
+    UseKeychain yes
+```
 
 The PC only allows key logins from the `mom` account, and only a tunnel to the backend. The firewall rule covers the home network and never the internet.
 

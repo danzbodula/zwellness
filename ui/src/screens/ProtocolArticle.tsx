@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import type { ProtocolPoint, ProtocolSource, ProtocolView, SourceKind } from "../api";
-import { EvidenceTag } from "../ui/kit";
+import { CitedPlace, EvidenceTag, Passage } from "../ui/kit";
 import { inline } from "../ui/Markdown";
 
 // A protocol as she reads it: what matters most at the top, named points laid out as tables, one small numbered mark
@@ -29,6 +29,7 @@ export function sectionId(heading: string): string {
 /** The checker's flags, in plain words. */
 export function flagText(flag: string): string {
   if (flag === "no_citation") return "no source given";
+  if (flag === "changes_medication") return "it changes a prescription. That's for her and the prescriber to decide";
   const dose = /^dose_not_in_source:\s*(.*)$/.exec(flag);
   if (dose) return `${dose[1]} isn't in its cited source`;
   const product = /^names_product:\s*(.*)$/.exec(flag);
@@ -60,23 +61,44 @@ function CheckMark({ flags }: { flags: string[] }) {
   return <span className="check-mark"><TriangleAlert size={14} aria-hidden />Check: {flags.map(flagText).join("; ")}</span>;
 }
 
+/** A point inside a paragraph reads as a sentence: "Look: for signs…" becomes "Look for signs…", and a named point
+ * keeps its name as the sentence's subject, not a bold label. */
+function proseSentence(p: ProtocolPoint): string {
+  if (!p.label) return p.text;
+  return /^[a-z]/.test(p.text) ? `${p.label} ${p.text}` : `${p.label}: ${p.text}`;
+}
+
 function PointText({ point }: { point: ProtocolPoint }) {
   return <>{point.label && <b>{point.label}: </b>}{inline(point.text)}</>;
 }
 
-/** The few things to know first, each tied to the sources of the points it sums up. */
+/** The whole protocol in a few lines (what it is, first steps, key herbs, key test), each tied to the sources of the
+ * points it sums up. A closing "Watch out" is the one caution that changes what she'd do, set apart as Z Studio sets
+ * cautions apart. */
 function Glance({ points, sources }: { points: ProtocolPoint[]; sources: ProtocolSource[] }) {
+  const isCaution = (p: ProtocolPoint) => /^(watch out|caution)$/i.test(p.label);
+  const lines = points.filter((p) => !isCaution(p));
+  const cautions = points.filter(isCaution);
   return (
     <section className="card glance" aria-labelledby="glance-title">
-      <h2 id="glance-title" className="glance-title">At a glance</h2>
-      <ul>
-        {points.map((p, i) => (
-          <li key={i} className={p.flags.length ? "flagged" : undefined}>
-            <span><PointText point={p} /> <SourceMarks numbers={p.sources} sources={sources} /></span>
-            <CheckMark flags={p.flags} />
-          </li>
+      <h2 id="glance-title" className="glance-title">Summary</h2>
+      <dl className="summary-list">
+        {lines.map((p, i) => (
+          <div key={i} className={`summary-row${p.flags.length ? " flagged" : ""}`}>
+            <dt>{p.label || "In short"}</dt>
+            <dd>
+              {inline(p.text)} <SourceMarks numbers={p.sources} sources={sources} />
+              <CheckMark flags={p.flags} />
+            </dd>
+          </div>
         ))}
-      </ul>
+      </dl>
+      {cautions.map((p, i) => (
+        <p key={i} className="md-note md-warn glance-caution">
+          <TriangleAlert size={17} aria-hidden className="md-note-icon" />
+          <span><strong>Watch out:</strong> {inline(p.text)} <SourceMarks numbers={p.sources} sources={sources} /></span>
+        </p>
+      ))}
     </section>
   );
 }
@@ -141,21 +163,67 @@ function SectionBlock({ section, sources }: { section: ProtocolView["sections"][
     return <section className="group" id={sectionId(heading)}>{head}<div className="card card-pad muted">{note || "Nothing was written for this part."}</div></section>;
   }
 
+  if (layout === "prose") {
+    // A short paragraph: the points read on as sentences, each with its own source marks.
+    return (
+      <section className="group" id={sectionId(heading)}>
+        {head}
+        <div className="card card-pad prose">
+          <p>
+            {points.map((p, i) => (
+              <span key={i} className={p.flags.length ? "flagged" : undefined}>
+                {i > 0 && " "}{inline(proseSentence(p))} <SourceMarks numbers={p.sources} sources={sources} />
+                <CheckMark flags={p.flags} />
+              </span>
+            ))}
+          </p>
+        </div>
+      </section>
+    );
+  }
+
+  if (layout === "steps") {
+    return (
+      <section className="group" id={sectionId(heading)}>
+        {head}
+        <ol className="card steps">
+          {points.map((p, i) => (
+            <li key={i} className={p.flags.length ? "flagged" : undefined}>
+              <span className="step-num" aria-hidden>{i + 1}</span>
+              <span className="step-body">
+                {p.label && <b className="step-label">{p.label}</b>}
+                <span className="step-why">{inline(p.text)} <SourceMarks numbers={p.sources} sources={sources} /></span>
+                <CheckMark flags={p.flags} />
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+    );
+  }
+
   if (layout === "table") {
-    const [name, detail] = COLUMNS[heading] ?? ["What", "Details"];
-    const hasDose = points.some((p) => p.dose);
+    const named = section.columns?.length ? section.columns : COLUMNS[heading] ?? ["What", "Details"];
+    // A column for each labelled part a point carries, shown only when some row fills it.
+    const extra = (["target", "dose", "caution"] as const).filter((k) => points.some((p) => p[k]));
+    const extraName = (k: (typeof extra)[number]) =>
+      named.find((n) => (k === "target" ? /target|range/i : k === "dose" ? /dose/i : /watch|caution/i).test(n))
+      ?? { target: "Target", dose: "Dose", caution: "Watch out" }[k];
+    const text = named.find((n, i) => i > 0 && !/target|range|dose|watch|caution/i.test(n)) ?? "Details";
     return (
       <section className="group" id={sectionId(heading)}>
         {head}
         <div className="card table-card">
-          <table className={`ptable${hasDose ? " with-dose" : ""}`}>
-            <thead><tr><th>{name}</th><th>{detail}</th>{hasDose && <th className="dose-col">Dose</th>}<th className="src-col">Sources</th></tr></thead>
+          <table className="ptable">
+            <thead><tr><th>{named[0]}</th><th>{text}</th>{extra.map((k) => <th key={k} className={`${k}-col`}>{extraName(k)}</th>)}<th className="src-col">Sources</th></tr></thead>
             <tbody>
               {points.map((p, i) => (
                 <tr key={i} className={p.flags.length ? "flagged" : undefined}>
                   <th scope="row">{p.label || "—"}</th>
                   <td>{inline(p.text)}<CheckMark flags={p.flags} /></td>
-                  {hasDose && <td className="dose">{p.dose ? <span className="mono">{p.dose}</span> : <span className="muted">—</span>}</td>}
+                  {extra.map((k) => (
+                    <td key={k} className={k}>{p[k] ? (k === "caution" ? inline(p[k]!) : <span className={p[k]!.length <= 18 ? "mono" : undefined}>{inline(p[k]!)}</span>) : <span className="muted">—</span>}</td>
+                  ))}
                   <td className="src-col"><SourceMarks numbers={p.sources} sources={sources} /></td>
                 </tr>
               ))}
@@ -213,7 +281,8 @@ export function ProtocolArticle({ view }: { view: ProtocolView }) {
               <li key={s.number} id={`source-${s.number}`} className="list-row">
                 <span className="source-num">{s.number}</span>
                 <span className="row-main">
-                  <span>{s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a> : s.title}{s.page && <span className="muted">, p. {s.page}</span>}</span>
+                  <span>{s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a> : s.title}<CitedPlace page={s.page} section={s.section} title={s.title} /></span>
+                  <Passage texts={[s.excerpt]} />
                 </span>
                 <EvidenceTag label={s.evidence} />
               </li>

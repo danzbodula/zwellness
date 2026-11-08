@@ -57,7 +57,7 @@ def _imports(path: Path) -> list[str]:
 
 PATIENT_MODULES = [
     "pipeline", "labs", "notes", "memory", "answers", "agent", "tools", "flags", "claims",
-    "library", "site_index", "sites",
+    "library", "site_index", "sites", "links", "chats", "reviews",
 ]  # fmt: skip
 
 
@@ -92,6 +92,14 @@ def test_only_the_research_client_may_call_out():
     for path in SRC.rglob("*.py"):
         if "httpx" in _imports(path):
             assert path.name in {"http.py", "llm.py", "main.py"}, path
+
+
+def test_only_the_adapter_starts_the_web_search_engine():
+    """Rule 6's exception: one module runs the engine, and it lives in the research package."""
+    for path in SRC.rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        if "powershell.exe" in text or "QWEN_API_KEY" in text:
+            assert path.relative_to(SRC).as_posix() == "core/research/websearch.py", path
 
 
 def test_every_host_is_a_listed_source():

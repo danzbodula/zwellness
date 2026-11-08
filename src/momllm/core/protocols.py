@@ -25,6 +25,7 @@ class Citation(BaseModel):
     page: str = ""
     section: str = ""
     evidence: str = ""
+    excerpt: str = ""  # the cited passage, so she can check a point without leaving the article
 
     @field_validator("title")
     @classmethod
@@ -61,7 +62,7 @@ class Protocol(BaseModel):
     focus: str = ""
     status: str = "draft"
     version: int = 1
-    summary: list[Claim] = Field(default_factory=list)  # "At a glance": a few takeaways, each tied to sources
+    summary: list[Claim] = Field(default_factory=list)  # "Summary": the protocol in a few lines, each tied to sources
     sections: list[Section] = Field(default_factory=list)
     pending_feedback: str = ""
     pending_section: str = ""
@@ -114,9 +115,45 @@ def split_lead(text: str) -> tuple[str, str]:
     return "", text
 
 
-def view(protocol: Protocol, table_sections: set[str]) -> dict:
-    """The article as the app shows it: a summary at the top, tables where points have names, numbered sources
-    listed once at the end, and how many sources of each kind it rests on. Worked out in code, not by the model."""
+# The labelled parts a point can carry ("... Target: 2–6 µIU/mL. Dose: 500 mg. Watch out: ..."), each its own column.
+PART = re.compile(r"(?:^|(?<=[.;,)\s]))\s*(Target|Optimal range|Functional range|Dose|Watch out|Caution)\s*:\s*", re.IGNORECASE)
+PART_KEY = {"target": "target", "optimal range": "target", "functional range": "target", "dose": "dose",
+            "watch out": "caution", "caution": "caution"}  # fmt: skip
+# Older protocols' table sections, with their column names.
+LEGACY_COLUMNS = {
+    "Herbs and supplements": ["Herb or supplement", "Why and how"],
+    "Labs and markers": ["Marker", "What it tells you"],
+    "Safety and interactions": ["Watch for", "Caution"],
+}
+
+
+# A "Watch out" earns its column only when it names a way a patient could be hurt: an interaction, a
+# contraindication, a population at risk or a dose limit.
+HARM = re.compile(
+    r"interact|avoid|pregnan|breastfe|nursing|lactat|contraindicat|caution|risk|toxic|overdose|allerg|bleed|"
+    r"kidney|renal|liver|hepat|hypoglyc|low(?:er|ers|ering)? (?:blood )?(?:sugar|glucose)|blood pressure|"
+    r"thinner|warfarin|anticoag|metformin|insulin|sulfonyl|medication|drug|sedat|seizure|epilep|children|infant|"
+    r"elderly|surgery|\bnot (?:for|in|with|during|recommended)|do not|don't|max(?:imum)?|exceed|upper limit|side effect",
+    re.IGNORECASE,
+)
+
+
+def split_parts(text: str) -> tuple[str, dict[str, str]]:
+    """A point's main text, and its labelled parts: target, dose and caution."""
+    pieces = PART.split(text)
+    main, parts = pieces[0].strip(), {}
+    for label, value in zip(pieces[1::2], pieces[2::2], strict=False):
+        key = PART_KEY[label.lower()]
+        parts[key] = f"{parts[key]}; {value.strip()}" if key in parts else value.strip()
+    trim = lambda s: s.strip().rstrip(".;,").strip()  # noqa: E731
+    return trim(main), {k: trim(v) for k, v in parts.items() if trim(v)}
+
+
+def view(protocol: Protocol, table_sections: set[str], layouts: dict | None = None) -> dict:
+    """The article as the app shows it: the Summary at the top, each section in its own layout (a paragraph,
+    numbered steps, a list, or a table with Target, Dose and Watch out columns), numbered sources listed once at the
+    end, and how many sources of each kind it rests on. Worked out in code, not by the model."""
+    layouts = layouts or {}
     numbers: dict[tuple[str, str], int] = {}
     sources: list[dict] = []
 
@@ -129,18 +166,26 @@ def view(protocol: Protocol, table_sections: set[str]) -> dict:
 
     def point(claim: Claim) -> dict:
         label, rest = split_lead(clean_claim(claim.text))
-        doses = [m.group().strip() for m in DOSE_PHRASE.finditer(rest)]
-        return {"label": label, "text": rest, "dose": "; ".join(dict.fromkeys(doses)),
-                "sources": [number(c) for c in claim.citations], "flags": claim.flags}  # fmt: skip
+        text, parts = split_parts(rest)
+        if parts.get("caution") and not HARM.search(parts["caution"]):  # advice, not a caution: it stays in the text
+            text = f"{text}. {parts.pop('caution')}"
+        dose = parts.get("dose") or "; ".join(dict.fromkeys(m.group().strip() for m in DOSE_PHRASE.finditer(text)))
+        return {"label": label, "text": text, "dose": dose, "target": parts.get("target", ""),
+                "caution": parts.get("caution", ""), "sources": [number(c) for c in claim.citations],
+                "flags": claim.flags}  # fmt: skip
 
     glance = [point(c) for c in protocol.summary]
     sections = []
     for section in protocol.sections:
         points = [point(c) for c in section.claims]
         named = sum(1 for p in points if p["label"])
-        table = section.heading in table_sections and points and named / len(points) >= 0.6
-        sections.append({"heading": section.heading, "note": section.note, "layout": "table" if table else "list",
-                         "points": points})  # fmt: skip
+        config = layouts.get(section.heading)
+        layout = config.layout if config else ("table" if section.heading in table_sections else "list")
+        if layout == "table" and not (points and named / len(points) >= 0.6):
+            layout = "list"  # a table needs named rows
+        columns = (config.columns if config and config.columns else LEGACY_COLUMNS.get(section.heading, []))
+        sections.append({"heading": section.heading, "note": section.note, "layout": layout,
+                         "columns": columns, "points": points})  # fmt: skip
     mix = {kind: sum(1 for s in sources if s["kind"] == kind) for kind in KINDS}
     return {"glance": glance, "sections": sections, "sources": sources, "mix": mix}
 
@@ -159,7 +204,7 @@ def render_markdown(p: Protocol) -> str:
     lines = [f"# {p.title}", "", f"Status: {p.status}, version {p.version}"]
     if p.update_reason:
         lines += ["", f"**Needs an update:** {p.update_reason}"]
-    parts = [("At a glance", "", p.summary)] if p.summary else []
+    parts = [("Summary", "", p.summary)] if p.summary else []
     parts += [(f"{n}. {s.heading}", s.note, s.claims) for n, s in enumerate(p.sections, start=1)]
     for heading, note, claims in parts:
         lines += ["", f"## {heading}", ""]
@@ -187,7 +232,7 @@ def render_html(p: Protocol) -> str:
     parts = [f"<h1>{html.escape(p.title)}</h1><p>Status: {p.status}, version {p.version}</p>"]
     if p.update_reason:
         parts.append(f'<p class="check">Needs an update: {html.escape(p.update_reason)}</p>')
-    blocks = [("At a glance", "", p.summary)] if p.summary else []
+    blocks = [("Summary", "", p.summary)] if p.summary else []
     blocks += [(f"{n}. {s.heading}", s.note, s.claims) for n, s in enumerate(p.sections, start=1)]
     for heading, note, claims in blocks:
         parts.append(f"<h2>{html.escape(heading)}</h2>")

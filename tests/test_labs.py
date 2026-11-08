@@ -284,3 +284,33 @@ def test_a_reading_without_its_safety_note_gets_one(services, models, tmp_path):
 def test_a_lab_still_being_read_doesnt_break_the_list(services):
     (services.labs.root / "l-000000000001").mkdir()  # created, values not read yet
     assert services.labs.list() == []
+
+
+def _reviewed_note(services, tmp_path, text, client):
+    image = tmp_path / f"{client}-{len(text)}.png"
+    image.write_bytes(b"\x89PNG fake")
+    note = services.store.create(image)
+    services.store.write_transcription(note.id, text)
+    from momllm.core.notes import Status
+
+    note.status = Status.TRANSCRIBED
+    services.store.save(note)
+    return services.pipeline.approve(note.id, text, client)
+
+
+def test_a_clients_notes_and_labs_are_gathered(services, tmp_path):
+    _reviewed_note(services, tmp_path, "Takes sertraline 50 mg. Plan ashwagandha.", "J.T.")
+    services.labs.submit(text=LABS, client="j.t. ")
+    listed = services.clients()
+    assert [(c["name"], c["notes"], c["labs"]) for c in listed] == [("J.T.", 1, 1)]
+    assert len(services.client("J.T.")["labs"]) == 1
+
+
+def test_a_lab_reading_sees_that_clients_notes(services, models, tmp_path):
+    _reviewed_note(services, tmp_path, "Takes sertraline 50 mg daily.", "J.T.")
+    _reviewed_note(services, tmp_path, "Another client on warfarin.", "K.L.")
+    record = services.labs.submit(text=LABS, client="J.T.")
+    services.labs.review(record.id)
+    services.interpret_labs(record.id)
+    sent = " ".join(chat[-1]["content"] for chat in models.chats if isinstance(chat[-1].get("content"), str))
+    assert "<notes>" in sent and "sertraline" in sent and "warfarin" not in sent

@@ -14,8 +14,11 @@ import { LabDetail, Labs } from "./screens/Labs";
 import { ProtocolPage, Protocols } from "./screens/Protocols";
 import { Library, LIBRARY_PATHS } from "./screens/Library";
 import { Research } from "./screens/Research";
+import { WebResearch } from "./screens/WebResearch";
+import { Reviews } from "./screens/Reviews";
 import { Sources } from "./screens/Sources";
 import { Memory } from "./screens/Memory";
+import { ClientPage, Clients } from "./screens/Clients";
 import { Books } from "./screens/Books";
 import { Settings } from "./screens/Settings";
 
@@ -116,8 +119,12 @@ function Shell({ status }: { status: Status }) {
           <Route path="protocols/:name" element={<ProtocolPage />} />
           <Route path="library" element={<Library status={status} />} />
           <Route path="research" element={<Research />} />
+          <Route path="web" element={<WebResearch engine={status.web_engine} />} />
+          <Route path="reviews" element={<Reviews />} />
           <Route path="sources" element={<Sources />} />
           <Route path="memory" element={<Memory />} />
+          <Route path="clients" element={<Clients />} />
+          <Route path="clients/:name" element={<ClientPage />} />
           <Route path="books" element={<Books />} />
           <Route path="settings" element={<Settings status={status} />} />
           <Route path="*" element={<div className="page"><EmptyState icon={<Search size={40} />} title="Nothing here"

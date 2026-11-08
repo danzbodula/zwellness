@@ -10,7 +10,7 @@ from pathlib import Path
 
 from momllm.config import Settings
 
-MIN_PASSWORD = 10
+MIN_PASSWORD = 9  # the app sits behind the SSH tunnel, and locks for five minutes after five wrong tries
 SCRYPT = {"n": 2**14, "r": 8, "p": 1}
 
 

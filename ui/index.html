@@ -17,6 +17,7 @@
       try {
         var t = localStorage.getItem("momllm-theme");
         if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+        if (localStorage.getItem("momllm-text") === "large") document.documentElement.dataset.text = "large";
       } catch (e) {}
     </script>
   </head>

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, PanelLeft, Plus, ShieldAlert, ThumbsDown } from "lucide-react";
+import { ArrowUp, BookOpen, Globe, PanelLeft, Plus, ShieldAlert, ThumbsDown } from "lucide-react";
 import { api, message, post, put, type Answer, type Chat, type ChatTurn, type Citation, type Correction, type Proposal, type ProtocolSummary, type Status } from "../api";
-import { Banner, ErrorText, EvidenceTag, Field, Sheet, Working } from "../ui/kit";
+import { Banner, CitedPlace, ErrorText, EvidenceTag, Field, Passage, Segmented, Sheet, Working } from "../ui/kit";
 import { Markdown } from "../ui/Markdown";
+import { greeting } from "../ui/greeting";
 import { ChatMenu, RecentsSheet, useChats } from "./Chats";
+import { CrawlCard, SaveResult } from "./WebResearch";
 
 // Z Wellness opens on a conversation, as Z Studio does: a greeting with what's changed and what she might do next,
 // and the box where she asks. An hour with nothing said and it opens on a new chat; past chats are Recents.
@@ -13,20 +15,19 @@ import { ChatMenu, RecentsSheet, useChats } from "./Chats";
 
 const QUIET_MS = 3_600_000;
 
+type Mode = "sources" | "web";
+
+const MODES: { value: Mode; label: string }[] = [
+  { value: "sources", label: "Sources only" },
+  { value: "web", label: "Search" },
+];
+
 const QUESTIONS = [
   "What are chamomile's actions and energetics in Western herbalism?",
   "Which TCM pattern fits fatigue after meals and loose stools?",
   "How would you calm vata-type insomnia in Ayurveda?",
   "Is berberine safe alongside metformin?",
 ];
-
-function greeting(now = new Date()): string {
-  const h = now.getHours();
-  if (h >= 5 && h < 12) return "Good morning";
-  if (h >= 12 && h < 17) return "Good afternoon";
-  if (h >= 17 && h < 22) return "Good evening";
-  return "Working late";
-}
 
 type Action = { label: string; to: string };
 
@@ -61,8 +62,13 @@ function useUpdate(status: Status): { lines: string[]; actions: Action[] } {
   return { lines, actions };
 }
 
-/** The question box: grows with what she types; Enter sends, Shift+Enter starts a new line. */
-function Composer({ onSend, busy, autoFocus, placeholder = "Ask in any tradition" }: { onSend: (q: string) => void; busy: boolean; autoFocus?: boolean; placeholder?: string }) {
+/** The question box: grows with what she types; Enter sends, Shift+Enter starts a new line. The switch under it
+ * chooses where the answer comes from: her own sources, or a bounded web search that says when it can't settle
+ * something. Only in web mode does the question leave this PC, and only the question, not the chat around it. */
+function Composer({ onSend, busy, autoFocus, placeholder = "Ask in any tradition", mode, onMode }: {
+  onSend: (q: string) => void; busy: boolean; autoFocus?: boolean; placeholder?: string;
+  mode: Mode; onMode: (m: Mode) => void;
+}) {
   const [text, setText] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -79,12 +85,41 @@ function Composer({ onSend, busy, autoFocus, placeholder = "Ask in any tradition
   };
   return (
     <form className="composer" onSubmit={send}>
-      <textarea ref={box} className="composer-input" rows={1} placeholder={placeholder} aria-label="Your question" value={text}
-        autoFocus={autoFocus} onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
-      <button className="composer-send" disabled={!text.trim() || busy} aria-label="Ask" title="Ask"><ArrowUp size={20} /></button>
+      <div className="composer-field">
+        <textarea ref={box} className="composer-input" rows={1} placeholder={placeholder} aria-label="Your question" value={text}
+          autoFocus={autoFocus} onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+        <button className="composer-send" disabled={!text.trim() || busy} aria-label="Ask" title="Ask"><ArrowUp size={20} /></button>
+      </div>
+      <div className="composer-mode">
+        <Segmented label="Where the answer comes from" options={MODES} value={mode} onChange={onMode} />
+        <span className={mode === "web" ? "composer-hint web" : "composer-hint"}>
+          {mode === "web"
+            ? <><Globe size={14} aria-hidden />Your sources first; only this question can go out</>
+            : <><BookOpen size={14} aria-hidden />Your books and saved pages</>}
+        </span>
+      </div>
     </form>
   );
+}
+
+/** The engine's latest step, while a web search runs. */
+function useWebProgress(active: boolean): string {
+  const [line, setLine] = useState("");
+  useEffect(() => {
+    if (!active) { setLine(""); return; }
+    let live = true;
+    const tick = async () => {
+      try {
+        const status = await api<{ progress: string }>("/web/status");
+        if (live) setLine(status.progress);
+      } catch { /* keep the last line */ }
+    };
+    tick();
+    const timer = setInterval(tick, 1500);
+    return () => { live = false; clearInterval(timer); };
+  }, [active]);
+  return line;
 }
 
 /** A fresh chat: the greeting, what's changed, suggested next steps, and the box. */
@@ -94,9 +129,11 @@ export function Home({ status }: { status: Status }) {
   const queries = useQueryClient();
   const chats = useChats();
   const { lines, actions } = useUpdate(status);
-  const [pending, setPending] = useState<{ question: string; since: number } | null>(null);
+  const [mode, setMode] = useState<Mode>("sources");
+  const [pending, setPending] = useState<{ question: string; since: number; mode: Mode } | null>(null);
   const [error, setError] = useState("");
   const [recents, setRecents] = useState(false);
+  const progress = useWebProgress(pending?.mode === "web");
   const fresh = (location.state as { fresh?: boolean } | null)?.fresh;
 
   // Coming back within the hour carries on the last chat; after an hour of quiet it's a new one.
@@ -106,10 +143,10 @@ export function Home({ status }: { status: Status }) {
   }
 
   const ask = async (question: string) => {
-    setPending({ question, since: Date.now() });
+    setPending({ question, since: Date.now(), mode });
     setError("");
     try {
-      const chat = await post<Chat>("/chats", { question });
+      const chat = await post<Chat>("/chats", { question, mode });
       queries.setQueryData(["chat", chat.id], chat);
       queries.invalidateQueries({ queryKey: ["chats"] });
       nav(`/chat/${chat.id}`, { replace: true });
@@ -120,7 +157,10 @@ export function Home({ status }: { status: Status }) {
     return (
       <div className="chat-page">
         <div className="chat-col chat-turns">
-          <div className="turn"><div className="bubble-q">{pending.question}</div><Working label="Reading your sources" since={pending.since} /></div>
+          <div className="turn">
+            <div className="bubble-q">{pending.question}</div>
+            <Working label={pending.mode === "web" && progress ? progress : workingLabel(pending.question, pending.mode)} since={pending.since} />
+          </div>
         </div>
       </div>
     );
@@ -134,13 +174,13 @@ export function Home({ status }: { status: Status }) {
       <div className="chat-col">
         <div className="hello">
           <img src="./leaf.svg" alt="" width={36} height={36} />
-          <h1 className="hello-title">{greeting()}</h1>
+          <h1 className="hello-title">{greeting(status.name, new Date(), true)}</h1>
           {lines.length > 0
             ? <ul className="hello-updates" aria-label="What's new">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
             : <p className="hello-quiet">Nothing is waiting for you. Ask in any tradition: Western herbalism, TCM, Ayurveda or functional medicine.</p>}
         </div>
         <div className="hello-compose">
-          <Composer onSend={ask} busy={false} autoFocus placeholder="Ask about an herb or a pattern…" />
+          <Composer onSend={ask} busy={false} autoFocus placeholder="Ask about an herb or a pattern…" mode={mode} onMode={setMode} />
           <ErrorText error={error} />
         </div>
         <div className="suggestions" aria-label="Suggestions">
@@ -159,18 +199,22 @@ export function ChatPage() {
   const nav = useNavigate();
   const queries = useQueryClient();
   const chat = useQuery({ queryKey: ["chat", id], queryFn: () => api<Chat>(`/chats/${id}`) });
-  const [pending, setPending] = useState<{ question: string; since: number } | null>(null);
+  const [mode, setMode] = useState<Mode>("sources");
+  const [pending, setPending] = useState<{ question: string; since: number; mode: Mode } | null>(null);
   const [error, setError] = useState("");
   const [recents, setRecents] = useState(false);
+  const progress = useWebProgress(pending?.mode === "web");
   const end = useRef<HTMLDivElement>(null);
 
+  useEffect(() => { setMode("sources"); }, [id]);  // another chat starts on her own sources again
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [id, chat.data?.turns.length, pending]);
 
-  const ask = async (question: string) => {
-    setPending({ question, since: Date.now() });
+  const ask = async (question: string, override?: Mode) => {
+    const chosen = override ?? mode;
+    setPending({ question, since: Date.now(), mode: chosen });
     setError("");
     try {
-      queries.setQueryData(["chat", id], await post<Chat>(`/chats/${id}/ask`, { question }));
+      queries.setQueryData(["chat", id], await post<Chat>(`/chats/${id}/ask`, { question, mode: chosen }));
       queries.invalidateQueries({ queryKey: ["chats"] });
     } catch (e) { setError(message(e)); }
     setPending(null);
@@ -190,12 +234,17 @@ export function ChatPage() {
         <button className="icon-btn phone-only" aria-label="New chat" title="New chat" onClick={newChat}><Plus size={22} /></button>
       </header>
       <div className="chat-col chat-turns">
-        {c.turns.map((t) => <TurnView key={t.id} turn={t} />)}
-        {pending && <div className="turn"><div className="bubble-q">{pending.question}</div><Working label="Reading your sources" since={pending.since} /></div>}
+        {c.turns.map((t) => <TurnView key={t.id} turn={t} chatId={id} onSearchWeb={() => ask(t.question, "web")} />)}
+        {pending && (
+          <div className="turn">
+            <div className="bubble-q">{pending.question}</div>
+            <Working label={pending.mode === "web" && progress ? progress : workingLabel(pending.question, pending.mode)} since={pending.since} />
+          </div>
+        )}
         <ErrorText error={error} />
         <div ref={end} className="chat-end" />
       </div>
-      <div className="chat-compose"><div className="chat-col"><Composer onSend={ask} busy={!!pending} placeholder="Ask a follow-up" /></div></div>
+      <div className="chat-compose"><div className="chat-col"><Composer onSend={ask} busy={!!pending} placeholder="Ask a follow-up" mode={mode} onMode={setMode} /></div></div>
       {recents && <RecentsSheet onClose={() => setRecents(false)} />}
     </div>
   );
@@ -211,42 +260,102 @@ export function showSource(key: string) {
   row.focus({ preventScroll: true });
 }
 
-export function sameSourceOnce(citations: Citation[]): { numbers: number[]; c: Citation }[] {
-  const seen = new Map<string, { numbers: number[]; c: Citation }>();
+export function sameSourceOnce(citations: Citation[]): { numbers: number[]; c: Citation; excerpts: (string | undefined)[] }[] {
+  const seen = new Map<string, { numbers: number[]; c: Citation; excerpts: (string | undefined)[] }>();
   for (const c of citations) {
     const key = `${c.title}|${c.url}|${c.page}`;
     const found = seen.get(key);
-    if (found) found.numbers.push(c.number);
-    else seen.set(key, { numbers: [c.number], c });
+    if (found) { found.numbers.push(c.number); found.excerpts.push(c.excerpt); }
+    else seen.set(key, { numbers: [c.number], c, excerpts: [c.excerpt] });
   }
   return [...seen.values()];
 }
 
-function TurnView({ turn }: { turn: ChatTurn }) {
+function TurnView({ turn, chatId, onSearchWeb }: { turn: ChatTurn; chatId: string; onSearchWeb?: () => void }) {
+  const queries = useQueryClient();
   const [correcting, setCorrecting] = useState(false);
+  const [expanding, setExpanding] = useState(false);
+  const [expandSince, setExpandSince] = useState<number>();
+  const [expandError, setExpandError] = useState("");
   const answer: Answer = turn.answer;
+
+  const expand = async () => {
+    setExpanding(true); setExpandError(""); setExpandSince(Date.now());
+    try {
+      const updated = await post<Chat>(`/chats/${chatId}/turns/${turn.id}/expand`);
+      queries.setQueryData(["chat", chatId], updated);
+    } catch (e) { setExpandError(message(e)); }
+    setExpanding(false); setExpandSince(undefined);
+  };
   return (
     <div className="turn">
       <div className="bubble-q">{turn.question}</div>
       <article className="answer">
-        {!answer.covered && <Banner tone="attention">{answer.notice || "Your library doesn't cover this. This is a general answer, not checked against your sources."}</Banner>}
+        {answer.mode === "web" && (
+          <div className="answer-origin">
+            <Globe size={14} aria-hidden />
+            <span>{answer.web?.queries.length ? "Web search" : "From your sources"}</span>
+            {answer.web && (
+              <span className="muted">
+                {answer.web.queries.length
+                  ? `· ${answer.web.queries.length} ${answer.web.queries.length === 1 ? "search" : "searches"} · ${answer.web.rounds === 1 ? "one round" : `${answer.web.rounds} rounds`}`
+                  : "· no query sent"}
+              </span>
+            )}
+          </div>
+        )}
+        {answer.notice
+          ? <Banner tone="attention">{answer.notice}</Banner>
+          : !answer.covered && <Banner tone="attention">Your library doesn't cover this. This is a general answer, not checked against your sources.</Banner>}
         <Markdown text={answer.answer} onCite={(n) => showSource(`${turn.id}-${n}`)} />
+        {answer.web_save && <div className="web-saved"><SaveResult page={answer.web_save} /></div>}
+        {answer.crawl_id && <CrawlCard id={answer.crawl_id} />}
         {answer.safety_note && (
           <aside className="aside">
             <div className="aside-title"><ShieldAlert size={16} aria-hidden />Safety and evidence</div>
             <Markdown text={answer.safety_note} onCite={(n) => showSource(`${turn.id}-${n}`)} />
           </aside>
         )}
+        {answer.mode === "web" && answer.web_expanded && (
+          <section className="whole-protocol">
+            <div className="whole-protocol-head"><BookOpen size={17} aria-hidden />The whole protocol</div>
+            <Markdown text={answer.web_expanded} onCite={(n) => showSource(`${turn.id}-${n}`)} />
+          </section>
+        )}
+        {answer.mode === "web" && !answer.web_expanded && (answer.web?.expandable || answer.citations.length > 0) && (
+          <div className="show-more-wrap">
+            <button className="btn btn-filled show-more" onClick={expand} disabled={expanding}>
+              <BookOpen size={20} aria-hidden />{expanding ? "Writing more…" : "Show me more"}
+            </button>
+            <p className="show-more-note">A longer, sectioned protocol from the same sources. About 600–900 words; it can take a minute.</p>
+          </div>
+        )}
+        {expanding && <Working label="Writing more from your sources" since={expandSince} />}
+        <ErrorText error={expandError} />
+        {answer.mode === "web" && !answer.web_expanded && answer.web?.settled && answer.web.missing && (
+          <p className="footnote muted">Still open: {answer.web.missing}</p>
+        )}
+        {answer.mode === "web" && answer.web && (
+          answer.web.queries.length
+            ? (
+              <details className="web-searches">
+                <summary>Searches sent</summary>
+                <ul>{answer.web.queries.map((q) => <li key={q}>{q}</li>)}</ul>
+              </details>
+            )
+            : <p className="footnote muted">Answered from your sources; no search was sent.</p>
+        )}
         {answer.citations.length > 0 && (
           <section className="sources">
             <h3>Sources</h3>
             <ol>
-              {sameSourceOnce(answer.citations).map(({ numbers, c }) => (
+              {sameSourceOnce(answer.citations).map(({ numbers, c, excerpts }) => (
                 <li key={numbers.join("-")} tabIndex={-1} data-cite={numbers.map((n) => `${turn.id}-${n}`).join(" ")}>
                   <span className="source-num">{numbers.join(", ")}</span>
                   <span>
                     {c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.title}</a> : c.title}
-                    {c.page && <span className="muted">, p. {c.page}</span>}
+                    <CitedPlace page={c.page} section={c.section} title={c.title} />
+                    <Passage texts={excerpts} />
                   </span>
                   <EvidenceTag label={c.evidence} />
                 </li>
@@ -260,7 +369,10 @@ function TurnView({ turn }: { turn: ChatTurn }) {
         )}
         <div className="turn-actions">
           {answer.suggested_search && <SuggestSearch words={answer.suggested_search} />}
-          <button className="btn btn-plain" onClick={() => setCorrecting(true)}><ThumbsDown size={16} aria-hidden /> Something's wrong</button>
+          {!answer.covered && answer.mode !== "web" && onSearchWeb && (
+            <button className="btn btn-tinted" onClick={onSearchWeb}><Globe size={16} aria-hidden /> Search wider for this</button>
+          )}
+          {!answer.web_save && !answer.crawl_id && !answer.web_error && <button className="btn btn-plain" onClick={() => setCorrecting(true)}><ThumbsDown size={16} aria-hidden /> Something's wrong</button>}
         </div>
       </article>
       {correcting && <CorrectSheet topic={turn.question} onClose={() => setCorrecting(false)} />}
@@ -340,4 +452,11 @@ export function CorrectSheet({ topic, protocol, onClose }: { topic: string; prot
       )}
     </Sheet>
   );
+}
+
+/** What the wait is for: a pasted link is being saved, a web question is being searched, anything else is being
+ * answered from her shelves. */
+function workingLabel(question: string, mode: Mode = "sources"): string {
+  if (mode === "web") return "Searching";
+  return /https?:\/\//i.test(question) ? "Reading and saving the page" : "Reading your sources";
 }

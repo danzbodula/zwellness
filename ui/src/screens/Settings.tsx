@@ -14,8 +14,24 @@ function storedTheme(): Theme {
   } catch { return "system"; }
 }
 
+type TextSize = "standard" | "large";
+const TEXT_KEY = "momllm-text";
+
+function storedTextSize(): TextSize {
+  try { return localStorage.getItem(TEXT_KEY) === "large" ? "large" : "standard"; } catch { return "standard"; }
+}
+
 export function Settings({ status }: { status: Status }) {
   const [theme, setTheme] = useState<Theme>(storedTheme);
+  const [textSize, setTextSize] = useState<TextSize>(storedTextSize);
+  // Larger text scales every size in the app by about a fifth: body text from 17 to 20 pt. Layout, spacing and
+  // targets stay the same, so a line still holds a full sentence on a phone.
+  const chooseText = (t: TextSize) => {
+    setTextSize(t);
+    if (t === "large") document.documentElement.dataset.text = "large";
+    else delete document.documentElement.dataset.text;
+    try { if (t === "large") localStorage.setItem(TEXT_KEY, t); else localStorage.removeItem(TEXT_KEY); } catch { /* not remembered */ }
+  };
   const choose = (t: Theme) => {
     setTheme(t);
     if (t === "system") delete document.documentElement.dataset.theme;
@@ -37,6 +53,11 @@ export function Settings({ status }: { status: Status }) {
           <span className="row-main">Light or dark</span>
           <Segmented label="Appearance" value={theme} onChange={choose}
             options={[{ value: "system", label: "Automatic" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
+        </div>
+        <div className="list-row">
+          <span className="row-main">Text size</span>
+          <Segmented label="Text size" value={textSize} onChange={chooseText}
+            options={[{ value: "standard", label: "Standard" }, { value: "large", label: "Larger" }]} />
         </div>
       </Group>
       <Group title="What it knows" foot="These also live in Library.">

@@ -164,3 +164,24 @@ def test_her_book_outranks_research_that_holds_more_framing_words(services, tmp_
     found, covered = services.library.search("What are chamomile's main actions and energetics in Western herbalism?")
     assert covered
     assert found[0].shelf == "Books"
+
+
+def test_an_epub_entry_is_cited_by_its_own_heading(tmp_path):
+    from conftest import make_epub
+    from momllm.core.library import parse_epub
+
+    book = tmp_path / "herbal.epub"
+    make_epub(book, [("Herbs", "</p><h3>BURNET.</h3><p>Burnet is drying.</p><h3>CAMOMILE.</h3><p>Camomile eases wind.")])
+    _, pages = parse_epub(book)
+    by_heading = {p.section: p.text for p in pages}
+    assert "Camomile eases wind" in by_heading["CAMOMILE."]
+    assert "Camomile" not in by_heading["BURNET."]
+
+
+def test_a_book_can_be_taken_off_and_added_again(services, tmp_path):
+    page = tmp_path / "herbal.txt"
+    page.write_text("Nettle supports iron stores. " * 30)
+    services.library.add_book(page)
+    assert services.library.remove_book("herbal.txt") == 1
+    assert services.library.books() == []
+    assert services.library.add_book(page)["status"] == "indexed"

@@ -7,6 +7,7 @@ import {
 } from "../api";
 import { Banner, EmptyState, ErrorText, Field, MenuButton, PageHead, Sheet, StatusLabel, Working, when, type Tone } from "../ui/kit";
 import { ProtocolArticle } from "./ProtocolArticle";
+import { ProtocolAsk } from "./ProtocolAsk";
 import { SearchApproval } from "./Research";
 import { CorrectSheet } from "./Ask";
 
@@ -188,6 +189,8 @@ export function ProtocolPage() {
       <ErrorText error={error} />
 
       <ProtocolArticle view={p.view} />
+
+      <ProtocolAsk name={name} title={p.title} />
 
       {p.searches.length > 0 && <p className="group-foot">Researched with: {p.searches.map((s) => `“${s}”`).join(", ")}</p>}
 

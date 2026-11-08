@@ -300,6 +300,17 @@ def _offer_save(name: str, flagged: int) -> None:
     typer.echo(f"Saved to your library: {result['name']}, version {result['version']}.")
 
 
+@app.command("protocol-ask")
+def protocol_ask(name: str, question: str) -> None:
+    """Ask a question about one protocol (its draft, if there is one), answered from its own points and sources."""
+    result = _call("POST", f"/protocols/{name}/ask", timeout=ASK_TIMEOUT_SECONDS, json={"question": question})
+    typer.echo(result["answer"])
+    if result["safety_note"]:
+        typer.echo(f"\nSafety and evidence\n{result['safety_note']}")
+    for c in result["citations"]:
+        typer.echo(f"[{c['number']}] {c['title']}  ({c['evidence']})")
+
+
 @app.command()
 def protocols(name: str | None = None) -> None:
     """List the library and drafts, or read one."""
@@ -427,6 +438,131 @@ def add_book(path: Path, shelf: str = "Books", label: str = "book", url: str = "
         typer.secho(result["error"], fg=typer.colors.RED)
 
 
+web_app = typer.Typer(no_args_is_help=True, help="Web research and saved web pages, through the web-search engine.")
+app.add_typer(web_app, name="web")
+
+
+def _web_job(path: str, body: dict | None = None) -> dict:
+    """Starts a web job and shows the engine's progress until it ends. Ctrl+C stops the engine too."""
+    job = _call("POST", path, json=body or {})
+    last = ""
+    try:
+        while True:
+            found = _call("GET", f"/jobs/{job['id']}")
+            if found["state"] in ("done", "failed"):
+                break
+            progress = _call("GET", "/web/status")["progress"]
+            if progress and progress != last:
+                typer.secho(f"  {progress}", fg=typer.colors.BRIGHT_BLACK)
+                last = progress
+            time.sleep(1)
+    except KeyboardInterrupt:
+        _call("POST", "/web/cancel")
+        raise _fail("Stopped.") from None
+    if found["state"] == "failed":
+        raise _fail(found["error"])
+    return found["result"]
+
+
+@web_app.command("save")
+def web_save(url: str) -> None:
+    """Save a web page to her library: it's read, put on a shelf and labeled from the site directory."""
+    result = _web_job("/web/pages", {"url": url})
+    typer.echo(f"{result['title']}")
+    typer.echo(f"  Shelf: {result['shelf']}.  Label: {result['evidence']}.  Site: {result['site']}")
+    typer.echo(f"  {result['status']}, {result['chunks']} chunks, {result['chars']} characters, read via {result['via']}")
+    typer.echo(f"  {result['url']}")
+
+
+@web_app.command("search")
+def web_search(query: str) -> None:
+    """Search the web. Shows titles and addresses."""
+    for number, item in enumerate(_call("POST", "/web/search", timeout=120, json={"query": query}), 1):
+        typer.echo(f"[{number}] {item['title']}")
+        typer.echo(f"    {item['url']}  ({item['evidence']})")
+
+
+@web_app.command("ask")
+def web_ask(question: str, depth: str = typer.Option("standard", help="quick, standard or deep")) -> None:
+    """Ask a question the engine researches on the web, with numbered sources."""
+    result = _web_job("/web/ask", {"question": question, "depth": depth})
+    typer.echo(result["answer"])
+    typer.echo("")
+    for number, source in enumerate(result["sources"], 1):
+        typer.echo(f"[{number}] {source['title']}  {source['url']}  ({source['evidence']})")
+
+
+@web_app.command("doctor")
+def web_doctor() -> None:
+    """Check the web-search engine: model, search, browser and page reading."""
+    result = _web_job("/web/doctor")
+    for name, value in result["settings"].items():
+        typer.echo(f"  {name:<11} {value}")
+    for check in result["checks"]:
+        mark = typer.style("ok  ", fg=typer.colors.GREEN) if check["ok"] else typer.style("FAIL", fg=typer.colors.RED)
+        typer.echo(f"  {mark} {check['label']}" + (f"  ({check['detail']})" if check["detail"] else ""))
+    typer.echo("Ready." if result["ok"] else "Some checks failed.")
+
+
+@web_app.command("build")
+def web_build(topic: list[str] = typer.Option(None, help="Only these topics"), per_topic: int | None = None) -> None:
+    """Build the library from her topic list: holistic sites only, each article saved and shelved. Ctrl+C stops it."""
+    crawl = _call("POST", "/web/build", json={"topics": topic or None, "per_topic": per_topic})
+    shown, searching = 0, ""
+    try:
+        while True:
+            crawl = _call("GET", f"/web/crawls/{crawl['id']}")
+            if crawl.get("searching") and crawl["searching"] != searching:
+                searching = crawl["searching"]
+                typer.secho(f"  finding articles on {searching}", fg=typer.colors.BRIGHT_BLACK)
+            for post in crawl["posts"][shown:]:
+                if post["status"] in ("waiting", "saving"):
+                    break
+                typer.echo(f"  {post['topic'][:24]:<24}  {post['title'][:52]:<52}  {post['status']}  {post['shelf']}")
+                shown += 1
+            if crawl["state"] not in ("reading", "saving"):
+                break
+            time.sleep(1)
+    except KeyboardInterrupt:
+        _call("POST", f"/web/crawls/{crawl['id']}/stop")
+        raise _fail("Stopped.") from None
+    typer.echo(f"{crawl['total']} articles: {crawl['saved']} saved, {crawl['already']} already saved, {crawl['failed']} failed.")
+
+
+@web_app.command("blog")
+def web_blog(url: str, newest: int = typer.Option(0, help="Only the newest N posts; 0 for all")) -> None:
+    """Go through a blog and save every post, showing each one as it's saved. Ctrl+C stops it."""
+    crawl = _call("POST", "/web/crawls", json={"url": url, "latest": newest})
+    shown = 0
+    try:
+        while True:
+            crawl = _call("GET", f"/web/crawls/{crawl['id']}")
+            for post in crawl["posts"][shown:]:
+                if post["status"] in ("waiting", "saving"):
+                    break
+                label = {"saved": "saved", "already saved": "already saved", "failed": "FAILED"}[post["status"]]
+                typer.echo(f"  {post['date']}  {post['title'][:60]:<60}  {label}  {post['shelf']}")
+                shown += 1
+            if crawl["state"] not in ("reading", "saving"):
+                break
+            time.sleep(1)
+    except KeyboardInterrupt:
+        _call("POST", f"/web/crawls/{crawl['id']}/stop")
+        raise _fail("Stopped.") from None
+    if crawl["state"] == "failed":
+        raise _fail(crawl["error"])
+    typer.echo(
+        f"{crawl['total']} posts, {crawl['words']} words. {crawl['saved']} saved, {crawl['already']} already saved, "
+        f"{crawl['failed']} failed. {crawl['state'].capitalize()}."
+    )
+
+
+@web_app.command("cancel")
+def web_cancel() -> None:
+    """Stop the web search that's running."""
+    typer.echo("Stopped." if _call("POST", "/web/cancel")["cancelled"] else "Nothing was running.")
+
+
 @app.command("set-password")
 def set_password_command() -> None:
     """Set the password for the app. Typed here, never shown, stored only as a hash."""
@@ -453,7 +589,7 @@ def status() -> None:
     typer.echo(f"Protocols:    {result['protocols']}")
     typer.echo(f"Labs:         {result['labs']}")
     typer.echo(f"Corrections:  {result['corrections']}")
-    typer.echo(f"Holistic lean: {result['holistic_lean']}/10. Web search: {result['web_search']}.")
+    typer.echo(f"Holistic lean: {result['holistic_lean']}/10. Web search: {result['web_search']}. Web engine: {result['web_engine']}.")
     index = result["site_index"]
     when = index["last_download"][:10] or "never"
     busy = " (downloading now)" if index["downloading"] else ""

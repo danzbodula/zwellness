@@ -31,6 +31,8 @@ class FakeModels:
         self.tool_lists: list[list[dict]] = []
         self.roles: list[str] = []
         self.scripted_calls: list[dict] = []
+        self.web_queries: list[list[str]] = []  # one list per planning call
+        self.web_findings: list[dict] = []  # one structured answer per writing call
         self.fail_reader: str | None = None
         self.category: str | None = None
         self.alternatives = ["low histamine diet", "quercetin mast cell"]
@@ -49,6 +51,13 @@ class FakeModels:
             return self.category or choice.group(1)
         if schema and schema.get("items", {}).get("type") == "object":
             return self.lab_reply
+        if schema and "verdict" in (schema.get("properties") or {}):
+            return json.dumps(self.web_findings.pop(0) if self.web_findings else {
+                "verdict": "definitive", "answer": "A made-up answer [1].", "safety_note": "",
+                "missing": "", "title": "A made-up chat",
+            })
+        if schema and schema.get("minItems") is None and schema.get("items", {}).get("type") == "string":
+            return json.dumps(self.web_queries.pop(0) if self.web_queries else ["made-up web query"])
         if schema:
             return json.dumps(self.alternatives)
         return self.reply
