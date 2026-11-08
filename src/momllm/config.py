@@ -69,8 +69,14 @@ class LibrarySettings(BaseModel):
     embed_batch: int
     top_k: int
     candidates: int
-    coverage_min_similarity: float
+    coverage_min_share: float
     query_instruction: str
+
+
+class TermSettings(BaseModel):
+    framing: set[str] = set()
+    framing_weight: float = 1.0
+    spellings: dict[str, list[str]] = {}
 
 
 class ResearchSettings(BaseModel):
@@ -189,6 +195,15 @@ class Settings(BaseModel):
 
     def site_directory(self) -> dict:
         return _read_toml(self.config_dir / "sites.toml")
+
+    def terms(self) -> "TermSettings":
+        """How question words are matched and weighed, from config\\terms.toml."""
+        data = _read_toml(self.config_dir / "terms.toml")
+        spellings: dict[str, list[str]] = {}
+        for group in data["spellings"]:
+            for word in group:
+                spellings[word] = [w for w in group if w != word]
+        return TermSettings(framing=set(data["framing"]), framing_weight=data["framing_weight"], spellings=spellings)
 
     @property
     def source_prefs_path(self) -> Path:

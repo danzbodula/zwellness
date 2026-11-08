@@ -131,6 +131,15 @@ The PC only allows key logins from the `mom` account, and only a tunnel to the b
 3. If the API is new, add a function to `src\momllm\core\research\connectors.py`.
 4. Run `uv run pytest`. The guard tests check that every source has a connector and every host is listed.
 
+## Tuning search
+
+Questions are matched to passages by their words, with rare words weighing most (ARCHITECTURE.md, D24). `config\terms.toml` holds the two lists you can extend:
+
+- **framing:** words that say what kind of answer is wanted, like "actions" or "dose", rather than what it's about. They count for a quarter.
+- **spellings:** other spellings of one word, like camomile and chamomile, so old and British herbals are found.
+
+Re-run the evaluation after changing either.
+
 ## Evaluation
 
 Stop the backend first, because the evaluation starts its own models.

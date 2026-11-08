@@ -18,10 +18,12 @@ import sqlite_vec
 from momllm.config import Settings
 from momllm.core.errors import AppError, NotFound
 from momllm.core.llm import ModelClient
+from momllm.core.terms import Terms, bucket
 
 log = logging.getLogger("momllm")
 
 RRF_K = 60
+SHELF_PREFERENCE = 0.1  # her own shelves win over site articles that hold about as much of the question
 
 SCHEMA = """
 create table if not exists books (
@@ -69,6 +71,7 @@ class Passage:
     shelf: str = "Books"
     evidence: str = ""
     url: str = ""
+    match: float = 0.0  # the share of the question's weighted words this passage holds
 
 
 SHELVES = [
@@ -216,15 +219,6 @@ def chunk_text(text: str, size: int) -> list[str]:
     return chunks
 
 
-def _interleave(first: list[Passage], second: list[Passage]) -> list[Passage]:
-    merged: list[Passage] = []
-    for pair in zip(first, second):
-        merged.extend(pair)
-    longer = first if len(first) > len(second) else second
-    merged.extend(longer[min(len(first), len(second)) :])
-    return merged
-
-
 class Library:
     def __init__(self, settings: Settings, models: ModelClient, site_index=None) -> None:
         self.settings = settings
@@ -365,19 +359,36 @@ class Library:
         log.info("Indexed a book: %d pages, %d chunks", len(pages), len(rows))
         return len(rows)
 
-    def search(self, question: str, shelf: str | None = None) -> tuple[list[Passage], bool]:
-        """Hybrid search: keywords catch exact Latin names and drugs, vectors catch meaning."""
-        passages, covered = self._search(question)
+    def search(self, question: str, shelf: str | None = None, about: str | None = None) -> tuple[list[Passage], bool]:
+        """Her shelves and the site articles, ranked together by how much of the question each passage holds.
+
+        Covered means a returned passage holds most of the question's weight. Rare words weigh most, so a
+        question about something the library has never seen isn't covered, however many common words match.
+
+        `about` is for templated searches, like a protocol section's "root causes ... of {topic}": they're ranked
+        by the whole phrase, but covered when a passage holds the topic's own words, counted plainly. Rarity would
+        mislead there, because a new library may hold nothing but that topic.
+        """
+        passages = self._search(question)
         if self.site_index is not None:
-            site_passages, site_covered = self.site_index.search(question)
-            first, second = (passages, site_passages) if covered or not site_covered else (site_passages, passages)
-            passages = _interleave(first, second)[: self.config.top_k + 2]
-            covered = covered or site_covered
+            passages += self.site_index.search(question)[0]
         if shelf in SHELVES:
             passages = [p for p in passages if p.shelf == shelf]
-        return passages, covered and bool(passages)
+        # A stable sort keeps each source's own order between equal scores, with her shelves listed first.
+        passages.sort(key=lambda p: -(bucket(p.match) + (SHELF_PREFERENCE if p.shelf != "Websites" else 0)))
+        passages = passages[: self.config.top_k + 2]
+        if about is None:
+            covered = any(p.match >= self.config.coverage_min_share for p in passages)
+        else:
+            topic = Terms(about, self.settings.terms())
+            covered = bool(topic.words) and any(
+                topic.share(f"{p.title} {p.section} {p.text}") >= self.config.coverage_min_share for p in passages
+            )
+        return passages, covered
 
-    def _search(self, question: str) -> tuple[list[Passage], bool]:
+    def _search(self, question: str) -> list[Passage]:
+        """Hybrid search: keywords catch exact Latin names and drugs, vectors catch meaning."""
+        terms = Terms(question, self.settings.terms())
         instruction = self.config.query_instruction
         vector = self.models.embed([f"Instruct: {instruction}\nQuery: {question}"])[0]
         limit = self.config.candidates
@@ -388,42 +399,46 @@ class Library:
             ).fetchall()
             similarity = {r["chunk_id"]: 1 - r["distance"] for r in nearest}
 
-            terms = re.findall(r"\w{3,}", question)
             keyword_ids: list[int] = []
-            if terms:
-                match = " OR ".join(f'"{t}"' for t in terms)
+            if terms.words:
                 keyword_ids = [
                     r["rowid"]
                     for r in db.execute(
                         "select rowid from chunks_fts where chunks_fts match ? order by rank limit ?",
-                        (match, limit),
+                        (terms.match(), limit),
                     )
                 ]
+                total = db.execute("select count(*) from chunks").fetchone()[0]
+                terms.weigh(
+                    lambda q: db.execute("select count(*) from chunks_fts where chunks_fts match ?", (q,)).fetchone()[0],
+                    total,
+                )
 
             scores: dict[int, float] = {}
             for ranked in ([r["chunk_id"] for r in nearest], keyword_ids):
                 for rank, chunk_id in enumerate(ranked):
                     scores[chunk_id] = scores.get(chunk_id, 0) + 1 / (RRF_K + rank + 1)
-            best = sorted(scores, key=scores.get, reverse=True)[: self.config.top_k]
 
-            passages = []
-            for chunk_id in best:
+            candidates = []
+            for chunk_id, score in scores.items():
                 row = db.execute(
                     "select c.text, c.page_label, c.section, b.title, b.shelf, b.evidence, b.url from chunks c "
                     "join books b on b.id = c.book_id where c.id = ?",
                     (chunk_id,),
                 ).fetchone()
-                passages.append(
-                    Passage(
-                        title=row["title"],
-                        page=row["page_label"],
-                        section=row["section"],
-                        text=row["text"],
-                        similarity=similarity.get(chunk_id, 0.0),
-                        shelf=row["shelf"],
-                        evidence=row["evidence"],
-                        url=row["url"],
-                    )
+                passage = Passage(
+                    title=row["title"],
+                    page=row["page_label"],
+                    section=row["section"],
+                    text=row["text"],
+                    similarity=similarity.get(chunk_id, 0.0),
+                    shelf=row["shelf"],
+                    evidence=row["evidence"],
+                    url=row["url"],
+                    match=terms.share(f"{row['title']} {row['section']} {row['text']}"),
                 )
-        covered = bool(similarity) and max(similarity.values()) >= self.config.coverage_min_similarity
-        return passages, covered
+                candidates.append((score, passage))
+        # Most of the question's weight first, then meaning and keywords together. With no word in common at all,
+        # this is the plain hybrid order.
+        candidates.sort(key=lambda c: (-bucket(c[1].match), -c[0]))
+        return [p for _, p in candidates[: self.config.top_k]]

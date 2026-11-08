@@ -231,7 +231,7 @@ Answers are saved to `C:\MomLLM-Data\eval-answers\`. The script prints totals on
 - [x] Build the script and score sheet: `eval\run_eval.py`, with questions in `eval\questions.toml` and fake labs in `eval\labs.toml`. Totals go to `eval\results\history.jsonl`, and answers stay with the data.
 - [x] Write a development test set from public sources: 21 questions and 3 fake lab panels.
 - [x] First comparison on the development set: models for answers and labs, and the three prompts. Results are in ARCHITECTURE.md.
-- [ ] Fix "not covered": every setup scored 0%, likely because the site index makes nearly everything look covered.
+- [x] Fix "not covered": every setup scored 0%, because the site index made nearly everything look covered. Ranking by rarity-weighted words (D24) took it to 100%, and the total from 93.5% to 99.2%.
 - [ ] Add her own questions from her books.
 - [ ] Compare 2 to 3 RAG configs: Qwen3-Embedding-0.6B against EmbeddingGemma 2 270M, with and without a reranker.
 - [ ] Compare 2 to 3 system prompts.

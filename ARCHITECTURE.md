@@ -92,7 +92,7 @@ A local copy of the holistic sites' articles, searched entirely on this PC.
 - **Download:** `momllm crawl` reads each allowed site's public WordPress API, 25 articles at a time. It waits between requests, honors robots.txt and its crawl delay, and sends no search words. Later runs fetch only articles changed since the last one. It runs only when she starts it.
 - **Search:** keyword search with SQLite full-text search, weighting titles above body text. Embedding every article on this CPU would take about a day, while keywords take milliseconds. Each article is split into chunks, so results are passages rather than whole pages.
 - **Use:** every shelf search also searches the index: questions, lab interpretation and protocol writing. Her knob and block list apply, so a blocked site is never returned.
-- **Coverage:** a passage counts as covering a question when it contains most of the question's meaningful words.
+- **Coverage and ranking:** the same rule as her shelves, below and in D24.
 - **Where:** `index\sites.sqlite`. It holds public articles and no patient data.
 - **Model cleanup:** the model server is tied to the backend with a Windows job object, so closing the backend window always frees the graphics card.
 
@@ -173,8 +173,8 @@ One benchmark found 63–91% of model errors on handwriting were prior-driven: t
 ```mermaid
 flowchart LR
     Q["Question"] --> E["Embed on CPU"]
-    E --> R["Retrieve passages<br/>from book index"]
-    R --> K["Rerank, if used"]
+    E --> R["Retrieve passages from her shelves<br/>and the site index"]
+    R --> K["Rank by weighted<br/>question words"]
     K --> M{"Covered by<br/>her library?"}
     M -->|yes| A["Answer in the question's framework<br/>with book and page citations"]
     M -->|no| L["Say it isn't covered, then give<br/>a clearly labeled general answer"]
@@ -187,6 +187,8 @@ flowchart LR
 `add-book` parses the file, detects scanned PDFs that need OCR, chunks the text with page numbers kept, embeds it on CPU and writes to the index. It reports each file as parsed or failed, by name and count only.
 
 Retrieval combines keyword search, for exact Latin names, pinyin and drug names, with vector search for meaning.
+
+**Ranking and coverage (D24).** Each question word is weighed by how rare it is in the index. A passage's score is the share of that weight it holds. Passages from her shelves and the site articles are ranked together by that share, with her shelves winning near-ties. Inside her shelves, meaning and keyword rank break ties, so a question that shares no words with any passage gets the plain hybrid order. A question is covered when a returned passage holds at least half its weight (`library.coverage_min_share`). `config\terms.toml` lists framing words such as "actions" or "dose", which count for a quarter, and other spellings such as camomile for chamomile.
 
 Citations use the book's printed page number where the PDF has page labels, and keep the PDF page index too, because the two often differ. EPUBs have no fixed pages, so they cite chapter and section, or the publisher's page list if the file has one.
 
@@ -456,6 +458,11 @@ Peak VRAM includes the 0.4–0.5 GiB Windows held. A typical answer is estimated
 - **Why:** the developer chose to keep the AI on this PC. A tunnel keeps rule 9 intact: nothing listens on the network except the SSH server, which is encrypted and accepts only her key.
 - **Consequences:** the PC must be on, with the backend running in her account. Scans viewed on the Mac pass through the browser, so FileVault must be on there. The app has a password login of its own as a second lock.
 
+### D24. Ranking and coverage — DECIDED, revised
+- **Options:** vector similarity above a threshold; a count of matching words; matching words weighed by rarity.
+- **Choice:** matching words weighed by rarity, as above. Words are weighed as if the index also held 1,000 passages without them, so a small library with one topic researched doesn't treat that topic as noise. Protocol sections are ranked by the whole section phrase but covered by the topic's own words, counted plainly.
+- **Why:** measured 7 November 2026 on the practice shelves. Vector similarity scored made-up questions 0.50–0.53 against real ones at 0.57–0.72, so the old 0.45 threshold passed everything. The site index counted any 3 of 5 words, so "tradition", "teach" and "tonic" covered a question about a made-up "Velnarian glorbleaf tonic". With rarity weights, made-up questions score 0.23 and every real evaluation question and protocol section scores 0.62 or more. Framing words fixed the chamomile case, where generic "actions and energetics" articles outranked articles about chamomile. Culpeper writes "camomile", so the spellings list makes him findable.
+
 ## Live test results, M5
 
 Run on this PC with real models and live sources, using the topic "mast cell activation" and made-up labs. Judged by Claude Code from general knowledge, not by her.
@@ -495,7 +502,8 @@ Run on 7 November 2026 with the development set: 21 public-source questions plus
 | Prompt v3, fixed structure (labs skipped) | 68.7% | 20 s | Never used the tool, dropped the safety note. Rejected |
 
 - **Kept:** Gemma 4 E4B with the current prompt. Qwen3.5 4B ties overall but slipped on lab interpretation, the riskiest job. 21 questions is a small sample, so the top two are within noise.
-- **Problem found:** every setup scored 0% on saying "not covered" for the 2 uncovered questions. The likely cause is the local site index: with 12,822 articles, retrieval finds something for nearly everything, so answers are marked covered. A practice question in the app showed the same thing. Asked about chamomile, the answer narrated the passages ("Passage [5] mentions…") and said they didn't cover it, while marked covered, and Culpeper's chamomile entry wasn't among them. Needs a look at how book and site passages are ranked together, and at the coverage threshold (`library.coverage_min_similarity`, 0.45).
+- **Fixed since (D24):** with rarity-weighted ranking, the grounded prompt asking for direct answers, and a pointer to her saved protocols, the same setup scored **99.2%** twice (24.5–24.7 s per answer). "Not covered" went from 0% to 100%, coverage calls, safety flags and pushback all to 100%, and right source to 75–100%: Culpeper's sage entry was cited in one run and not the other.
+- **Problem found, first run:** every setup scored 0% on saying "not covered" for the 2 uncovered questions. The likely cause is the local site index: with 12,822 articles, retrieval finds something for nearly everything, so answers are marked covered. A practice question in the app showed the same thing. Asked about chamomile, the answer narrated the passages ("Passage [5] mentions…") and said they didn't cover it, while marked covered, and Culpeper's chamomile entry wasn't among them. Needs a look at how book and site passages are ranked together, and at the coverage threshold (`library.coverage_min_similarity`, 0.45).
 
 ## Research summary, November 2026
 

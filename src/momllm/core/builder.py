@@ -155,7 +155,7 @@ class ProtocolBuilder:
 
     def _write_section(self, subject: str, section: ProtocolSection, feedback: str = "") -> Section:
         ask = section.ask.format(topic=subject)
-        passages, covered = self.library.search(ask)
+        passages, covered = self.library.search(ask, about=subject)
         if not covered or not passages:
             return Section(heading=section.heading, note=NOT_COVERED)
 

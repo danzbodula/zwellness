@@ -3,7 +3,6 @@
 This module has no network code. Downloading lives in core\\research\\crawler.py.
 """
 
-import re
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
@@ -11,6 +10,7 @@ from datetime import UTC, datetime
 from momllm.config import Settings
 from momllm.core.library import Passage, chunk_text
 from momllm.core.sites import SiteDirectory
+from momllm.core.terms import Terms, bucket
 
 SCHEMA = """
 create table if not exists pages (
@@ -39,30 +39,9 @@ create table if not exists crawls (
     status text not null default ''
 );
 """
-STOP = set(
-    """a about after all also an and any are as at be been being but by can could did do does for from had has have
-    how i if in into is it its may might more most my no not of on or our should so some such than that the their
-    them then there these they this those to too use used using very was we were what when where which while who
-    why will with would you your help helps work works watch""".split()
-)
 TITLE_WEIGHT = 5.0
 CANDIDATES = 60
 PER_PAGE_LIMIT = 2
-COVERAGE_SHARE = 0.6
-
-
-def query_terms(question: str) -> list[str]:
-    seen: list[str] = []
-    for word in re.findall(r"\w+", question.lower()):
-        if len(word) > 2 and word not in STOP and word not in seen:
-            seen.append(word)
-    return seen
-
-
-def _stem(word: str) -> str:
-    """A rough stem, only for counting which question words a passage contains."""
-    return re.sub(r"(ing|ies|es|s|ed)$", "", word)[:7]
-
 
 class SiteIndex:
     def __init__(self, settings: Settings, sites: SiteDirectory) -> None:
@@ -122,34 +101,35 @@ class SiteIndex:
     def search(self, question: str, limit: int | None = None) -> tuple[list[Passage], bool]:
         """Keyword search over sites her settings allow. Nothing leaves this PC."""
         limit = limit or self.settings.site_index.results
-        terms = query_terms(question)
+        terms = Terms(question, self.settings.terms())
         weights = self.sites.allowed_site_weights()
-        if not terms or not weights:
+        if not terms.words or not weights:
             return [], False
 
-        match = " OR ".join(f'"{t}"' for t in terms)
         marks = ",".join("?" for _ in weights)
         with closing(self._connect()) as db:
             rows = db.execute(
                 f"select c.id, c.text, p.title, p.url, p.site, bm25(chunks_fts, {TITLE_WEIGHT}, 1.0) as score "
                 "from chunks_fts join chunks c on c.id = chunks_fts.rowid join pages p on p.id = c.page_id "
                 f"where chunks_fts match ? and p.site in ({marks}) order by score limit ?",
-                (match, *weights, CANDIDATES),
+                (terms.match(), *weights, CANDIDATES),
             ).fetchall()
+            total = db.execute("select count(*) from chunks").fetchone()[0]
+            terms.weigh(
+                lambda q: db.execute("select count(*) from chunks_fts where chunks_fts match ?", (q,)).fetchone()[0],
+                total,
+            )
 
-        stems = [_stem(t) for t in terms]
-        needed = max(2, round(COVERAGE_SHARE * len(stems))) if len(stems) > 1 else 1
         ranked = []
         for row in rows:
-            haystack = f"{row['title']} {row['text']}".lower()
-            hits = sum(1 for s in stems if s in haystack)
+            share = terms.share(f"{row['title']} {row['text']}")
             # bm25 is negative, and lower is better, so a heavier site weight makes it more negative.
-            ranked.append((hits, row["score"] * weights[row["site"]], row))
-        ranked.sort(key=lambda r: (-r[0], r[1]))
+            ranked.append((share, row["score"] * weights[row["site"]], row))
+        ranked.sort(key=lambda r: (-bucket(r[0]), r[1]))
 
         passages: list[Passage] = []
         per_page: dict[str, int] = {}
-        for hits, _, row in ranked:
+        for share, _, row in ranked:
             if per_page.get(row["url"], 0) >= PER_PAGE_LIMIT:
                 continue
             per_page[row["url"]] = per_page.get(row["url"], 0) + 1
@@ -160,13 +140,14 @@ class SiteIndex:
                     page="",
                     section=row["title"],
                     text=row["text"],
-                    similarity=hits / len(stems),
+                    similarity=share,
                     shelf="Websites",
                     evidence=self.sites.label(row["site"]),
                     url=row["url"],
+                    match=share,
                 )
             )
             if len(passages) >= limit:
                 break
-        covered = bool(ranked) and ranked[0][0] >= needed
+        covered = any(p.match >= self.settings.library.coverage_min_share for p in passages)
         return passages, covered

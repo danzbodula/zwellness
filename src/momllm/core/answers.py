@@ -9,7 +9,7 @@ from momllm.core.library import Library, Passage
 from momllm.core.llm import ModelClient
 from momllm.core.memory import CorrectionStore, corrections_block
 from momllm.core.protocols import ProtocolLibrary
-from momllm.core.site_index import query_terms
+from momllm.core.terms import query_terms
 from momllm.core.tools import LocalTools, source_of
 
 NOT_COVERED = "Your library doesn't cover this. This is a general answer, not checked against your sources."

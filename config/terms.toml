@@ -1,0 +1,32 @@
+# How question words are matched and weighed when searching her shelves and the site articles.
+# Rare words weigh most. These settings adjust that.
+
+# Words that describe the kind of answer wanted, not what the question is about. In "chamomile's main actions
+# and energetics", the subject is chamomile, so a passage about energetics in general shouldn't outrank one
+# about chamomile. These count for framing_weight times their normal weight. Lowercase only.
+framing_weight = 0.25
+framing = [
+  "action", "actions", "energetics", "energetic", "property", "properties", "benefit", "benefits", "uses",
+  "main", "western", "traditional", "tradition", "traditionally", "teach", "teaches", "say", "says",
+  "herb", "herbs", "herbal", "herbalism", "remedy", "remedies", "treatment", "treat", "treating",
+  "support", "supports", "safe", "safety", "take", "taking", "dose", "doses", "dosage", "dosing",
+  "prepare", "prepared", "preparation", "best", "good", "recommend", "recommended", "common", "commonly",
+  "typical", "typically", "effect", "effects", "way", "ways", "approach", "approaches", "natural", "naturally",
+  "holistic", "practitioner", "practitioners", "much", "many", "often", "options", "option",
+]
+
+# Other spellings of the same word, so a question finds old and British herbals too.
+# Culpeper writes "camomile", for example. Each group is one word. Add groups freely.
+spellings = [
+  ["chamomile", "camomile"],
+  ["licorice", "liquorice"],
+  ["ginkgo", "gingko"],
+  ["anemia", "anaemia"],
+  ["edema", "oedema"],
+  ["estrogen", "oestrogen"],
+  ["diarrhea", "diarrhoea"],
+  ["hemorrhoids", "haemorrhoids"],
+  ["hemorrhage", "haemorrhage"],
+  ["fiber", "fibre"],
+  ["tumor", "tumour"],
+]

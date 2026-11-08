@@ -102,5 +102,6 @@ embedding_dimensions = 1024
 embed_batch = 16
 top_k = 6
 candidates = 30
-coverage_min_similarity = 0.45
+# A question is covered when a passage holds this share of its words, weighted by how rare each word is.
+coverage_min_share = 0.5
 query_instruction = "Given a question about holistic health, retrieve passages from reference books that answer it"

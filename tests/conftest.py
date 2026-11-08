@@ -83,12 +83,8 @@ def make_settings(tmp_path: Path, hardening_passed: bool = True) -> Settings:
     )
     # -1 because a new file's timestamp can land just ahead of the clock on Windows.
     pipeline = settings.pipeline.model_copy(update={"stable_seconds": -1, "watch_inbox": False})
-    # The fake embeddings are bags of words, so they score far lower than a real model.
-    library = settings.library.model_copy(update={"coverage_min_similarity": 0.1})
     site_index = settings.site_index.model_copy(update={"delay_seconds": 0, "workers": 2})
-    return settings.model_copy(
-        update={"environment": environment, "pipeline": pipeline, "library": library, "site_index": site_index}
-    )
+    return settings.model_copy(update={"environment": environment, "pipeline": pipeline, "site_index": site_index})
 
 
 @pytest.fixture

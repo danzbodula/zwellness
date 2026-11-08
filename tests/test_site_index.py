@@ -4,7 +4,8 @@ from conftest import FakeResponse
 from momllm.core.errors import NotAllowed
 from momllm.core.research.crawler import SiteCrawler
 from momllm.core.research.http import SourceUnavailable
-from momllm.core.site_index import SiteIndex, query_terms
+from momllm.core.site_index import SiteIndex
+from momllm.core.terms import query_terms
 
 ARTICLE = "Berberine supports insulin sensitivity and healthy blood sugar. " * 12
 
