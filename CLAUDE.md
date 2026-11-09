@@ -6,7 +6,14 @@ Design detail and decision records are in [ARCHITECTURE.md](ARCHITECTURE.md). Mi
 
 ## Purpose
 
-A local AI assistant for a holistic nurse who is not technical. The model runs on this PC. It reaches the outside world only through approved research tools. It has five jobs:
+**Z Wellness is a holistic-medicine counterpart to Claude, built for practitioners.** Ask it something in her field and it gets her the answer: from her own sources first, then the web, until it has something she can use. Answers come in her traditions' terms, with every claim traceable and labelled by where it came from. It never refuses or hedges a legitimate question; when something truly can't be settled after searching, it still gives its best usable answer and names the one gap. No patient data ever leaves the practice. The bar is trust: a practitioner should be able to act on an answer without checking it twice.
+
+The first user is a holistic nurse practitioner (the developer's mother), who is not technical. The long-term goal is a polished product, sold as a hosted service or as a server installed at each practice. Build for that:
+- Nothing is hard-wired to one person, PC or folder. Names, paths, sites and ranges live in `config\`.
+- Prefer reliability and clarity over new features. A feature that sometimes answers wrong costs more trust than it earns.
+- Judge every screen and answer as a busy practitioner would: quick to scan, nothing bloated, nothing to second-guess.
+
+The model runs on this PC. It reaches the outside world only through approved research tools. It has five jobs:
 
 1. Turn her scanned handwritten notes into reviewed, categorized, summarized records.
 2. Answer holistic-health questions from her books and shelves, with citations.
@@ -129,11 +136,12 @@ Labs, corrections and secrets live inside `patient-notes\`, so they inherit its 
 | OCR | PROVISIONAL. Test the shortlist at M4; two readers, disagreements flagged |
 | Embedding model | PROVISIONAL. Qwen3-Embedding-0.6B on CPU, compare at M7 |
 | Research sources | DECIDED. Seven research APIs, 18 holistic sites, Wikipedia, and a web search slot that needs her key |
-| Web search engine | OPEN. No free keyless engine exists. Tavily, Brave or Marginalia, with a key she enters |
+| Web search engine | DECIDED, 8 November 2026. Brave first, Tavily as fallback, with the developer's keys, after a 12-query comparison; free search failed it (D34) |
 | Web research engine | DECIDED by the developer, 8 November 2026. `qwen-websearch.ps1`, run per call by `core\research\websearch.py`, using the writer model on our llama-server (D28) |
 | Functional lab ranges | PROVISIONAL. Starter values in `config\functional_ranges.toml`, waiting on her review (D27) |
 | Herb cautions | PROVISIONAL. Starter list in `config\herb_cautions.toml`, waiting on her review (D29) |
-| Cross-vetted rating | DECIDED by the developer, not built yet (D32). Site reliability levels are PROVISIONAL until the current provider sets them |
+| Dose reference | PROVISIONAL. Starter entries in `config\reference.toml`, cited as a source, waiting on her review (D34) |
+| Cross-vetted rating | DECIDED by the developer. Built and switched off until real answers pass an audit (D32). Site reliability levels are PROVISIONAL until the current provider sets them |
 | Books folder, book formats, note categories | OPEN, waiting on the user |
 
 ## Commands

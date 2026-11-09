@@ -338,26 +338,46 @@ Requirements:
 - [ ] Pass both critics (usefulness, design) at 9 or more. See `ui\critique\`. After three attempts each (8 November 2026), the best scores were usefulness 6 and intuitiveness 8, held down by what small local models write from a thin library, and design 8 / 8 / 9 (non-AI-slop, ease on the eyes, Claude nativity). Every task was finished without help in every attempt. Her own books and her review of real answers are the next real test.
 - [x] Web research page: save a web page from a link, and ask the web with sources she can open and save.
 - [x] Search mode in a chat: a Sources only / Search switch, her books, saved pages and downloaded holistic articles first, then two bounded web rounds, DuckDuckGo preferred over Bing's unreliable RSS, results checked for the question's subject, holistic sites read first from her directory, her blocks respected, no other turn sent, only cited pages listed, a partial protocol with doses treated as settled with a "Still open" note, a stored **Show me more** expansion, and "No definitive answer found" only when it has no usable answer (D30).
+- [x] Check every Search-mode query for personal details before it leaves, and never fall back to an unchecked question (review, 8 November 2026).
+- [x] Run the engine from `runtime\websearch\`, so her account can use the web features.
 - [ ] Stop her own passages from shaping a second-round Search query, so only what she typed leaves the PC. Deferred by the developer, 8 November 2026 (D30).
 - [x] Build the library from her topic list, holistic sites only, from the Web research page or `web build` (D31).
 - [x] Review page: Z Wellness's answer beside Claude's, the critic's scores, and her Good / Bad grade (D31).
 - [ ] She grades the first review, and the next round of prompt changes uses her grades.
-- [ ] Chats survive leaving the page (D33):
-  - [ ] Create the chat and its question at once, run the answer in the background, and let the page pick up progress when she comes back.
-  - [ ] Make the Z Wellness logo open the chat that's thinking, or home if none is.
-  - [ ] Show an interrupted answer with a retry button after a backend restart.
+- [x] Chats survive leaving the page (D33):
+  - [x] Create the chat and its question at once, run the answer in the background, and let the page pick up progress when she comes back.
+  - [x] Make the Z Wellness logo open the chat that's thinking, or home if none is.
+  - [x] Show an interrupted answer with a retry button after a backend restart.
 - [ ] Cross-vetted rating on every sourced statement (D32):
-  - [ ] Count independent sources only: same owner or copied text counts once, including a `family` for sites under one owner.
-  - [ ] Draft a reliability level for each site, and let the current provider change any of them in the app.
-  - [ ] Check every source individually against each statement: supports, contradicts or unrelated. Code checks doses.
-  - [ ] Build a practice test of statements and passages, and ship only once the "supports" judgments prove reliable.
-  - [ ] Show the rating on chat answers, with each source's own result in the detail view.
+  - [x] Count independent sources only: same owner or copied text counts once, including a `family` for sites under one owner.
+  - [x] Draft a reliability level for each site, and let the current provider change any of them in the app. The control is hidden while the rating is off.
+  - [x] Check every source individually against each statement: supports, contradicts or unrelated. Code checks doses and that each quoted sentence is really in the passage.
+  - [x] Build a practice test of statements and passages (`eval\run_vetting.py`).
+  - [ ] Pass an audit of real answers, then set `enabled = true`. On 8 November 2026 only about half of 16 real "supports" verdicts held up (D32).
+  - [x] Show the rating on chat answers, with each source's own result and quoted sentence in the detail view. Hidden while the rating is off.
+  - [ ] Add a way for the provider to mark a statement Reviewed.
   - [ ] Show it on protocols, with every dose rated individually and refreshed by the monthly re-research.
+- [x] Answers she can act on (D34): doses from a starter reference, lab values checked in code, no dead ends in Search, bold and table clean-up, a renderer that copes with how models write, and + / − for larger text.
+- [ ] She reviews `config\reference.toml` and `config\herb_cautions.toml`.
+- [x] Choose a search provider: Brave first, Tavily as fallback, from a 12-query comparison.
+- [x] Safety notes fitted to what the answer recommends (`core\safety.py`); the reference covers conditions and classic TCM formulas.
+- [x] From the NP critic: a dose card (type an herb, get its reference entry instantly), a client handout (plain language, printable), save an answer to a protocol, copy and print, and a Stop button with progress steps while searching.
 - [ ] Upload a lab PDF or a book from the Mac. Today labs are pasted as text, and books are added by a path on the PC.
 - [ ] Start the backend when her account logs in.
 - [ ] She tries it on her Mac, and the developer collects what's confusing.
 
 **Done when:** she can do all of the above without a terminal, and the M8 checklist still passes.
+
+## Phase 3: a product for other practices
+
+The goal (8 November 2026): a holistic-medicine counterpart to Claude that practitioners trust and depend on, offered as a hosted service or sold as a server installed at each practice. Phase 2 comes first; these shape every change in the meantime.
+
+- [ ] Nothing hard-wired to one practitioner, PC or folder: names, paths, sites, ranges and the engine's location all in `config\`.
+- [ ] A setup a practice can follow without the developer: install, models, first sign-in, her books, her site list.
+- [ ] More than one practitioner per practice, each with their own corrections and chats.
+- [ ] A hosted option that keeps the privacy promise: patient data stays at the practice, or the design says plainly where it lives and why.
+- [ ] Measured reliability: the evaluation and the answer review, run on each release, with the totals in the release notes.
+- [ ] A support and update path: `update.cmd` grown into a signed update that a practice can apply safely.
 
 ## Open questions
 

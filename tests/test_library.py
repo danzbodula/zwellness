@@ -79,7 +79,7 @@ def test_answer_cites_book_and_page(services, tmp_path):
     assert result["covered"]
     assert result["citations"][0]["page"] == "51"
     assert result["answer"] == "A reply [1]."
-    assert result["safety_note"].endswith("A short note.")
+    assert "a made-up caution about warfarin." in result["safety_note"]
     assert result["notice"] == ""
 
 

@@ -8,7 +8,7 @@
 name = "Berberine"
 aliases = ["berberine"]
 cautions = [
-  { kind = "Interaction", text = "adds to metformin, sulfonylureas and insulin, so watch for low blood sugar", check = ["glucose", "blood sugar", "hypoglyc"] },
+  { kind = "Interaction", text = "adds to metformin, sulfonylureas and insulin, so watch for low blood sugar", check = ["glucose", "blood sugar", "hypoglyc", "metformin"] },
   { kind = "Interaction", text = "inhibits CYP3A4 and CYP2D6, so it can raise levels of many medicines", check = ["cyp"] },
   { kind = "Pregnancy and nursing", text = "avoid; it can harm a newborn", check = ["pregnan"] },
 ]
@@ -45,6 +45,7 @@ cautions = [
   { kind = "Pregnancy and nursing", text = "avoid", check = ["pregnan"] },
   { kind = "Contraindication", text = "hyperthyroidism, as it can raise thyroid hormone", check = ["thyroid"] },
   { kind = "Interaction", text = "may add to sedatives, thyroid medicine and immunosuppressants", check = ["sedat", "immunosupp"] },
+  { kind = "Contraindication", text = "nightshade-family (Solanaceae) sensitivity", check = ["nightshade", "solanaceae"] },
 ]
 
 [[herb]]
@@ -60,7 +61,8 @@ cautions = [
 name = "St John's wort"
 aliases = ["st john's wort", "st. john's wort", "st johns wort", "hypericum"]
 cautions = [
-  { kind = "Interaction", text = "lowers levels of many medicines, including birth control pills and warfarin, and risks serotonin syndrome with antidepressants", check = ["serotonin", "birth control", "contracept"] },
+  { kind = "Interaction", text = "never with SSRIs, SNRIs, MAOIs, triptans or other serotonergic drugs: serotonin syndrome risk", check = ["serotonin"] },
+  { kind = "Interaction", text = "lowers levels of many medicines, including birth control pills and warfarin, by inducing liver enzymes", check = ["birth control", "contracept", "warfarin"] },
 ]
 
 [[herb]]
@@ -148,4 +150,137 @@ name = "Slippery elm"
 aliases = ["slippery elm", "ulmus"]
 cautions = [
   { kind = "Interaction", text = "its mucilage can slow the absorption of other medicines; take them an hour or two apart", check = ["absor", "apart"] },
+]
+
+[[herb]]
+name = "Rhodiola"
+aliases = ["rhodiola"]
+cautions = [
+  { kind = "Contraindication", text = "stimulating: avoid late in the day with insomnia, and use caution in bipolar disorder", check = ["bipolar", "stimulat"] },
+]
+
+[[herb]]
+name = "Black cohosh"
+aliases = ["black cohosh", "actaea", "cimicifuga"]
+cautions = [
+  { kind = "Contraindication", text = "liver disease; rare liver injury is reported, so stop with any sign of it", check = ["liver", "hepat"] },
+  { kind = "Pregnancy and nursing", text = "avoid", check = ["pregnan"] },
+]
+
+[[herb]]
+name = "Vitex"
+aliases = ["vitex", "chaste tree", "chasteberry"]
+cautions = [
+  { kind = "Interaction", text = "hormonal contraceptives and dopamine-acting drugs", check = ["contracept", "dopamin"] },
+  { kind = "Pregnancy and nursing", text = "avoid", check = ["pregnan"] },
+]
+
+[[herb]]
+name = "Quercetin"
+aliases = ["quercetin"]
+cautions = [
+  { kind = "Interaction", text = "inhibits some liver enzymes (CYP3A4) and may raise levels of drugs such as cyclosporine", check = ["cyp", "cyclospor"] },
+]
+
+[[herb]]
+name = "Black seed oil"
+aliases = ["black seed", "nigella"]
+cautions = [
+  { kind = "Interaction", text = "adds to blood-pressure and blood-sugar medicines", check = ["blood pressure", "blood sugar", "glucose"] },
+  { kind = "Pregnancy and nursing", text = "avoid medicinal doses", check = ["pregnan"] },
+]
+
+[[herb]]
+name = "Magnesium"
+aliases = ["magnesium"]
+cautions = [
+  { kind = "Contraindication", text = "kidney impairment: lower the dose or avoid", check = ["kidney", "renal"] },
+  { kind = "Interaction", text = "take 2 hours apart from thyroid medicine, bisphosphonates and some antibiotics", check = ["apart", "antibiotic"] },
+]
+
+[[herb]]
+name = "Milk thistle"
+aliases = ["milk thistle", "silybum", "silymarin"]
+cautions = [
+  { kind = "Contraindication", text = "daisy-family (Asteraceae) allergy", check = ["daisy", "asteraceae", "ragweed"] },
+]
+
+[[herb]]
+name = "5-HTP"
+aliases = ["5-htp", "5 htp"]
+cautions = [
+  { kind = "Interaction", text = "never with SSRIs, SNRIs, MAOIs or triptans: serotonin syndrome risk", check = ["serotonin"] },
+]
+
+[[herb]]
+name = "Shatavari"
+aliases = ["shatavari"]
+cautions = [
+  { kind = "Contraindication", text = "estrogen-sensitive conditions, by tradition; and asparagus allergy", check = ["estrogen", "asparagus"] },
+]
+
+[[herb]]
+name = "Omega-3"
+aliases = ["omega-3", "omega 3", "fish oil"]
+cautions = [
+  { kind = "Interaction", text = "higher doses add to blood thinners", check = ["thinner", "bleed", "anticoag", "warfarin"] },
+]
+
+[[herb]]
+name = "Vitamin D3"
+aliases = ["vitamin d", "vitamin d3", "cholecalciferol"]
+cautions = [
+  { kind = "Contraindication", text = "high calcium, sarcoidosis or other granulomatous disease", check = ["calcium", "sarcoid"] },
+  { kind = "Interaction", text = "thiazide diuretics can raise calcium further", check = ["thiazide"] },
+]
+
+# Classic TCM formulas: cautions by pattern, as the tradition states them.
+
+[[herb]]
+name = "Zhi Bai Di Huang Wan"
+aliases = ["zhi bai di huang", "zhi bai ba wei"]
+cautions = [
+  { kind = "Contraindication", text = "Spleen deficiency with loose stools: rich and cooling, it can worsen them", check = ["spleen", "loose stool"] },
+]
+
+[[herb]]
+name = "Liu Wei Di Huang Wan"
+aliases = ["liu wei di huang", "six flavor rehmannia"]
+cautions = [
+  { kind = "Contraindication", text = "poor digestion or Spleen deficiency with Damp: it can be cloying", check = ["spleen", "cloying"] },
+]
+
+[[herb]]
+name = "Er Xian Tang"
+aliases = ["er xian tang", "two immortals"]
+cautions = [
+  { kind = "Contraindication", text = "heat patterns without Yang deficiency; it contains warming Xian Mao, so avoid in pregnancy and review long courses", check = ["xian mao", "pregnan"] },
+]
+
+[[herb]]
+name = "Jia Wei Xiao Yao San"
+aliases = ["jia wei xiao yao", "free and easy wanderer plus", "dan zhi xiao yao"]
+cautions = [
+  { kind = "Contraindication", text = "Spleen Yang deficiency with loose stools: its cooling additions can worsen them", check = ["spleen", "loose stool"] },
+]
+
+[[herb]]
+name = "Shen Ling Bai Zhu San"
+aliases = ["shen ling bai zhu", "ginseng poria atractylodes"]
+cautions = [
+  { kind = "Contraindication", text = "Yin deficiency with heat: it is drying", check = ["yin", "heat"] },
+]
+
+[[herb]]
+name = "Gui Pi Tang"
+aliases = ["gui pi tang", "gui pi wan", "restore the spleen"]
+cautions = [
+  { kind = "Contraindication", text = "excess heat or Yin deficiency with heat: it is warming and tonifying", check = ["heat"] },
+]
+
+[[herb]]
+name = "NAC"
+aliases = ["nac", "n-acetylcysteine"]
+cautions = [
+  { kind = "Interaction", text = "nitroglycerin (may worsen headache and low blood pressure); caution in asthma", check = ["nitroglycerin", "asthma"] },
 ]

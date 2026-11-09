@@ -29,7 +29,7 @@ export function sectionId(heading: string): string {
 /** The checker's flags, in plain words. */
 export function flagText(flag: string): string {
   if (flag === "no_citation") return "no source given";
-  if (flag === "changes_medication") return "it changes a prescription. That's for her and the prescriber to decide";
+  if (flag === "changes_medication") return "it changes a prescription drug, so check it against the client's medicines first";
   const dose = /^dose_not_in_source:\s*(.*)$/.exec(flag);
   if (dose) return `${dose[1]} isn't in its cited source`;
   const product = /^names_product:\s*(.*)$/.exec(flag);
@@ -85,7 +85,7 @@ function Glance({ points, sources }: { points: ProtocolPoint[]; sources: Protoco
       <dl className="summary-list">
         {lines.map((p, i) => (
           <div key={i} className={`summary-row${p.flags.length ? " flagged" : ""}`}>
-            <dt>{p.label || "In short"}</dt>
+            <dt>{p.label || "Also"}</dt>
             <dd>
               {inline(p.text)} <SourceMarks numbers={p.sources} sources={sources} />
               <CheckMark flags={p.flags} />
@@ -222,7 +222,7 @@ function SectionBlock({ section, sources }: { section: ProtocolView["sections"][
                   <th scope="row">{p.label || "—"}</th>
                   <td>{inline(p.text)}<CheckMark flags={p.flags} /></td>
                   {extra.map((k) => (
-                    <td key={k} className={k}>{p[k] ? (k === "caution" ? inline(p[k]!) : <span className={p[k]!.length <= 18 ? "mono" : undefined}>{inline(p[k]!)}</span>) : <span className="muted">—</span>}</td>
+                    <td key={k} className={k}>{p[k] ? (k === "caution" ? inline(p[k]!) : <span className="figure">{inline(p[k]!)}</span>) : <span className="muted">—</span>}</td>
                   ))}
                   <td className="src-col"><SourceMarks numbers={p.sources} sources={sources} /></td>
                 </tr>

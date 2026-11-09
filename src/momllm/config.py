@@ -70,6 +70,7 @@ class LibrarySettings(BaseModel):
     top_k: int
     candidates: int
     coverage_min_share: float
+    low_value_titles: list[str] = []  # patterns for page titles ranked last: agendas, podcasts, gardening
     query_instruction: str
 
 
@@ -142,6 +143,7 @@ class WebSearchSettings(BaseModel):
     # The engine's search backend: auto, bing, ddg, brave, tavily or searxng. DuckDuckGo is the app's default
     # because Bing's RSS returned unrelated pages for several multi-word health questions.
     backend: str = "auto"
+    fallbacks: list[str] = []  # tried in order when the main backend fails or finds nothing; "auto" isn't added
     search_seconds: int = 60
     fetch_seconds: int = 60
     ask_seconds: dict[str, int] = {"quick": 90, "standard": 240, "deep": 420}
@@ -152,6 +154,7 @@ class WebSearchSettings(BaseModel):
     shelve_chars: int = 4000
     # A chat question searched on the web: bounded rounds, then it says plainly what it couldn't settle.
     chat_rounds: int = 2
+    chat_seconds: int = 90  # no further round starts after this long
     chat_queries: int = 3
     chat_pages: int = 4
     chat_page_chars: int = 5000
@@ -167,6 +170,21 @@ class Source(BaseModel):
     shelf: str
     evidence: str
     category: str = "research"
+
+
+class VettingRules(BaseModel):
+    """How a statement earns its cross-vetted rating, from config\\vetting.toml (D32)."""
+
+    enabled: bool
+    cross_vetted_sources: int
+    cross_vetted_reliable: int
+    corroborated_sources: int
+    book_level: str
+    passages_per_statement: int
+    max_statements: int
+    passage_chars: int
+    duplicate_overlap: float
+    min_word_share: float
 
 
 class Settings(BaseModel):
@@ -276,10 +294,21 @@ class Settings(BaseModel):
             return []
         return [FunctionalRange(**m) for m in _read_toml(path).get("marker", [])]
 
+    def vetting(self) -> VettingRules:
+        return VettingRules(**_read_toml(self.config_dir / "vetting.toml"))
+
     def library_topics(self) -> dict:
         """The topics "Build the library" researches, from config\\library_topics.toml. Missing file, none."""
         path = self.config_dir / "library_topics.toml"
         return _read_toml(path) if path.exists() else {}
+
+    def reference(self) -> tuple[list[dict], str]:
+        """The starter reference's entries and the label answers show for it, from config\\reference.toml."""
+        path = self.config_dir / "reference.toml"
+        if not path.exists():
+            return [], ""
+        data = _read_toml(path)
+        return list(data.get("entry", [])), str(data.get("label", "Reference"))
 
     def herb_cautions(self) -> list[dict]:
         """Standard cautions for common herbs, from config\\herb_cautions.toml. Missing file, none."""

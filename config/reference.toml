@@ -1,0 +1,268 @@
+# The starter reference: usual doses, timing and energetics for common herbs and nutrients. When a question names one,
+# its entry is added to the answer's sources as a numbered passage, so a dose in the answer is cited (CONSTITUTION.md
+# §6: a dose only from a cited source). It never replaces her books; her books and saved pages rank first.
+#
+# STARTER LIST, written 8 November 2026 by Claude (Opus 5.5) from widely published ranges, waiting on her review.
+# She can correct, add or remove any entry; her corrections outrank it. Labelled in answers as below.
+
+label = "Starter reference, awaiting her review"
+
+[[entry]]
+name = "Berberine"
+aliases = ["berberine"]
+topics = ["insulin resistance", "blood sugar", "pcos", "metabolic syndrome", "prediabetes"]
+text = "Usual dose: 500 mg two to three times a day with meals (1,000–1,500 mg a day). Start with 500 mg once a day and build up over 1–2 weeks to limit stomach upset. Split doses because it clears quickly. Course: 8–12 weeks, then reassess. Energetics: bitter, cold, drying."
+
+[[entry]]
+name = "Ashwagandha"
+aliases = ["ashwagandha", "withania"]
+topics = ["burnout", "adrenal", "hpa axis", "cortisol", "stress"]
+text = "Usual dose: root extract 300–600 mg a day, or 3–6 g of dried root powder a day, traditionally in warm milk with ghee. Timing: evening for sleep and calming; can be split morning and evening. Course: 8–12 weeks, then reassess. Energetics: bitter, astringent and sweet, warming; calms vata and kapha, can aggravate excess pitta. Restorative rather than stimulating."
+
+[[entry]]
+name = "Rhodiola"
+aliases = ["rhodiola", "rhodiola rosea"]
+topics = ["burnout", "fatigue", "mental fatigue"]
+text = "Usual dose: extract 200–600 mg a day (standardized to about 3% rosavins and 1% salidroside). Timing: morning or before noon, because it is stimulating; avoid late in the day if sleep is poor. Course: 6–12 weeks. Energetics: cooling and drying. Suited to daytime fatigue and foggy exhaustion rather than wired insomnia."
+
+[[entry]]
+name = "Magnesium"
+aliases = ["magnesium", "magnesium glycinate", "magnesium citrate", "magnesium threonate"]
+topics = ["sleep", "insomnia", "muscle cramps", "constipation", "anxiety"]
+text = "Usual dose: 200–400 mg of elemental magnesium a day. Glycinate is calming and gentle on the bowel (evening, for sleep, anxiety and muscle tension). Citrate is well absorbed and more laxative (useful when constipation is part of the picture). Threonate is used for cognition. Lower the dose or avoid with kidney impairment."
+
+[[entry]]
+name = "Vitamin D3"
+aliases = ["vitamin d", "vitamin d3", "cholecalciferol"]
+text = "Maintenance: 1,000–2,000 IU a day. Repletion for deficiency: commonly 5,000 IU a day, or 50,000 IU once a week, for 8–12 weeks, then back to maintenance. Often paired with vitamin K2 (MK-7, about 90–200 mcg a day). Take with a meal containing fat. Retest 25(OH)D after about 3 months. Cautions: high calcium, sarcoidosis and other granulomatous disease, thiazide diuretics."
+
+[[entry]]
+name = "Iron"
+aliases = ["iron bisglycinate", "iron supplement", "ferrous", "iron dose", "iron for", "low ferritin", "ferritin"]
+topics = ["anemia", "iron deficiency"]
+text = "Usual dose: 25–50 mg of elemental iron, daily or on alternate days (alternate-day dosing can absorb better and upset the stomach less). Gentle forms: iron bisglycinate. Take with vitamin C, away from tea, coffee, calcium and thyroid medication. Retest ferritin and a full iron panel after 8–12 weeks. Avoid with iron overload or hemochromatosis."
+
+[[entry]]
+name = "Milk thistle"
+aliases = ["milk thistle", "silybum", "silymarin"]
+topics = ["liver support", "liver protocol", "liver detox", "fatty liver"]
+text = "Usual dose: standardized extract providing 140 mg of silymarin two to three times a day (about 420 mg a day), or 12–15 g of seed a day. Course: can run for months; reassess at 6–12 weeks. Energetics: bitter, cooling. Actions: hepatoprotective, liver restorative, mild cholagogue (promotes bile flow). Very safe; caution with daisy-family (Asteraceae) allergy."
+
+[[entry]]
+name = "Myo-inositol"
+aliases = ["inositol", "myo-inositol"]
+topics = ["pcos", "insulin resistance"]
+text = "Usual dose: 2 g twice a day (4 g a day), often combined with D-chiro-inositol in a 40:1 ratio. Used for insulin resistance and PCOS. Course: at least 3 months. Gentle; loose stools at high doses."
+
+[[entry]]
+name = "NAC"
+aliases = ["nac", "n-acetylcysteine", "n-acetyl cysteine"]
+topics = ["pcos"]
+text = "Usual dose: 600 mg two to three times a day (1,200–1,800 mg a day). Used as a glutathione precursor, mucolytic, and in PCOS. Course: 8–12 weeks or longer."
+
+[[entry]]
+name = "Quercetin"
+aliases = ["quercetin"]
+topics = ["mast cell", "mcas", "histamine", "allergies", "hay fever"]
+text = "Usual dose: 500 mg twice a day, often with bromelain or in a phytosome form for absorption. Used as a mast cell stabilizer and for allergies. Course: 4–8 weeks, then reassess."
+
+[[entry]]
+name = "L-glutamine"
+aliases = ["glutamine", "l-glutamine"]
+topics = ["gut healing", "gut-healing", "leaky gut", "gut lining", "intestinal permeability"]
+text = "Usual dose: 5 g one to three times a day in water, between meals. Used to support the gut lining in leaky gut repair. Course: 8–12 weeks."
+
+[[entry]]
+name = "Zinc carnosine"
+aliases = ["zinc carnosine", "zinc-carnosine"]
+topics = ["gut healing", "gut-healing", "leaky gut", "gut lining", "gastritis"]
+text = "Usual dose: 75 mg twice a day (each dose supplies about 16 mg of zinc). Used for gut lining repair and gastric irritation. Course: 8 weeks."
+
+[[entry]]
+name = "Curcumin"
+aliases = ["curcumin", "turmeric"]
+topics = ["inflammation", "joint pain"]
+text = "Usual dose: 500–1,000 mg a day of curcumin extract, with piperine or as a phospholipid form for absorption; culinary turmeric 1–3 g a day. Energetics: pungent and bitter, warming. Cautions: blood thinners, gallstones or a blocked bile duct."
+
+[[entry]]
+name = "Omega-3"
+aliases = ["omega-3", "omega 3", "fish oil", "epa", "dha"]
+topics = ["inflammation", "triglycerides", "withdrawal", "depression"]
+text = "Usual dose: 1–3 g a day of EPA and DHA combined, with meals; up to about 4 g for high triglycerides. Caution: higher doses add to blood thinners."
+
+[[entry]]
+name = "Chamomile"
+aliases = ["chamomile", "camomile", "matricaria"]
+text = "Usual dose: tea of 2–3 g dried flowers per cup, covered while steeping, three to four times a day; tincture (1:5) 2–4 mL three times a day. Energetics: bitter and aromatic, mildly warming and drying; relaxing. Actions: nervine relaxant, antispasmodic, carminative, anti-inflammatory, mild diaphoretic as a hot infusion."
+
+[[entry]]
+name = "Valerian"
+aliases = ["valerian"]
+topics = ["insomnia"]
+text = "Usual dose: extract 300–600 mg, or 2–3 g of dried root as tea, 30–60 minutes before bed. Energetics: warming, pungent. A minority of people feel stimulated by it. Adds to sedatives and alcohol."
+
+[[entry]]
+name = "Lemon balm"
+aliases = ["lemon balm", "melissa"]
+topics = ["anxiety", "insomnia"]
+text = "Usual dose: tea of 1.5–4.5 g of dried leaf a day; extract 300–600 mg a day. Energetics: cooling, slightly sour. Calming nervine, gentle enough for children; caution with thyroid medication at high doses."
+
+[[entry]]
+name = "Milky oats"
+aliases = ["milky oats", "avena sativa", "oat tops"]
+topics = ["burnout", "nervous exhaustion", "withdrawal"]
+text = "Usual dose: fresh milky oat tops tincture (1:2) 2–5 mL three times a day, or oatstraw infusion 3 g per cup, several cups a day. Energetics: sweet, neutral to slightly cooling, moistening. A trophorestorative for depleted, frazzled nerves; very safe and suited to long-term use."
+
+[[entry]]
+name = "Holy basil"
+aliases = ["holy basil", "tulsi"]
+text = "Usual dose: tea 2–3 cups a day; extract 300–600 mg a day. Energetics: pungent, warming. An adaptogen with calming and blood-sugar-lowering actions."
+
+[[entry]]
+name = "Licorice"
+aliases = ["licorice", "liquorice", "glycyrrhiza", "dgl"]
+topics = ["reflux", "heartburn", "gerd"]
+text = "Usual dose: whole root 1–5 g a day as tea, in short courses of up to 4–6 weeks. DGL (deglycyrrhizinated): 380–760 mg chewed before meals, for reflux and gut lining. Energetics: sweet, neutral to cooling, moistening. Whole licorice raises blood pressure and lowers potassium; DGL does not."
+
+[[entry]]
+name = "Avipattikar"
+aliases = ["avipattikar", "avipattikara"]
+topics = ["reflux", "heartburn", "pitta"]
+text = "Usual dose: ½–1 teaspoon (about 2–3 g) of the churna in warm water before meals, up to twice a day. Classical Ayurvedic formula for pitta in the digestive tract: acid reflux and burning. Mildly laxative, so it can loosen stools."
+
+[[entry]]
+name = "Shatavari"
+aliases = ["shatavari", "asparagus racemosus"]
+topics = ["menopause", "menopausal", "perimenopause", "perimenopausal", "hot flash", "pitta"]
+text = "Usual dose: 3–6 g of powder a day in warm milk, or extract 500 mg twice a day. Energetics: sweet and bitter, cooling, moistening; calms pitta and vata. Used as a female reproductive tonic and for burning digestion."
+
+[[entry]]
+name = "Triphala"
+aliases = ["triphala"]
+text = "Usual dose: 1–3 g (½–1 teaspoon) of powder in warm water at bedtime, or 500–1,000 mg in capsules. Balancing for all three doshas; a gentle bowel tonic. Reduce the dose if stools become too loose."
+
+[[entry]]
+name = "Black seed oil"
+aliases = ["black seed", "nigella", "nigella sativa", "black cumin"]
+text = "Usual dose: about 1–3 g of oil a day (roughly ½–1 teaspoon), divided with meals, for 4–8 weeks. Used for allergies, asthma and blood-sugar support. Adds to blood-pressure and blood-sugar medication. Avoid medicinal doses in pregnancy."
+
+[[entry]]
+name = "Nettle"
+aliases = ["nettle", "stinging nettle", "urtica"]
+topics = ["allergies", "hay fever", "allergic rhinitis"]
+text = "Usual dose for allergies: freeze-dried leaf 300–600 mg two to three times a day; as tea, 2–4 g of dried leaf per cup, three times a day. Energetics: slightly cooling and drying. Mineral-rich nutritive; nettle root (a different use) is for the prostate."
+
+[[entry]]
+name = "DAO"
+aliases = ["dao", "diamine oxidase"]
+topics = ["histamine intolerance", "mast cell", "mcas"]
+text = "Usual dose: one to two capsules (about 10,000–20,000 HDU) 15 minutes before meals that contain histamine. Used for histamine intolerance; supports, but does not replace, a low-histamine diet."
+
+[[entry]]
+name = "Cinnamon"
+aliases = ["cinnamon"]
+text = "Usual dose: 1–3 g a day of Ceylon cinnamon. Energetics: pungent and sweet, warming. Use Ceylon rather than cassia for regular use, because cassia is high in coumarin."
+
+[[entry]]
+name = "Gymnema"
+aliases = ["gymnema"]
+text = "Usual dose: extract 400–600 mg a day, before meals. Reduces sweet cravings. Adds to glucose-lowering medication, so watch for low blood sugar."
+
+[[entry]]
+name = "Vitex"
+aliases = ["vitex", "chaste tree", "chasteberry"]
+topics = ["pms", "luteal phase", "premenstrual"]
+text = "Usual dose: extract 20–40 mg a day, or tincture 1–2 mL, once in the morning, for at least 3 months. Used for luteal-phase and PMS complaints. Cautions: hormonal contraceptives, dopamine-acting drugs, pregnancy."
+
+[[entry]]
+name = "Melatonin"
+aliases = ["melatonin"]
+topics = ["insomnia", "jet lag"]
+text = "Usual dose: 0.5–3 mg, 30–60 minutes before bed; lower doses often work as well as higher ones."
+
+[[entry]]
+name = "Vitamin B12"
+aliases = ["b12", "vitamin b12", "methylcobalamin", "cobalamin"]
+text = "Usual dose for low levels: 1,000 mcg a day by mouth or under the tongue (methylcobalamin or hydroxocobalamin), then 250–1,000 mcg for maintenance. Recheck B12 and methylmalonic acid after about 3 months."
+
+[[entry]]
+name = "Selenium"
+aliases = ["selenium"]
+text = "Usual dose: 100–200 mcg a day (for thyroid support, often 200 mcg). Do not exceed 400 mcg a day from all sources."
+
+[[entry]]
+name = "Methylfolate"
+aliases = ["methylfolate", "folate", "5-mthf"]
+text = "Usual dose: 400–1,000 mcg a day of methylfolate; start low with sensitive clients. Pair with B12 so a B12 deficiency isn't masked."
+
+[[entry]]
+name = "Spearmint"
+aliases = ["spearmint"]
+topics = ["pcos", "hirsutism"]
+text = "Usual dose: tea twice a day (about 1–2 g of leaf per cup). Used in PCOS for its anti-androgen effect on hirsutism; give it 1–3 months."
+
+[[entry]]
+name = "Slippery elm"
+aliases = ["slippery elm", "ulmus"]
+topics = ["gut healing", "gut-healing", "leaky gut", "reflux", "heartburn", "gerd"]
+text = "Usual dose: 1–2 teaspoons of powder stirred into water before meals, or 400–500 mg capsules three to four times a day. Energetics: sweet, cooling, moistening (demulcent). Take other medicines an hour or two apart."
+
+[[entry]]
+name = "Marshmallow root"
+aliases = ["marshmallow", "althaea"]
+text = "Usual dose: cold infusion of 2–5 g of root per cup, steeped several hours, three times a day. Energetics: sweet, cooling, moistening (demulcent). Take other medicines an hour or two apart."
+
+[[entry]]
+name = "Saint John's wort"
+aliases = ["st john's wort", "st. john's wort", "st johns wort", "hypericum"]
+text = "Usual dose: extract standardized to 0.3% hypericin, 300 mg three times a day. Never with SSRIs, SNRIs, MAOIs, triptans or other serotonergic drugs (serotonin syndrome risk); it also lowers levels of birth control pills, warfarin and many other drugs by inducing liver enzymes."
+
+[[entry]]
+name = "5-HTP"
+aliases = ["5-htp", "5 htp", "5-hydroxytryptophan"]
+text = "Usual dose: 50–100 mg one to three times a day. Never with SSRIs, SNRIs, MAOIs or other serotonergic drugs (serotonin syndrome risk)."
+
+# Classic TCM formulas. Matched by name, or by a condition only when the question is framed in TCM terms. Patent
+# products differ in strength, so the dose follows the product's own directions; the usual ranges are given.
+
+[[entry]]
+name = "Zhi Bai Di Huang Wan"
+aliases = ["zhi bai di huang", "zhi bai ba wei", "anemarrhena phellodendron rehmannia"]
+topics = ["hot flash", "hot flushes", "night sweats", "menopause", "menopausal", "perimenopause", "perimenopausal", "kidney yin", "empty heat"]
+tradition = "tcm"
+text = "Pattern: Kidney Yin deficiency with empty heat: hot flashes, night sweats, a red, dry or peeled tongue, a thin rapid pulse. Principle: nourish Kidney Yin and clear deficiency heat. Dose follows the product: granules commonly 3–6 g twice a day; concentrated teapills commonly 8 pills three times a day. Course: 4–12 weeks. Caution: rich and cooling, so it can loosen stools in Spleen deficiency."
+
+[[entry]]
+name = "Liu Wei Di Huang Wan"
+aliases = ["liu wei di huang", "six flavor rehmannia"]
+topics = ["kidney yin"]
+tradition = "tcm"
+text = "Pattern: Kidney Yin deficiency without marked heat: low back weakness, dizziness, tinnitus, dry mouth. Principle: nourish Kidney and Liver Yin. Dose follows the product: granules commonly 3–6 g twice a day; concentrated teapills commonly 8 pills three times a day. Caution: can be cloying with poor digestion."
+
+[[entry]]
+name = "Er Xian Tang"
+aliases = ["er xian tang", "two immortals"]
+topics = ["hot flash", "hot flushes", "menopause", "menopausal", "perimenopause", "perimenopausal"]
+tradition = "tcm"
+text = "Pattern: Kidney Yin and Yang both deficient, with empty heat: hot flashes alongside cold feet, low libido and fatigue. Principle: warm Kidney Yang, nourish Yin, clear empty heat. Dose follows the product: granules commonly 3–6 g twice a day. Course: 4–12 weeks."
+
+[[entry]]
+name = "Jia Wei Xiao Yao San"
+aliases = ["jia wei xiao yao", "free and easy wanderer plus", "dan zhi xiao yao"]
+topics = ["hot flash", "pms", "irritability", "premenstrual", "liver qi"]
+tradition = "tcm"
+text = "Pattern: Liver Qi stagnation with heat, and Spleen deficiency: irritability, PMS, flushes driven by stress or anger, breast tenderness. Principle: spread Liver Qi, clear heat, strengthen the Spleen. Dose follows the product: granules commonly 3–6 g twice a day; concentrated teapills commonly 8 pills three times a day."
+
+[[entry]]
+name = "Shen Ling Bai Zhu San"
+aliases = ["shen ling bai zhu", "ginseng poria atractylodes"]
+topics = ["spleen qi", "loose stools", "fatigue after meals", "damp"]
+tradition = "tcm"
+text = "Pattern: Spleen Qi deficiency with Damp: fatigue after eating, loose stools, poor appetite, a pale swollen tongue with tooth marks. Principle: strengthen the Spleen, resolve Damp, stop diarrhea. Dose follows the product: granules commonly 3–6 g twice a day; concentrated teapills commonly 8 pills three times a day."
+
+[[entry]]
+name = "Gui Pi Tang"
+aliases = ["gui pi tang", "gui pi wan", "restore the spleen"]
+topics = ["insomnia", "worry", "heart and spleen"]
+tradition = "tcm"
+text = "Pattern: Heart and Spleen deficiency: insomnia with worry and overthinking, palpitations, fatigue, poor appetite, a pale tongue. Principle: tonify Qi and Blood, nourish the Heart, strengthen the Spleen. Dose follows the product: granules commonly 3–6 g twice a day; concentrated teapills commonly 8 pills three times a day."

@@ -74,7 +74,7 @@ def test_search_parses_results(settings, script):
     assert [r.url for r in results] == ["https://a.example/1", "https://b.example/2"]
     call = runner.calls[0]
     assert call["args"][:6] == ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)]
-    assert call["args"][6:] == ["search", "made up topic", "-Top", "8", "-Backend", "ddg", "-Json"]
+    assert call["args"][6:] == ["search", "made up topic", "-Top", "8", "-Backend", settings.websearch.backend, "-Json"]
     assert call["cwd"] == script.parent
     assert call["timeout"] == settings.websearch.search_seconds
 
@@ -466,3 +466,13 @@ def test_the_library_build_keeps_only_holistic_sites(settings, models, script):
     assert record["posts"][0]["topic"] == "insulin resistance" and record["saved"] == 1
     searched = [c["args"] for c in services.web.engine.runner.calls if c["args"][6] == "search"]
     assert searched[0][7] == "insulin resistance"  # only the topic's words go out
+
+
+def test_provider_keys_go_in_the_environment_not_the_arguments(settings, script):
+    runner = FakeRunner(RunResult(0, "[]", ""))
+    web = WebSearch(settings.websearch.model_copy(update={"script": script}), runner,
+                    keys=lambda: {"brave": "made-up-brave", "tavily": "made-up-tavily"})  # fmt: skip
+    web.search("made up")
+    call = runner.calls[0]
+    assert call["env"]["BRAVE_API_KEY"] == "made-up-brave" and call["env"]["TAVILY_API_KEY"] == "made-up-tavily"
+    assert "made-up" not in " ".join(call["args"])

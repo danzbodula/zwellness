@@ -466,7 +466,10 @@ class Library:
 
         # The subject first, then her books ahead of other shelves and site articles, then the framing words.
         # A stable sort keeps each source's own order between equal scores.
-        passages.sort(key=lambda p: (-about_topic(p), -bucket(p.subject), -shelf_rank(p), -bucket(p.match)))
+        low_value = re.compile("|".join(self.config.low_value_titles), re.IGNORECASE) if self.config.low_value_titles else None
+        passages.sort(
+            key=lambda p: (bool(low_value and low_value.search(p.title)), -about_topic(p), -bucket(p.subject), -shelf_rank(p), -bucket(p.match))
+        )
         return passages[: self.config.top_k + 2], covered
 
     def _search(self, question: str) -> list[Passage]:

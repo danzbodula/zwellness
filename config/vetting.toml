@@ -1,0 +1,15 @@
+# How a statement earns its rating (ARCHITECTURE.md, D32). The model never sets a rating; these rules do.
+
+# OFF until real answers pass an audit (D32). Turning this on rates every cited chat answer and shows the rating.
+enabled = false
+
+cross_vetted_sources = 3    # independent sources needed for "Cross-vetted"
+cross_vetted_reliable = 2   # how many of those must be from sources the provider marks reliable
+corroborated_sources = 2    # independent sources needed for "Corroborated"
+book_level = "reliable"     # her reference books
+
+passages_per_statement = 5  # different sources checked, one at a time, for each statement
+max_statements = 10         # statements checked per answer, doses first; the rest show as not vetted
+passage_chars = 1500        # how much of each passage the check reads
+min_word_share = 0.4        # a passage holding less of the statement's words is marked unrelated without a model call
+duplicate_overlap = 0.6     # share of the shorter passage found in the longer one that counts as copied text

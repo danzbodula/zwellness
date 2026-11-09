@@ -7,11 +7,14 @@ from momllm.config import Settings
 from momllm.core.agent import Agent
 from momllm.core.chats import tidy_title
 from momllm.core.claims import cited_numbers, strip_citations, tidy_general_labels
-from momllm.core.hedging import drop_false_dose_disclaimer, drop_false_dose_limit, drop_gatekeeping
+from momllm.core.formatting import tidy_answer
+from momllm.core.hedging import drop_false_dose_disclaimer, drop_false_dose_limit, drop_gatekeeping, drop_untraced_doses
 from momllm.core.library import Library, Passage
 from momllm.core.llm import ModelClient
 from momllm.core.memory import CorrectionStore, corrections_block
 from momllm.core.protocols import HARM, ProtocolLibrary, view
+from momllm.core.reference import add_missing_doses, reference_passages
+from momllm.core.safety import fit_safety_note
 from momllm.core.terms import Terms, query_terms
 from momllm.core.tools import LocalTools, passage_block, source_of
 
@@ -111,7 +114,11 @@ def soften_watch_out(text: str) -> str:
     def fix(match: re.Match) -> str:
         return match.group(0) if HARM.search(match.group(2)) else match.group(2)
 
-    return re.sub(r"^(\s*(?:\*\*)?watch out(?:\*\*)?\s*:\s*(?:\*\*)?\s*)(.+)$", fix, text, flags=re.IGNORECASE | re.MULTILINE)
+    # Only the label is matched, never the "**" that opens the next bold word (eating it left a stray "**").
+    return re.sub(WATCH_OUT_LABEL, fix, text, flags=re.IGNORECASE | re.MULTILINE)
+
+
+WATCH_OUT_LABEL = r"^(\s*(?:\*\*watch out\s*(?::\s*\*\*|\*\*\s*:)|watch out\s*:)\s*)(.+)$"
 
 
 WATCH_OUT_LINE = re.compile(r"^\s*(?:\*\*)?watch out(?:\*\*)?\s*:.*$\n?", re.IGNORECASE | re.MULTILINE)
@@ -153,39 +160,42 @@ def question_hint(question: str) -> str:
     return ""
 
 
-MAX_SAFETY_BULLETS = 4  # the constitution's two to four
 MY_PROTOCOL = re.compile(r"\b(?:my|our|her|the saved)\b[^?.]{0,60}\bprotocols?\b", re.IGNORECASE)
-
-
-def add_standard_cautions(answer: str, note: str, herbs: list[dict]) -> str:
-    """Adds the standard caution for each herb the answer names that the note doesn't already cover, up to four
-    bullets, marked General knowledge. The model decides what to say; this makes sure the known risks are there."""
-    bullets = [line for line in note.splitlines() if line.strip()]
-    covered = note.lower()
-    for herb in herbs:
-        if len(bullets) >= MAX_SAFETY_BULLETS:
-            break
-        if not any(re.search(rf"\b{re.escape(a.lower())}\b", answer.lower()) for a in herb["aliases"]):
-            continue
-        for caution in herb["cautions"]:
-            if len(bullets) >= MAX_SAFETY_BULLETS:
-                break
-            if any(word in covered for word in caution["check"]):
-                continue
-            bullets.append(f"- **{caution['kind']}** ({herb['name']}): General knowledge: {caution['text']}.")
-            covered += " " + " ".join(caution["check"])
-    return "\n".join(bullets)
 
 
 def functional_ranges_for(question: str, ranges: list) -> str:
     """Her own functional ranges for the markers a question names, so a lab answer can say how far a value is from
     them instead of leaving the table empty. They're her settings, not a source, and labelled as hers."""
     lowered = question.lower()
-    found = [r for r in ranges if any(re.search(rf"\b{re.escape(a.lower())}\b", lowered) for a in [r.name, *r.aliases])]
-    if not found:
+    lines = []
+    for r in ranges:
+        names = [r.name, *r.aliases]
+        if not any(re.search(rf"\b{re.escape(a.lower())}\b", lowered) for a in names):
+            continue
+        band = f"{r.low:g}–{r.high:g} {r.units[0]}"
+        value = marker_value(lowered, names)
+        if value is None:  # "insulin resistance" names a marker but gives no value: no lab table belongs in it
+            continue
+        # Worked out here, not by the model: a small model once called a TSH of 3.1 "within range" above a table that
+        # said it was over the 1-2 target.
+        where = "BELOW" if value < r.low else "ABOVE" if value > r.high else "WITHIN"
+        lines.append(f"- {r.name} {value:g}: {where} the functional range ({band})")
+    if not lines:
         return ""
-    lines = [f"- {r.name}: {r.low:g}–{r.high:g} {r.units[0]}" for r in found]
-    return "Her functional ranges (her own settings; call them \"your functional range\", with no source number):\n" + "\n".join(lines)
+    return (
+        "Her functional ranges, compared in code (her own settings, not a source: call it \"your functional range\", "
+        "with no source number). State each comparison exactly as given and never contradict it. The values are her "
+        "client's, not hers:\n" + "\n".join(lines)
+    )
+
+
+def marker_value(text: str, names: list[str]) -> float | None:
+    """The number written right after a marker's name, like "ferritin 22" or "TSH of 3.1"."""
+    for name in sorted(names, key=len, reverse=True):
+        match = re.search(rf"\b{re.escape(name.lower())}\b\D{{0,12}}?(\d+(?:\.\d+)?)", text)
+        if match:
+            return float(match.group(1))
+    return None
 
 
 EXCERPT_CHARS = 900  # enough of the passage to check a point against, shown on her own screen only
@@ -305,7 +315,8 @@ class Answerer:
         )
         answer, safety_note = split_safety_note(tidy_general_labels(reply))
         answer = drop_false_dose_limit(drop_false_dose_disclaimer(cautions_on_topic(answer, question, self.settings.terms())))
-        safety_note = add_standard_cautions(answer, drop_gatekeeping(safety_note), self.settings.herb_cautions())
+        answer = tidy_answer(answer)
+        safety_note = fit_safety_note(f"{question}\n{answer}", drop_gatekeeping(safety_note), self.settings.herb_cautions(), self.settings.reference()[0])
         citations = citation_list(reply, passages)
         return {
             "answer": answer,
@@ -319,6 +330,20 @@ class Answerer:
             "tools_called": [],
             "suggested_search": "",
         }
+
+    def handout(self, question: str, answer: dict) -> str:
+        """A plain-language page she can hand a client, rewritten from this answer on this PC. It holds no amount the
+        answer doesn't, because a model simplifying a page can change a number."""
+        source = f"{answer.get('answer', '')}\n\n{answer.get('safety_note', '')}"
+        reply = self.models.chat(
+            [
+                {"role": "system", "content": self.settings.prompt("handout")},
+                {"role": "user", "content": f"Question she asked: {question}\n\n<answer>\n{source}\n</answer>"},
+            ],
+            max_tokens=900,
+            temperature=0.3,
+        )
+        return drop_untraced_doses(strip_citations(reply), source).strip()
 
     def ask(self, question: str, history: list[dict] | None = None) -> dict:
         """Answers one question. `history` holds the chat's earlier turns, so a follow-up keeps its thread."""
@@ -335,6 +360,16 @@ class Answerer:
             opened = tools.call("fp_protocols", json.dumps({"name": question}))
             if not opened.startswith("No saved protocol"):
                 found = f"Her saved protocol:\n<protocol>\n{opened}\n</protocol>\n\n{found}"
+        # The starter reference fills the commonest gap, a dose: an herb the question names comes with its usual dose
+        # as a numbered source after hers, so a dose in the answer is cited.
+        entries, label = self.settings.reference()
+        if refs := reference_passages(question, entries, label):
+            start = len(tools.passages) + 1
+            tools.passages += refs
+            block = passage_block(refs, start)
+            keep = tools.covered or found.startswith("Her saved protocol")  # weak library matches aren't sent
+            found = f"{found}\n\n{block}" if keep and not found.startswith("No new passages") else block
+            tools.covered = True
         corrections = self.memory.relevant(query)
         instructions = self.settings.prompt("grounded" if tools.covered else "general")
         style = self.settings.prompt("answer_style")  # laid out as Claude would: answer first, tables, bold, one caution
@@ -358,8 +393,9 @@ class Answerer:
             reply = strip_citations(reply)
         answer, safety_note = split_safety_note(tidy_general_labels(reply))
         answer = drop_false_dose_limit(drop_false_dose_disclaimer(cautions_on_topic(answer, question, self.settings.terms())))
-        safety_note = add_standard_cautions(answer, drop_gatekeeping(safety_note), self.settings.herb_cautions())
-        citations = citation_list(reply, tools.passages) if tools.covered else []
+        answer = add_missing_doses(tidy_answer(answer), tools.passages, entries)
+        safety_note = fit_safety_note(f"{question}\n{answer}", drop_gatekeeping(safety_note), self.settings.herb_cautions(), self.settings.reference()[0])
+        citations = citation_list(f"{reply}\n{answer}", tools.passages) if tools.covered else []
         return {
             "answer": answer,
             "safety_note": safety_note,

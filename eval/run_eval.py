@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from momllm.config import load_settings
+from momllm.core.reference import reference_passages
 from momllm.core.services import build_services
 from momllm.evaluation import score_answer, score_interpretation, score_lab, totals
 
@@ -72,6 +73,9 @@ def main() -> None:
             result = services.answerer.ask(q["text"])
             seconds = time.time() - start
             passages, _ = services.library.search(q["text"])
+            # The answer numbers the starter reference's entries after the library's, so the check has to see them too.
+            entries, label = settings.reference()
+            passages = passages + reference_passages(q["text"], entries, label)
             checks = score_answer(q, result, passages)
             rows.append({"id": q["id"], "kind": q["kind"], "checks": checks, "seconds": seconds})
             with (out / "answers.jsonl").open("a", encoding="utf-8") as f:

@@ -12,6 +12,9 @@ from momllm.config import Settings
 from momllm.core.errors import NotAllowed
 
 CATEGORIES = ("holistic", "research", "conventional", "contested")
+RELIABLE = "reliable"
+GENERAL = "general"
+LEVELS = (RELIABLE, GENERAL)
 DEFAULT_LEAN = 7
 UNKNOWN_WEIGHT = 0.2
 RESEARCH_WEIGHT = 0.6
@@ -22,6 +25,7 @@ class Prefs(BaseModel):
     blocked: list[str] = Field(default_factory=list)
     allowed: list[str] = Field(default_factory=list)  # overrides a blocked category for one name
     unknown_sites: bool = False
+    levels: dict[str, str] = Field(default_factory=dict)  # the provider's own reliability level for a site
 
 
 def weight(category: str, lean: int) -> float:
@@ -87,6 +91,53 @@ class SiteDirectory:
         prefs = self.prefs()
         prefs.unknown_sites = on
         return self.save(prefs)
+
+    def _domain(self, host: str) -> str | None:
+        """The directory's name for a host, with or without www and for its subdomains."""
+        host = host.lower()
+        for domain in self.sites:
+            bare = domain.removeprefix("www.")
+            if host in {domain, bare} or host.endswith(f".{bare}"):
+                return domain
+        return None
+
+    def level_of(self, host: str, prefs: Prefs | None = None) -> str:
+        """How far the provider relies on a site. Their setting wins over the starter level in the directory."""
+        prefs = prefs or self.prefs()
+        domain = self._domain(host)
+        if domain is None:
+            return GENERAL
+        return prefs.levels.get(domain) or self.sites[domain].get("level", GENERAL)
+
+    def set_level(self, domain: str, level: str) -> Prefs:
+        if domain not in self.sites:
+            raise NotAllowed(f"There's no site called {domain}.")
+        if self.sites[domain]["category"] == "contested":
+            raise NotAllowed("Contested sites never count as support, so they don't have a level.")
+        if level not in LEVELS:
+            raise NotAllowed("A site is either reliable or general.")
+        prefs = self.prefs()
+        prefs.levels[domain] = level
+        return self.save(prefs)
+
+    def is_blocked(self, host: str, prefs: Prefs | None = None) -> bool:
+        """The provider's own block. Unlike site_weight, the holistic knob plays no part."""
+        prefs = prefs or self.prefs()
+        domain = self._domain(host) or host.lower()
+        if domain in prefs.allowed:
+            return False
+        return domain in prefs.blocked or self.category_of(host) in prefs.blocked
+
+    def source_key(self, url: str) -> str:
+        """Pages sharing a key are one source: a site, or several sites under one owner. Each paper in a research
+        database is its own source."""
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+        domain = self._domain(host)
+        if domain is None:
+            return host.removeprefix("www.")
+        site = self.sites[domain]
+        return f"{host}{parts.path}" if site.get("database") else site.get("family", domain)
 
     def category_of(self, host: str) -> str:
         host = host.lower()
@@ -169,6 +220,8 @@ class SiteDirectory:
                     "label": site["name"],
                     "category": site["category"],
                     "searchable": bool(site.get("search")),
+                    "level": None if site["category"] == "contested" else self.level_of(domain, prefs),
+                    "level_set": domain in prefs.levels,
                     "weight": round(self.site_weight(domain, prefs), 2),
                 }
                 for domain, site in self.sites.items()

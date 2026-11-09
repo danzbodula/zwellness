@@ -133,15 +133,20 @@ top_k = 6
 candidates = 30
 # A question is covered when a passage holds this share of its words, weighted by how rare each word is.
 coverage_min_share = 0.5
+low_value_titles = ["agenda", "annual conference", "podcast", "episode", "garden", "in pots"]
 query_instruction = "Given a question about holistic health, retrieve passages from reference books that answer it"
 
 # The developer's web-search engine (rule 6's exception). The app runs it as a separate process for each call and
 # reads its JSON. It's given only what she types on the Web research page, or a web address she saves.
 [websearch]
-script = "C:/Users/danzb/OneDrive/Documents/deepseek-harness/default-workspace/qwen-websearch.ps1"
-# Which search backend the app asks for: auto, bing, ddg, brave, tavily or searxng. DDG is the default because
-# Bing's RSS returned only dictionary pages for several multi-word health questions.
-backend = "ddg"
+# A copy in runtime\, which both Windows accounts can read; her account can't read the developer's OneDrive.
+# update.cmd refreshes it from the developer's working copy whenever that one is newer.
+script = "C:/MomLLM/runtime/websearch/qwen-websearch.ps1"
+# Which search backends the app asks, in order: brave, tavily, ddg, bing, searxng or auto. Chosen 8 November 2026 from
+# a bake-off of 12 practitioner queries: Brave 83% on topic in 1.6 s, Tavily 84% in 2.2 s, DuckDuckGo failed all 12
+# (25 s each, it refuses the engine), Bing RSS 33% on topic. Both keys are hers, in secrets\search-keys.toml.
+backend = "brave"
+fallbacks = ["tavily"]
 search_seconds = 60
 fetch_seconds = 60
 ask_seconds = { quick = 90, standard = 240, deep = 420 }
@@ -154,6 +159,7 @@ shelve_chars = 4000       # how much of a page the model reads to choose its she
 # A chat question answered with Search mode: it plans searches, reads pages, and asks the writer for a direct
 # answer. A second round runs only when the first didn't settle it; after that it says no definitive answer.
 chat_rounds = 2
+chat_seconds = 90
 chat_queries = 3
 chat_pages = 4
 chat_page_chars = 5000

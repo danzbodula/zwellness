@@ -18,6 +18,8 @@
         var t = localStorage.getItem("momllm-theme");
         if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
         if (localStorage.getItem("momllm-text") === "large") document.documentElement.dataset.text = "large";
+        var s = Number(localStorage.getItem("momllm-text-scale"));
+        if ([110, 120, 130, 145, 160].indexOf(s) >= 0) document.documentElement.style.setProperty("--text-scale", String(s / 100));
       } catch (e) {}
     </script>
   </head>

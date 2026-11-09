@@ -135,7 +135,7 @@ function BuildLibrary() {
           <button className="btn btn-filled" disabled={!topics.length || !!crawlId} onClick={start}>Build the library</button>
         </div>
       </div>
-      <p className="group-foot">For each topic, it searches the web and saves up to {plan.data?.per_topic ?? 3} articles, only from the holistic sites in your site list. Your topic list is in config\library_topics.toml on the PC.</p>
+      <p className="group-foot">For each topic, it searches the web and saves up to {plan.data?.per_topic ?? 3} articles, only from the holistic sites in your site list.</p>
       <ErrorText error={error || plan.error} />
       {crawlId && <CrawlCard key={crawlId} id={crawlId} />}
     </section>

@@ -12,6 +12,7 @@ import { ChatsPage, SidebarRecents } from "./screens/Chats";
 import { NoteReview, Notes } from "./screens/Notes";
 import { LabDetail, Labs } from "./screens/Labs";
 import { ProtocolPage, Protocols } from "./screens/Protocols";
+import { Doses } from "./screens/Doses";
 import { Library, LIBRARY_PATHS } from "./screens/Library";
 import { Research } from "./screens/Research";
 import { WebResearch } from "./screens/WebResearch";
@@ -87,7 +88,7 @@ function Shell({ status }: { status: Status }) {
   return (
     <div className="shell">
       <nav className="sidebar" aria-label="Z Wellness">
-        <div className="brand"><img src="./leaf.svg" alt="" width={30} height={30} /><span>Z Wellness</span></div>
+        <Link className="brand" to="/" title="Back to your chat"><img src="./leaf.svg" alt="" width={30} height={30} /><span>Z Wellness</span></Link>
         <ul>
           {all.map((s) => (
             <li key={s.to} className={s.to === "/" ? "nav-ask" : undefined}>
@@ -123,6 +124,7 @@ function Shell({ status }: { status: Status }) {
           <Route path="reviews" element={<Reviews />} />
           <Route path="sources" element={<Sources />} />
           <Route path="memory" element={<Memory />} />
+          <Route path="doses" element={<Doses />} />
           <Route path="clients" element={<Clients />} />
           <Route path="clients/:name" element={<ClientPage />} />
           <Route path="books" element={<Books />} />

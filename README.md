@@ -138,6 +138,8 @@ To put changes live, double-click `update.cmd` (or run `update -Commit "what cha
 
 It stays in the browser, with no wrapper. On her Mac, Safari's **File, Add to Dock** gives it its own window and icon.
 
+Each answer has **Copy**, **Print**, **Client handout** (a plain-language page written on this PC, holding only amounts the answer gave) and **Save as draft protocol** (a flagged draft that joins the library only if she keeps it). **Stop** ends a Search answer while it runs. **Library, Dose lookup** finds an herb, formula or condition in `config\reference.toml` at once, with its cautions.
+
 ## Using it from her Mac
 
 The AI stays on this PC. The Mac reaches it through an SSH tunnel, on the home network only.

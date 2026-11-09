@@ -22,7 +22,8 @@ from momllm.config import Settings
 from momllm.core.errors import AppError
 from momllm.core.hedging import asks_for_dose, drop_gatekeeping, mentions_dose
 from momllm.core.llm import ModelClient
-from momllm.core.research.websearch import WebSearch, WebSearchError
+from momllm.core.research.gate import DATE, EMAIL, PATIENT_WORDS, UNIT_VALUE
+from momllm.core.research.websearch import Cancelled, WebSearch, WebSearchError
 from momllm.core.sites import SiteDirectory
 from momllm.core.terms import Terms
 
@@ -95,12 +96,18 @@ class WebAnswerer:
         self.models = models
         self.site_index = site_index  # the downloaded holistic articles, searched on this PC first
         self.local_search = local_search  # her shelves and site articles, searched before any query leaves
+        self._stopping = False
+
+    def stop(self) -> None:
+        """Her Stop button: the answer ends at its next step. A page being written finishes its sentence first."""
+        self._stopping = True
 
     def answer(self, question: str, step: Callable[[str], None] | None = None) -> WebFinding:
         question = " ".join(question.split())
         if not question:
             raise AppError("Type a question to search for.")
         cfg = self.settings.websearch
+        self._stopping = False
         started = time.monotonic()
         asked: list[str] = []
         sources = self._from_her_sources(question)
@@ -118,11 +125,16 @@ class WebAnswerer:
                 return self._done(finding, sources, asked, started)
 
         queries = self._plan(question, cfg.chat_queries)
+        if not queries:  # every query held a personal detail, so nothing is sent
+            finding = self._no_web(finding, NOTHING_SAFE_ANSWER, NOTHING_SAFE_MISSING)
+            return self._done(finding, sources, asked, started)
         for round_no in range(1, cfg.chat_rounds + 1):
             asked += queries
             self._step(step, f"Searching the web ({round_no} of {cfg.chat_rounds})")
             try:
                 results = self._search(queries)
+            except Cancelled:
+                raise
             except WebSearchError as e:
                 if not finding.answer:
                     raise
@@ -157,7 +169,7 @@ class WebAnswerer:
             if self._settled(question, finding):
                 finding.settled = True
                 break
-            if round_no < cfg.chat_rounds:
+            if round_no < cfg.chat_rounds and time.monotonic() - started < cfg.chat_seconds:
                 self._step(step, "Looking for what is still missing")
                 queries = self._refine(question, finding, asked, cfg.chat_queries)
                 if not queries:
@@ -232,7 +244,8 @@ class WebAnswerer:
             {"role": "user", "content": f"Question: {question}"},
         ]
         raw = self.models.chat(messages, max_tokens=250, temperature=0.2, schema=QUESTION_SCHEMA, role="writer")
-        return _queries(raw, count) or [question]
+        # The question itself goes out only if planning failed and it passes the same check as any query.
+        return outbound(_queries(raw, count * 3))[:count] or outbound([question])
 
     def _refine(self, question: str, finding: WebFinding, tried: list[str], count: int) -> list[str]:
         missing = finding.missing or "a direct answer to the question"
@@ -245,7 +258,7 @@ class WebAnswerer:
             },
         ]
         raw = self.models.chat(messages, max_tokens=250, temperature=0.2, schema=QUESTION_SCHEMA, role="writer")
-        return _queries(raw, count)
+        return outbound(_queries(raw, count * 3))[:count]
 
     def _write(self, question: str, sources: list[WebSource]) -> WebFinding:
         context = self._context(sources)
@@ -344,12 +357,21 @@ class WebAnswerer:
             if longest and longest not in held and len(held) < 2:
                 continue
             host = (urlsplit(result.url or "").hostname or "").lower()
-            if self.sites.site_weight(host, prefs) <= 0:
-                continue
             category = self.sites.category_of(host)
+            # An unlisted site is read in Search mode, after every listed one and marked "Unrated website" (the
+            # developer's decision, 8 November 2026: most good holistic results come from practitioners not in her
+            # directory). A site or category she blocked is still never read.
+            unlisted_ok = category == "unknown" and not self._blocked(host, prefs)
+            if self.sites.site_weight(host, prefs) <= 0 and not unlisted_ok:
+                continue
             ranked.append((order.get(category, 9), index, result))
         ranked.sort(key=lambda item: (item[0], item[1]))
         return [result for _, _, result in ranked]
+
+    @staticmethod
+    def _blocked(host: str, prefs) -> bool:
+        bare = host.removeprefix("www.")
+        return "unknown" in prefs.blocked or any(b in (host, bare) or b.removeprefix("www.") == bare for b in prefs.blocked)
 
     def _read(self, results: list, sources: list[WebSource], seen: set[str], round_no: int) -> None:
         taken = 0
@@ -400,8 +422,9 @@ class WebAnswerer:
             return True
         return finding.verdict == "partial" and mentions_dose(finding.answer)
 
-    @staticmethod
-    def _step(step: Callable[[str], None] | None, text: str) -> None:
+    def _step(self, step: Callable[[str], None] | None, text: str) -> None:
+        if self._stopping:
+            raise Cancelled("Stopped.")
         if step:
             step(text)
 
@@ -454,6 +477,26 @@ def _filled(prompt: str, count: int) -> str:
 
 def _url_key(url: str) -> str:
     return urlsplit(url)._replace(fragment="").geturl().rstrip("/").lower()
+
+
+# Every Search-mode query is checked before it leaves: a chat question can mention a client, and the model that
+# plans the queries can copy a name, an age or a lab value into one. A query with any of these is dropped, never sent.
+AGE = re.compile(r"\b\d{1,3}\s*(?:-|\s)?(?:y/?o|yrs?|years?)(?:\s*old)?\b|\baged?\s+\d{1,3}\b", re.IGNORECASE)
+TITLE = re.compile(r"\b(?:mrs?|ms|miss|mx|dr)\.?\s+[A-Z][a-z]+", re.IGNORECASE)
+PERSONAL = [EMAIL, DATE, UNIT_VALUE, PATIENT_WORDS, AGE, TITLE]
+NOTHING_SAFE_ANSWER = (
+    "Nothing was searched: your question has a detail that can't leave this computer (a name, an age, a date or a "
+    "measured value). Ask it again without that detail, or turn Search off to use your own sources."
+)
+NOTHING_SAFE_MISSING = "Every search would have sent a personal detail, so none was sent."
+
+
+def outbound(queries: list[str]) -> list[str]:
+    """The queries that hold no personal detail. The rest are dropped, and only their count is logged."""
+    safe = [q for q in queries if not any(p.search(q) for p in PERSONAL)]
+    if len(safe) < len(queries):
+        log.warning("Web chat: %d search(es) held a personal detail and weren't sent", len(queries) - len(safe))
+    return safe
 
 
 def _queries(raw: str, count: int) -> list[str]:

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, BookOpen, Globe, PanelLeft, Plus, ShieldAlert, ThumbsDown } from "lucide-react";
-import { api, message, post, put, type Answer, type Chat, type ChatTurn, type Citation, type Correction, type Proposal, type ProtocolSummary, type Status } from "../api";
-import { Banner, CitedPlace, ErrorText, EvidenceTag, Field, Passage, Segmented, Sheet, Working } from "../ui/kit";
+import { ArrowUp, BookOpen, BookmarkPlus, Copy, FileText, Globe, PanelLeft, Plus, Printer, ShieldAlert, Square, ThumbsDown } from "lucide-react";
+import { api, message, post, put, type Answer, type Chat, type ChatTurn, type ChatWaiting, type Citation, type Correction, type Proposal, type ProtocolSummary, type Status } from "../api";
+import { Banner, CitedPlace, ErrorText, EvidenceTag, Field, Passage, Segmented, Sheet, Toast, Working } from "../ui/kit";
 import { Markdown } from "../ui/Markdown";
+import { plainText, usePrint } from "../ui/Print";
 import { greeting } from "../ui/greeting";
 import { ChatMenu, RecentsSheet, useChats } from "./Chats";
+import { VettingCard } from "../ui/Vetting";
 import { CrawlCard, SaveResult } from "./WebResearch";
 
 // Z Wellness opens on a conversation, as Z Studio does: a greeting with what's changed and what she might do next,
@@ -95,7 +97,7 @@ function Composer({ onSend, busy, autoFocus, placeholder = "Ask in any tradition
         <Segmented label="Where the answer comes from" options={MODES} value={mode} onChange={onMode} />
         <span className={mode === "web" ? "composer-hint web" : "composer-hint"}>
           {mode === "web"
-            ? <><Globe size={14} aria-hidden />Your sources first; only this question can go out</>
+            ? <><Globe size={14} aria-hidden />Your sources first, then the web. Leave out names and lab values</>
             : <><BookOpen size={14} aria-hidden />Your books and saved pages</>}
         </span>
       </div>
@@ -135,6 +137,10 @@ export function Home({ status }: { status: Status }) {
   const [recents, setRecents] = useState(false);
   const progress = useWebProgress(pending?.mode === "web");
   const fresh = (location.state as { fresh?: boolean } | null)?.fresh;
+
+  // A chat still thinking comes first: the logo and Ask both bring her back to it.
+  const active = chats.data?.find((c) => c.working);
+  if (!fresh && !pending && active) return <Navigate to={`/chat/${active.id}`} replace />;
 
   // Coming back within the hour carries on the last chat; after an hour of quiet it's a new one.
   const last = chats.data?.[0];
@@ -198,16 +204,23 @@ export function ChatPage() {
   const { id = "" } = useParams();
   const nav = useNavigate();
   const queries = useQueryClient();
-  const chat = useQuery({ queryKey: ["chat", id], queryFn: () => api<Chat>(`/chats/${id}`) });
+  // The answer is written on the PC whether or not this page is open, so the page only has to look.
+  const chat = useQuery({
+    queryKey: ["chat", id], queryFn: () => api<Chat>(`/chats/${id}`),
+    refetchInterval: (query) => (query.state.data?.working || query.state.data?.checking ? 2000 : false),
+  });
   const [mode, setMode] = useState<Mode>("sources");
   const [pending, setPending] = useState<{ question: string; since: number; mode: Mode } | null>(null);
   const [error, setError] = useState("");
   const [recents, setRecents] = useState(false);
-  const progress = useWebProgress(pending?.mode === "web");
+  const waiting = chat.data?.pending ?? [];
+  const working = chat.data?.working ?? false;
+  const progress = useWebProgress(pending?.mode === "web" || waiting.some((w) => w.state === "working" && w.mode === "web"));
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => { setMode("sources"); }, [id]);  // another chat starts on her own sources again
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [id, chat.data?.turns.length, pending]);
+  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [id, chat.data?.turns.length, waiting.length, pending]);
+  useEffect(() => { queries.invalidateQueries({ queryKey: ["chats"] }); }, [id, working, queries]);  // Recents' name and dot
 
   const ask = async (question: string, override?: Mode) => {
     const chosen = override ?? mode;
@@ -219,10 +232,15 @@ export function ChatPage() {
     } catch (e) { setError(message(e)); }
     setPending(null);
   };
+  const retry = async () => {
+    setError("");
+    try { queries.setQueryData(["chat", id], await post<Chat>(`/chats/${id}/retry`)); }
+    catch (e) { setError(message(e)); }
+  };
   const newChat = () => nav("/", { state: { fresh: true } });
 
   if (chat.isPending) return <div className="chat-page"><div className="chat-col"><Working label="Opening the chat" /></div></div>;
-  if (chat.isError || !chat.data) return <div className="page"><ErrorText error={chat.error} /><Link to="/" state={{ fresh: true }}>Start a new chat</Link></div>;
+  if (!chat.data) return <div className="page"><ErrorText error={chat.error} /><Link to="/" state={{ fresh: true }}>Start a new chat</Link></div>;
   const c = chat.data;
 
   return (
@@ -235,6 +253,7 @@ export function ChatPage() {
       </header>
       <div className="chat-col chat-turns">
         {c.turns.map((t) => <TurnView key={t.id} turn={t} chatId={id} onSearchWeb={() => ask(t.question, "web")} />)}
+        {waiting.map((w) => <WaitingTurn key={w.id} waiting={w} progress={progress} onRetry={retry} />)}
         {pending && (
           <div className="turn">
             <div className="bubble-q">{pending.question}</div>
@@ -244,8 +263,30 @@ export function ChatPage() {
         <ErrorText error={error} />
         <div ref={end} className="chat-end" />
       </div>
-      <div className="chat-compose"><div className="chat-col"><Composer onSend={ask} busy={!!pending} placeholder="Ask a follow-up" mode={mode} onMode={setMode} /></div></div>
+      <div className="chat-compose"><div className="chat-col"><Composer onSend={ask} busy={!!pending || working} placeholder="Ask a follow-up" mode={mode} onMode={setMode} /></div></div>
       {recents && <RecentsSheet onClose={() => setRecents(false)} />}
+    </div>
+  );
+}
+
+/** A question without its answer yet: still being written, or stopped, with a way to try again. */
+function WaitingTurn({ waiting, progress, onRetry }: { waiting: ChatWaiting; progress: string; onRetry: () => void }) {
+  return (
+    <div className="turn">
+      <div className="bubble-q">{waiting.question}</div>
+      {waiting.state === "working"
+        ? (
+          <div className="working-row">
+            <Working label={waiting.mode === "web" && progress ? progress : workingLabel(waiting.question, waiting.mode)} since={new Date(waiting.created_at).getTime()} />
+            {waiting.mode === "web" && <button className="btn btn-plain btn-small" onClick={() => { post("/web/cancel").catch(() => undefined); }}><Square size={14} aria-hidden /> Stop</button>}
+          </div>
+        )
+        : (
+          <div className="chat-stopped">
+            <p>{waiting.state === "interrupted" ? "This answer stopped when the app restarted." : waiting.error || "That didn't work."}</p>
+            <button className="btn btn-tinted btn-small" onClick={onRetry}>Try again</button>
+          </div>
+        )}
     </div>
   );
 }
@@ -277,7 +318,24 @@ function TurnView({ turn, chatId, onSearchWeb }: { turn: ChatTurn; chatId: strin
   const [expanding, setExpanding] = useState(false);
   const [expandSince, setExpandSince] = useState<number>();
   const [expandError, setExpandError] = useState("");
+  const [handout, setHandout] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [note, setNote] = useState("");
+  const [actionError, setActionError] = useState("");
+  const printer = usePrint();
   const answer: Answer = turn.answer;
+  const fullText = answer.safety_note ? `${answer.answer}\n\n**Safety and evidence**\n${answer.safety_note}` : answer.answer;
+
+  const copy = async () => {
+    setActionError("");
+    try { await navigator.clipboard.writeText(plainText(fullText)); setNote("Copied"); }
+    catch { setActionError("Your browser wouldn't copy that. Select the text and copy it instead."); }
+  };
+  const saveDraft = async () => {
+    setActionError("");
+    try { setDraft((await post<ProtocolSummary>(`/chats/${chatId}/turns/${turn.id}/draft`)).name); }
+    catch (e) { setActionError(message(e)); }
+  };
 
   const expand = async () => {
     setExpanding(true); setExpandError(""); setExpandSince(Date.now());
@@ -343,8 +401,9 @@ function TurnView({ turn, chatId, onSearchWeb }: { turn: ChatTurn; chatId: strin
                 <ul>{answer.web.queries.map((q) => <li key={q}>{q}</li>)}</ul>
               </details>
             )
-            : <p className="footnote muted">Answered from your sources; no search was sent.</p>
+            : <p className="footnote muted">{answer.citations.length > 0 && answer.citations.every((c) => c.evidence.startsWith("Starter reference")) ? "Answered from your dose reference; no search was sent." : "Answered from your sources; no search was sent."}</p>
         )}
+        {answer.vetting && <VettingCard vetting={answer.vetting} chatId={chatId} turnId={turn.id} />}
         {answer.citations.length > 0 && (
           <section className="sources">
             <h3>Sources</h3>
@@ -372,11 +431,52 @@ function TurnView({ turn, chatId, onSearchWeb }: { turn: ChatTurn; chatId: strin
           {!answer.covered && answer.mode !== "web" && onSearchWeb && (
             <button className="btn btn-tinted" onClick={onSearchWeb}><Globe size={16} aria-hidden /> Search wider for this</button>
           )}
-          {!answer.web_save && !answer.crawl_id && !answer.web_error && <button className="btn btn-plain" onClick={() => setCorrecting(true)}><ThumbsDown size={16} aria-hidden /> Something's wrong</button>}
+          {!answer.web_save && !answer.crawl_id && !answer.web_error && (
+            <>
+              <button className="btn btn-plain" onClick={copy}><Copy size={16} aria-hidden /> Copy</button>
+              <button className="btn btn-plain" onClick={() => printer.print(fullText)}><Printer size={16} aria-hidden /> Print</button>
+              <button className="btn btn-plain" onClick={() => setHandout(true)}><FileText size={16} aria-hidden /> Client handout</button>
+              <button className="btn btn-plain" onClick={saveDraft} disabled={!!draft}><BookmarkPlus size={16} aria-hidden /> Save as draft protocol</button>
+              <button className="btn btn-plain" onClick={() => setCorrecting(true)}><ThumbsDown size={16} aria-hidden /> Something's wrong</button>
+            </>
+          )}
         </div>
+        {draft && <p className="footnote muted">Saved as a draft. <Link to={`/protocols/${draft}`}>Read it</Link>; it joins your library only if you keep it.</p>}
+        <ErrorText error={actionError} />
       </article>
+      {printer.sheet}
+      {note && <Toast onDone={() => setNote("")}>{note}</Toast>}
+      {handout && <HandoutSheet chatId={chatId} turn={turn} onClose={() => setHandout(false)} />}
       {correcting && <CorrectSheet topic={turn.question} onClose={() => setCorrecting(false)} />}
     </div>
+  );
+}
+
+/** A page her client can take home: written once on this PC, kept with the answer, printed from here. */
+function HandoutSheet({ chatId, turn, onClose }: { chatId: string; turn: ChatTurn; onClose: () => void }) {
+  const queries = useQueryClient();
+  const [text, setText] = useState(turn.answer.handout ?? "");
+  const [since] = useState(Date.now());
+  const [error, setError] = useState("");
+  const printer = usePrint();
+  const started = useRef(false);
+  useEffect(() => {
+    if (text || started.current) return;
+    started.current = true;
+    post<Chat>(`/chats/${chatId}/turns/${turn.id}/handout`)
+      .then((chat) => {
+        queries.setQueryData(["chat", chatId], chat);
+        setText(chat.turns.find((t) => t.id === turn.id)?.answer.handout ?? "");
+      })
+      .catch((e) => setError(message(e)));
+  }, [chatId, turn.id, text, queries]);
+  return (
+    <Sheet title="Client handout" onClose={onClose} wide cancelLabel="Close"
+      action={text ? <button className="btn btn-plain strong" onClick={() => printer.print(text)}>Print</button> : undefined}>
+      {text ? <Markdown text={text} /> : !error && <Working label="Writing it in plain language" since={since} />}
+      <ErrorText error={error} />
+      {printer.sheet}
+    </Sheet>
   );
 }
 

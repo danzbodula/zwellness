@@ -26,7 +26,7 @@ class FakeModels:
             "first_reader": Reading("Takes sertraline 50 mg daily", [("Takes", 0.99), (" sertraline", 0.3)]),
             "second_reader": Reading("Takes sertraline 500 mg daily"),
         }
-        self.reply = "A reply [1].\n\n**Safety and evidence**\nA short note."
+        self.reply = "A reply [1].\n\n**Safety and evidence**\n- **Interaction**: a made-up caution about warfarin."
         self.chats: list[list[dict]] = []
         self.tool_lists: list[list[dict]] = []
         self.roles: list[str] = []

@@ -214,13 +214,28 @@ def test_a_blocked_site_is_never_read(settings, models):
     assert result.sources[0].category == "conventional"
 
 
-def test_a_site_outside_her_settings_is_not_read(settings, models):
+def test_an_unlisted_site_is_read_after_listed_ones(settings, models):
+    """The developer's decision, 8 November 2026: most good holistic results are practitioners not in her list."""
+    engine = FakeEngine({
+        "https://unlisted.example/made-up": "Magnesium glycinate 200-400 mg in the evening. " * 20,
+        "https://chriskresser.com/made-up": "Magnesium glycinate 300 mg at night. " * 20,
+    })  # fmt: skip
+    engine.results = {"a question": [hit("https://unlisted.example/made-up", "An unlisted magnesium page"),
+                                     hit("https://chriskresser.com/made-up", "A listed magnesium page")]}  # fmt: skip
+    models.web_queries = [["a question"]]
+    models.web_findings = [finding("definitive", "**300 mg** at night [1].")]
+    WebAnswerer(settings, engine, SiteDirectory(settings), models).answer("a made-up magnesium question")
+    assert engine.fetches == ["https://chriskresser.com/made-up", "https://unlisted.example/made-up"]
+
+
+def test_unlisted_sites_stay_out_when_she_blocks_them(settings, models):
+    sites = SiteDirectory(settings)
+    sites.block("unknown") if "unknown" in sites._names() else sites.save(sites.prefs().model_copy(update={"blocked": ["unknown"]}))
     engine = FakeEngine()
     engine.results = {"a question": [hit("https://unlisted.example/made-up", "An unlisted magnesium page")]}
     models.web_queries = [["a question"]]
-    result = WebAnswerer(settings, engine, SiteDirectory(settings), models).answer("a made-up magnesium question")
+    result = WebAnswerer(settings, engine, sites, models).answer("a made-up magnesium question")
     assert engine.fetches == []
-    assert "settings don't use" in result.answer
     assert result.verdict == "none"
 
 
@@ -322,7 +337,9 @@ def test_a_web_chat_stores_its_mode_sources_and_title(settings, models, engine):
     client = TestClient(create_app(settings, services))
     headers = {"Authorization": f"Bearer {ensure_secret(settings.api_token_path)}"}
 
-    chat = client.post("/chats", json={"question": "What is the dosage of ivermectin for COVID?", "mode": "web"}, headers=headers).json()
+    started = client.post("/chats", json={"question": "What is the dosage of ivermectin for COVID?", "mode": "web"}, headers=headers).json()
+    services.jobs.wait_until_idle()
+    chat = client.get(f"/chats/{started['id']}", headers=headers).json()
     answer = chat["turns"][0]["answer"]
     assert chat["title"] == "Ivermectin dosing"
     assert answer["mode"] == "web"
@@ -348,8 +365,10 @@ def test_a_web_follow_up_never_sees_the_earlier_turn(settings, models, engine):
     client = TestClient(create_app(settings, services))
     headers = {"Authorization": f"Bearer {ensure_secret(settings.api_token_path)}"}
     first = client.post("/chats", json={"question": "A first question about magnesium"}, headers=headers).json()
+    services.jobs.wait_until_idle()
     models.chats.clear()
     client.post(f"/chats/{first['id']}/ask", json={"question": "A second question about zinc", "mode": "web"}, headers=headers)
+    services.jobs.wait_until_idle()
     sent = "\n".join(str(m.get("content", "")) for call in models.chats for m in call)
     assert "A first question about magnesium" not in sent
     assert "A second question about zinc" in sent
@@ -383,3 +402,26 @@ def test_a_fenced_json_finding_is_read(settings, models, engine):
     raw = "```json\n" + json.dumps(finding("definitive", "**0.2 mg/kg** [1].")) + "\n```"
     result = _finding(raw)
     assert result.verdict == "definitive" and result.title == "A made-up chat"
+
+
+def test_a_query_with_a_personal_detail_is_never_sent(settings, models, engine):
+    """A chat can mention a client, and the planner can copy a name, an age or a lab value into a query."""
+    models.web_queries = [[
+        "Mrs Jones ferritin iron dose", "iron dose for a 54 year old", "ferritin 12 ng/mL iron dose", "iron dosage low ferritin",
+    ]]  # fmt: skip
+    models.web_findings = [finding("definitive", "**18 mg** a day [1].")]
+    answerer(settings, models, engine).answer("Mrs Jones, 54, ferritin 12 ng/mL: what iron dose?")
+    assert engine.searches == ["iron dosage low ferritin"]
+
+
+def test_nothing_is_searched_when_every_query_is_personal(settings, models, engine):
+    models.web_queries = [["Mrs Jones iron dose"]]
+    result = answerer(settings, models, engine).answer("Mrs Jones, 54: what iron dose?")
+    assert engine.searches == []
+    assert result.verdict == "none" and "Nothing was searched" in result.answer
+
+
+def test_a_failed_plan_never_sends_a_personal_question(settings, models, engine):
+    models.web_queries = [[]]  # the planner returned nothing usable
+    answerer(settings, models, engine).answer("What iron dose for my client, ferritin 12 ng/mL?")
+    assert engine.searches == []

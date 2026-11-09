@@ -48,7 +48,8 @@ svg { flex: none; }
   padding: var(--space-5) var(--space-3); display: flex; flex-direction: column; gap: var(--space-4); overflow-y: auto;
 }
 .sidebar ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.brand { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-3) var(--space-2); }
+.brand { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-3) var(--space-2); color: var(--label); text-decoration: none; }
+.brand:hover { text-decoration: none; }
 .brand span { font: 700 var(--text-title3) / var(--lh-title3) var(--font-display); letter-spacing: -0.01em; }
 .nav-item {
   display: flex; align-items: center; gap: var(--space-3); min-height: var(--hit); padding: 0 var(--space-3);
@@ -220,6 +221,25 @@ textarea.input { resize: vertical; line-height: var(--lh-body); }
 .side-chat[aria-current="page"] .side-chat-open { font-weight: 600; }
 .side-chat-open { flex: 1; min-width: 0; padding: 7px var(--space-3); color: var(--label); text-decoration: none; font-size: var(--text-subhead); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side-chat-open:hover { text-decoration: none; }
+.side-chat-working { flex: none; width: 8px; height: 8px; margin-right: var(--space-3); border-radius: 50%; background: var(--accent); }
+.side-chat:hover .side-chat-working, .side-chat:focus-within .side-chat-working { display: none; }
+.chat-stopped { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); color: var(--label-2); }
+.chat-stopped p { margin: 0; }
+.vetting { max-width: 720px; border-top: 1px solid var(--separator); padding-top: var(--space-3); }
+.vet-summary { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; font-weight: 500; cursor: pointer; list-style: none; }
+.vet-summary::-webkit-details-marker { display: none; }
+.vet-icon { color: var(--tint); flex: none; }
+.vet-summary .chev { margin-left: auto; color: var(--label-3); transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+.vetting[open] .chev { transform: rotate(90deg); }
+.vet-list { list-style: none; margin: 0; padding: 0; }
+.vet-row { padding: var(--space-3) 0; border-top: 1px solid var(--separator); }
+.vet-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.vet-text { margin: var(--space-2) 0; }
+.vet-sources { list-style: none; margin: 0; padding: 0; font-size: var(--text-subhead); }
+.vet-sources li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); padding: 2px 0; }
+.vet-source-name { min-width: 0; color: var(--label-2); }
+.vet-verdict { color: var(--label-2); }
+.vet-quote { flex: 1 1 100%; color: var(--label-2); font-size: var(--text-footnote); line-height: var(--lh-footnote); }
 .side-chat .menu-quiet { width: 32px; height: 32px; opacity: 0; }
 .side-chat:hover .menu-quiet, .side-chat:focus-within .menu-quiet, .side-chat .menu-quiet[aria-expanded="true"] { opacity: 1; }
 .side-chat-all { padding: 7px var(--space-3); font-size: var(--text-subhead); color: var(--tint); text-decoration: none; border-radius: var(--radius-control); }
@@ -697,12 +717,20 @@ details.disclosure[open] > summary .chev { transform: rotate(90deg); }
 /* ---- Larger text (Settings): every rem-based size grows by about a fifth, body 17 -> 20 pt ---- */
 /* Medium on purpose: big enough to read without glasses at arm's length, small enough that a phone line still holds a
    sentence and a laptop screen still shows a whole answer. The reading columns widen a little to keep line length. */
-html[data-text="large"] { font-size: 118.75%; }
-html[data-text="large"] .page { max-width: 980px; }
-html[data-text="large"] .page-wide { max-width: 1320px; }
-html[data-text="large"] .chat-col { max-width: 860px; }
-html[data-text="large"] .protocol { max-width: 1060px; }
-html[data-text="large"] .glance ul, html[data-text="large"] .lab-reading { max-width: 860px; }
+/* --text-scale is the step chosen with + and - in Settings (1.1 to 1.6, 1.2 by default). Reading columns widen with it,
+   up to the window, so a line holds about the same number of words at every step. */
+html[data-text="large"] { font-size: calc(100% * var(--text-scale, 1.2)); }
+html[data-text="large"] .page { max-width: min(100%, calc(820px * var(--text-scale, 1.2))); }
+html[data-text="large"] .page-wide { max-width: min(100%, calc(1110px * var(--text-scale, 1.2))); }
+html[data-text="large"] .chat-col { max-width: min(100%, calc(720px * var(--text-scale, 1.2))); }
+html[data-text="large"] .protocol { max-width: min(100%, calc(890px * var(--text-scale, 1.2))); }
+html[data-text="large"] .glance ul, html[data-text="large"] .lab-reading { max-width: calc(720px * var(--text-scale, 1.2)); }
+
+/* Settings: the + and - beside "How much larger" */
+.stepper { display: inline-flex; align-items: center; gap: var(--space-1); }
+.stepper-value { min-width: 3.5rem; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stepper-btn { background: var(--fill-3); }
+.stepper-btn:disabled { opacity: 0.4; cursor: default; }
 
 /* ---- The cited passage, one tap away ---- */
 .passage { margin-top: var(--space-1); }
@@ -791,3 +819,58 @@ html[data-text="large"] .glance ul, html[data-text="large"] .lab-reading { max-w
 .review-summary-head { display: flex; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .review-runs { margin-bottom: var(--space-3); }
 @media (max-width: 900px) { .review-pair { grid-template-columns: 1fr; } }
+/* Long words wrap inside a cell instead of pushing past the card; a column never shrinks below a readable width,
+   and a table wider than the column scrolls inside its own card. */
+.md-table th, .md-table td { overflow-wrap: anywhere; }
+.md-table td { min-width: 9rem; }
+/* Larger text: the sidebar grows with the text (up to a third of the window), so chat titles and the footnote stay
+   readable instead of shrinking to a few letters or clipping at the bottom. */
+html[data-text="large"] .shell { grid-template-columns: min(calc(248px * var(--text-scale, 1.2)), 34vw) minmax(0, 1fr); }
+html[data-text="large"] .sidebar { overflow-y: auto; }
+
+/* Citation runs: one compact run per point, kept with its punctuation so nothing wraps onto a line by itself */
+.cite-run { white-space: nowrap; }
+.md .src-mark { min-width: 1.35em; height: 1.35em; font-size: 0.72em; line-height: 1.35em; padding: 0 0.35em; }
+
+/* ---- Layout fixes from the design critic, 8 November 2026 ---- */
+/* Tables: words break only between letters when there's no other way, never mid-word in a roomy column; the row
+   label column keeps a readable width. */
+.md-table th, .md-table td { overflow-wrap: break-word; word-break: normal; hyphens: auto; }
+.md-table tbody th { min-width: 8em; }
+.ptable th, .ptable td { overflow-wrap: break-word; word-break: normal; hyphens: auto; }
+.ptable td:last-child { padding-right: var(--space-4); }
+.figure { font-variant-numeric: tabular-nums; }
+/* One width per answer: tables and cautions span the answer column; only running prose is capped for line length. */
+.answer .md { max-width: none; }
+.answer .md > p, .answer .md > ul, .answer .md > ol { max-width: 72ch; }
+.summary-list { max-width: none; }
+.lab-reading { max-width: none; }
+.lab-reading p, .lab-reading li { max-width: 72ch; }
+/* The one boxed caution: a quiet amber tint with an amber icon, not a peach slab. */
+.md-warn { background: color-mix(in srgb, var(--status-attention) 9%, var(--bg-grouped-2)); border: 1px solid color-mix(in srgb, var(--status-attention) 28%, var(--card-border)); }
+/* Review answers: the two answers stacked, so their tables have the full width. */
+.review-pair { grid-template-columns: minmax(0, 1fr); }
+/* Fields and buttons on one row share a height at every text size. */
+.ask-bar { align-items: stretch; }
+.ask-bar .input, .ask-bar .btn { min-height: 2.75rem; }
+/* Larger text: icons and controls grow with the text instead of staying phone-sized beside it. */
+html[data-text="large"] svg.lucide { zoom: var(--text-scale, 1.2); }
+html[data-text="large"] .btn, html[data-text="large"] .input { min-height: 2.75rem; }
+html[data-text="large"] .icon-btn { min-width: 2.75rem; min-height: 2.75rem; }
+
+/* Printing one answer or handout: only that page, in ink on paper */
+.print-sheet { display: none; }
+.working-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+@media print {
+  body.printing > #root, body.printing > .scrim { display: none !important; }
+  body.printing > .print-sheet { display: block; color: var(--label); }
+}
+
+.dose-search { width: 100%; }
+.dose-list { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-4); }
+.dose-card { background: var(--bg-grouped-2); border: 1px solid var(--card-border); border-radius: 10px; padding: var(--space-4); }
+.dose-card h2 { font-family: var(--font-display); font-size: var(--text-headline); font-weight: 600; margin: 0 0 var(--space-1); }
+.dose-card p { margin: 0; }
+.dose-card ul { margin: var(--space-3) 0 0; padding: 0; list-style: none; color: var(--label-2); font-size: var(--text-subhead); }
+.dose-card li + li { margin-top: var(--space-1); }
+.dose-card li strong { color: var(--label); font-weight: 500; }

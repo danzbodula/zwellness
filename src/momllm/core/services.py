@@ -24,6 +24,7 @@ from momllm.core.research.web import WebDesk
 from momllm.core.research.websearch import ModelEndpoint, WebSearch
 from momllm.core.site_index import SiteIndex
 from momllm.core.sites import SiteDirectory
+from momllm.core.vetting import Vetter
 
 CLIENT_NOTES_CHARS = 3000  # a client's notes in a lab reading, to keep prompts near 8K tokens
 
@@ -54,6 +55,7 @@ class Services:
     chats: ChatStore
     web: WebDesk
     reviews: ReviewStore
+    vetter: Vetter
 
     # ---- Clients: the name or initials she gives notes and labs, kept only in their records ----
 
@@ -169,12 +171,13 @@ def build_services(
     crawler = SiteCrawler(settings, client, site_index)
     chats = ChatStore(settings.chats_path)
     web = WebDesk(
-        settings, web_engine or WebSearch(settings.websearch), client.sites, library, models,
+        settings, web_engine or WebSearch(settings.websearch, keys=client.search_keys), client.sites, library, models,
         *_engine_model(models), jobs=jobs, site_index=site_index,
     )  # fmt: skip
     return Services(
         settings, models, store, jobs, pipeline, library, protocols, memory, answerer, labs, desk, builder,
         site_index, crawler, chats, web, ReviewStore(settings.data_root / "index" / "reviews"),
+        Vetter(settings, models, library, client.sites),
     )  # fmt: skip
 
 

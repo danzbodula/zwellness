@@ -27,7 +27,12 @@ FALSE_NO_DOSE = re.compile(
 GATEKEEPING = re.compile(
     r"\b(?:requires?|requiring|needs?|needing)\s+(?:a\s+)?(?:physician'?s?\s+)?prescription\b"
     r"|\bphysician[- ]prescribed\b"
-    r"|\b(?:consult|see|talk to|check with)\s+(?:a|your)\s+(?:healthcare\s+)?(?:provider|doctor|physician|prescriber)\b",
+    r"|\b(?:consult(?:\s+with)?|see|talk to|speak (?:to|with)|check with)\s+(?:a|your|their|her|the)\s+"
+    r"(?:healthcare\s+)?(?:provider|doctor|physician|prescriber)\b"
+    # she is the professional: "only under professional guidance" tells her nothing
+    r"|\b(?:only\s+)?under\s+(?:the\s+)?(?:professional|medical|clinical|expert|practitioner'?s?)\s+(?:guidance|supervision|care)\b"
+    r"|\bunder\s+the\s+(?:guidance|supervision|care)\s+of\s+(?:a|an|your)\s+(?:qualified\s+|licensed\s+|trained\s+)?"
+    r"(?:healthcare\s+)?(?:professional|practitioner|provider|doctor|physician|herbalist)\b",
     re.IGNORECASE,
 )
 
@@ -47,6 +52,13 @@ def asks_for_dose(question: str) -> bool:
 
 def mentions_dose(text: str) -> bool:
     return bool(DOSE_NUMBER.search(text))
+
+
+def drop_untraced_doses(text: str, source: str) -> str:
+    """Removes any line holding an amount the source text doesn't hold."""
+    squash = lambda s: re.sub(r"\s+", "", s).lower()  # noqa: E731
+    known = squash(source)
+    return "\n".join(line for line in text.splitlines() if all(squash(m.group(0)) in known for m in DOSE_NUMBER.finditer(line)))
 
 
 def drop_false_dose_disclaimer(answer: str) -> str:

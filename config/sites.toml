@@ -3,6 +3,9 @@
 # search = "wordpress" means the site has a public search API we can use. Checked 7 November 2026.
 # Everything else is only labeled, for results from a web search engine.
 # She can block any site or category, and turn the holistic knob, without editing this file.
+# level (reliable or general) is a STARTER value for the cross-vetted rating (D32), PROVISIONAL until the current
+# provider sets it in the app. family marks sites under one owner, and database marks a site where each paper is
+# its own source. Contested sites have no level because they never count as support.
 
 [labels]
 holistic = "Holistic practitioner source"
@@ -16,86 +19,105 @@ unknown = "Unrated website"
 name = "Chris Kresser"
 category = "holistic"
 search = "wordpress"
+level = "reliable"
+family = "kresser"
 
 [sites."kresserinstitute.com"]
 name = "Kresser Institute"
 category = "holistic"
 search = "wordpress"
+level = "reliable"
+family = "kresser"
 
 [sites."theherbalacademy.com"]
 name = "Herbal Academy"
 category = "holistic"
 search = "wordpress"
+level = "reliable"
 
 [sites."ndnr.com"]
 name = "Naturopathic Doctor News and Review"
 category = "holistic"
 search = "wordpress"
+level = "reliable"
 
 [sites."restorativemedicine.org"]
 name = "Association for the Advancement of Restorative Medicine"
 category = "holistic"
 search = "wordpress"
+level = "reliable"
 
 [sites."americanherbalistsguild.com"]
 name = "American Herbalists Guild"
 category = "holistic"
 search = "wordpress"
+level = "reliable"
 
 [sites."commonwealthherbs.com"]
 name = "Commonwealth Holistic Herbalism"
 category = "holistic"
 search = "wordpress"
+level = "reliable"
 
 [sites."chestnutherbs.com"]
 name = "Chestnut School of Herbal Medicine"
 category = "holistic"
 search = "wordpress"
+level = "reliable"
 
 [sites."aanmc.org"]
 name = "Association of Accredited Naturopathic Medical Colleges"
 category = "holistic"
 search = "wordpress"
+level = "reliable"
 
 [sites."www.lymedisease.org"]
 name = "LymeDisease.org"
 category = "holistic"
 search = "wordpress"
+level = "general"
 
 [sites."drjockers.com"]
 name = "Dr. Jockers"
 category = "holistic"
 search = "wordpress"
+level = "general"
 
 [sites."holisticprimarycare.net"]
 name = "Holistic Primary Care"
 category = "holistic"
 search = "wordpress"
+level = "reliable"
 
 [sites."integrativepractitioner.com"]
 name = "Integrative Practitioner"
 category = "holistic"
 search = "wordpress"
+level = "reliable"
 
 [sites."ayurveda.com"]
 name = "The Ayurvedic Institute"
 category = "holistic"
 search = "wordpress"
+level = "reliable"
 
 [sites."jackkruse.com"]
 name = "Jack Kruse"
 category = "holistic"
 search = "wordpress"
+level = "general"
 
 [sites."wellnessmama.com"]
 name = "Wellness Mama"
 category = "holistic"
 search = "wordpress"
+level = "general"
 
 [sites."nourishingtraditions.com"]
 name = "Nourishing Traditions"
 category = "holistic"
 search = "wordpress"
+level = "general"
 
 [sites."westonaprice.org"]
 name = "Weston A. Price Foundation"
@@ -103,166 +125,213 @@ category = "holistic"
 search = "wordpress"
 
 # Holistic sites without a usable search API, or that refuse automated access. Labeled only.
+level = "general"
 [sites."herbalgram.org"]
 name = "American Botanical Council"
 category = "holistic"
+level = "reliable"
 
 [sites."naturopathic.org"]
 name = "American Association of Naturopathic Physicians"
 category = "holistic"
+level = "reliable"
 
 [sites."ifm.org"]
 name = "Institute for Functional Medicine"
 category = "holistic"
+level = "reliable"
 
 [sites."townsendletter.com"]
 name = "Townsend Letter"
 category = "holistic"
+level = "reliable"
 
 [sites."ahna.org"]
 name = "American Holistic Nurses Association"
 category = "holistic"
+level = "reliable"
 
 [sites."banyanbotanicals.com"]
 name = "Banyan Botanicals"
 category = "holistic"
+level = "general"
 
 [sites."mountainroseherbs.com"]
 name = "Mountain Rose Herbs"
 category = "holistic"
+level = "general"
 
 [sites."learningherbs.com"]
 name = "LearningHerbs"
 category = "holistic"
+level = "general"
 
 [sites."rosalee.com"]
 name = "Rosalee de la Forêt"
 category = "holistic"
+level = "reliable"
 
 [sites."drhyman.com"]
 name = "Dr. Mark Hyman"
 category = "holistic"
+level = "general"
 
 [sites."mindbodygreen.com"]
 name = "mindbodygreen"
 category = "holistic"
+level = "general"
 
 [sites."meandqi.com"]
 name = "Me and Qi"
 category = "holistic"
+level = "general"
 
 [sites."sacredlotus.com"]
 name = "Sacred Lotus"
 category = "holistic"
+level = "reliable"
 
 [sites."americandragon.com"]
 name = "American Dragon"
 category = "holistic"
+level = "reliable"
 
 [sites."ilads.org"]
 name = "ILADS"
 category = "holistic"
+level = "reliable"
 
 [sites."survivingmold.com"]
 name = "Surviving Mold"
 category = "holistic"
 
 # Research and government sources.
+level = "general"
 [sites."pubmed.ncbi.nlm.nih.gov"]
 name = "PubMed"
 category = "research"
+level = "reliable"
+database = true
 
 [sites."www.ncbi.nlm.nih.gov"]
 name = "NCBI"
 category = "research"
+level = "reliable"
+database = true
 
 [sites."europepmc.org"]
 name = "Europe PMC"
 category = "research"
+level = "reliable"
+database = true
 
 [sites."clinicaltrials.gov"]
 name = "ClinicalTrials.gov"
 category = "research"
+level = "reliable"
+database = true
 
 [sites."ods.od.nih.gov"]
 name = "NIH Office of Dietary Supplements"
 category = "research"
+level = "reliable"
 
 [sites."www.nccih.nih.gov"]
 name = "NCCIH"
 category = "research"
+level = "reliable"
 
 [sites."medlineplus.gov"]
 name = "MedlinePlus"
 category = "research"
+level = "reliable"
 
 [sites."www.mskcc.org"]
 name = "Memorial Sloan Kettering, About Herbs"
 category = "research"
+level = "reliable"
 
 [sites."www.cochrane.org"]
 name = "Cochrane"
 category = "research"
+level = "reliable"
+family = "cochrane"
 
 [sites."www.cochranelibrary.com"]
 name = "Cochrane Library"
 category = "research"
+level = "reliable"
+family = "cochrane"
+database = true
 
 [sites."examine.com"]
 name = "Examine"
 category = "research"
+level = "reliable"
 
 [sites."www.who.int"]
 name = "World Health Organization"
 category = "research"
 
 # Conventional medical sources.
+level = "reliable"
 [sites."en.wikipedia.org"]
 name = "Wikipedia"
 category = "conventional"
 search = "wikipedia"
+level = "general"
 
 [sites."www.mayoclinic.org"]
 name = "Mayo Clinic"
 category = "conventional"
+level = "reliable"
 
 [sites."my.clevelandclinic.org"]
 name = "Cleveland Clinic"
 category = "conventional"
+level = "reliable"
 
 [sites."www.webmd.com"]
 name = "WebMD"
 category = "conventional"
+level = "general"
 
 [sites."www.healthline.com"]
 name = "Healthline"
 category = "conventional"
+level = "general"
 
 [sites."www.verywellhealth.com"]
 name = "Verywell Health"
 category = "conventional"
+level = "general"
 
 [sites."www.drugs.com"]
 name = "Drugs.com"
 category = "conventional"
+level = "reliable"
 
 [sites."www.hopkinsmedicine.org"]
 name = "Johns Hopkins Medicine"
 category = "conventional"
+level = "reliable"
 
 [sites."www.health.harvard.edu"]
 name = "Harvard Health"
 category = "conventional"
+level = "reliable"
 
 [sites."www.tmsforacure.org"]
 name = "The Mast Cell Disease Society"
 category = "conventional"
+level = "general"
 
 [sites."www.mastcellaction.org"]
 name = "Mast Cell Action"
 category = "conventional"
 
 # Contested: widely criticized for health misinformation. Labeled everywhere they're cited.
+level = "general"
 [sites."greenmedinfo.com"]
 name = "GreenMedInfo"
 category = "contested"

@@ -1,0 +1,2 @@
+{"label": "first", "role": "chat", "at": "20261108-211150", "pairs": 30, "accuracy": 100.0, "supports_precision": 100.0, "supports_recall": 100.0, "contradicts_recall": 100.0, "seconds_per_check": 0.69, "false_supports": [], "misses": []}
+{"label": "quote-required", "role": "chat", "at": "20261108-212646", "pairs": 39, "accuracy": 97.4, "supports_precision": 92.9, "supports_recall": 100.0, "contradicts_recall": 100.0, "seconds_per_check": 1.12, "false_supports": ["trap-partial-claim"], "misses": ["trap-partial-claim: supports"]}

@@ -40,6 +40,23 @@ if (-not $SkipTests) {
     $env:MOMLLM_ENV = $Environment
 }
 
+Step "Web-search engine"
+# Her account runs the engine from runtime\websearch, which both accounts can read. The developer edits the working
+# copy in OneDrive; a newer one is copied over here. Nothing is copied back.
+$engineSource = "C:\Users\danzb\OneDrive\Documents\deepseek-harness\default-workspace"
+$engineTarget = "$root\runtime\websearch"
+if (Test-Path "$engineSource\qwen-websearch.ps1") {
+    New-Item -ItemType Directory -Force $engineTarget | Out-Null
+    foreach ($file in "qwen-websearch.ps1", "websearch.config.json") {
+        $from = Get-Item "$engineSource\$file" -ErrorAction SilentlyContinue
+        $to = Get-Item "$engineTarget\$file" -ErrorAction SilentlyContinue
+        if ($from -and (-not $to -or $from.LastWriteTime -gt $to.LastWriteTime)) {
+            Copy-Item $from.FullName $engineTarget -Force
+            Write-Host "Updated $file"
+        }
+    }
+} else { Write-Host "No working copy found; keeping the one in runtime\websearch." }
+
 Step "Building the app"
 Push-Location "$root\ui"
 npm run build --silent

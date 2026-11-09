@@ -8,7 +8,10 @@ import { EmptyState, ErrorText, Field, MenuButton, PageHead, Sheet, Working } fr
 // Her conversations, kept as Claude keeps chats (z-wellness-design §6): the home page opens on a new chat, and the
 // past ones are Recents, in the sidebar on a desktop and in a sheet on a phone, each named from its first question.
 
-export const useChats = () => useQuery({ queryKey: ["chats"], queryFn: () => api<ChatSummary[]>("/chats") });
+export const useChats = () => useQuery({
+  queryKey: ["chats"], queryFn: () => api<ChatSummary[]>("/chats"),
+  refetchInterval: (query) => (query.state.data?.some((c) => c.working) ? 3000 : false),  // a chat finishing elsewhere
+});
 
 export function ago(iso: string): string {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
@@ -82,6 +85,7 @@ export function SidebarRecents() {
       {chats.slice(0, 6).map((c) => (
         <div key={c.id} className="side-chat" aria-current={c.id === id ? "page" : undefined}>
           <Link className="side-chat-open" to={`/chat/${c.id}`}>{c.title}</Link>
+          {c.working && <span className="side-chat-working" role="img" aria-label="Still thinking" title="Still thinking" />}
           <ChatMenu chat={c} onDeleted={() => { if (c.id === id) nav("/", { state: { fresh: true } }); }} />
         </div>
       ))}

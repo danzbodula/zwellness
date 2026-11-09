@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 
 from momllm.config import Settings
 from momllm.core.errors import AppError, NotAllowed, NotFound
+from momllm.core.formatting import tidy_answer
 from momllm.core.hedging import (
     drop_false_dose_disclaimer,
     drop_false_dose_limit,
@@ -30,6 +31,8 @@ from momllm.core.hedging import (
 from momllm.core.jobs import JobQueue, Priority
 from momllm.core.library import Library
 from momllm.core.llm import ModelClient
+from momllm.core.reference import reference_passages
+from momllm.core.safety import fit_safety_note
 from momllm.core.research.web_answer import WebAnswerer, WebFinding
 from momllm.core.research.websearch import (
     BlogPost,
@@ -99,7 +102,7 @@ class WebDesk:
         self._endpoint = endpoint  # loads the writer model and says where the engine reaches it
         self._release = release  # unloads it afterwards, so it doesn't starve the rest of the PC
         self.site_index = site_index  # the downloaded holistic sites, to top up a topic's articles
-        self.answerer = WebAnswerer(settings, engine, sites, models, site_index, library.search)  # Search mode
+        self.answerer = WebAnswerer(settings, engine, sites, models, site_index, self._her_sources)  # Search mode
         self.crawls = CrawlLog(settings.data_root / "index" / "web-crawls")
         self._crawl_lock = threading.Lock()
         self._active: str | None = None
@@ -334,6 +337,16 @@ class WebDesk:
         result["sources"] = [self._labeled(s) for s in result["sources"]]
         return result
 
+    def _her_sources(self, question: str) -> tuple[list, bool]:
+        """Search mode's first step, on this PC: the starter reference's entry for any herb the question names (its
+        usual dose, so a dose question can be settled without a search), then her shelves."""
+        entries, label = self.settings.reference()
+        refs = reference_passages(question, entries, label, by_condition=False)
+        passages, covered = self.library.search(question)
+        if not refs:
+            return passages, covered
+        return refs + (passages if covered else []), True
+
     def answer_for_chat(self, question: str) -> dict:
         """Search mode in a chat: answers from her sources first, then plans searches and reads pages, in at most
         the configured rounds. It is given one question and never the chat's history or corrections."""
@@ -382,6 +395,10 @@ class WebDesk:
         ]
         if finding.settled or (finding.verdict == "definitive" and finding.sources):
             notice = ""
+        elif "general knowledge" in finding.answer.lower():
+            # The pages fell short, so the answer says what a practitioner would; the banner says so without
+            # rejecting the answer under it.
+            notice = f"No page settled this, so parts are general knowledge. {finding.missing}".strip()[:400]
         elif finding.sources:
             missing = finding.missing or "The pages don't settle it."
             notice = f"No definitive answer found. {missing}"[:400]
@@ -390,16 +407,15 @@ class WebDesk:
         answer = drop_gatekeeping_block(
             drop_false_dose_limit(drop_false_dose_disclaimer(finding.answer))
         ).strip()
+        answer = tidy_answer(answer)
         saved_sources = [
             {"number": s.number, "title": s.title, "url": s.url, "text": s.text}
             for s in cited
         ]
-        note = drop_gatekeeping(finding.safety_note)
-        if note:
-            # A caution about another supplement on the same page (alpha lipoic acid, in an ivermectin answer)
-            # is not hers to act on here.
-            terms = Terms(question, self.settings.terms())
-            note = "\n".join(line for line in note.splitlines() if not line.strip() or terms.subject_share(line) > 0)
+        # The note is about what the answer recommends: off-answer bullets go, and each herb the answer names gets its
+        # standard caution, so a Search answer never ends with an empty note while recommending three supplements.
+        note = fit_safety_note(f"{question}\n{answer}", drop_gatekeeping(finding.safety_note), self.settings.herb_cautions(),
+                               self.settings.reference()[0])  # fmt: skip
         return {
             "answer": answer or "I couldn't find a definitive answer to that.",
             "safety_note": note.strip(),
@@ -436,6 +452,7 @@ class WebDesk:
         return {"available": self.engine.available(), "running": self.engine.running, "progress": self.engine.progress}
 
     def cancel(self) -> dict:
+        self.answerer.stop()
         return {"cancelled": self.engine.cancel()}
 
     def _labeled(self, item: dict) -> dict:

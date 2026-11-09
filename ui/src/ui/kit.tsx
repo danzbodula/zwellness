@@ -243,7 +243,8 @@ export function when(iso: string | null | undefined): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
-  if (days <= 0) return `today, ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  // A non-breaking space keeps "12:20 PM" on one line at large text sizes.
+  if (days <= 0) return `today, ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ")}`;
   if (days === 1) return "yesterday";
   if (days < 7) return `${days} days ago`;
   return d.toLocaleDateString([], { month: "short", day: "numeric", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });

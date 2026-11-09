@@ -229,9 +229,12 @@ class ModelEndpoint:
 
 
 class WebSearch:
-    def __init__(self, settings: WebSearchSettings, runner: Runner | None = None) -> None:
+    def __init__(
+        self, settings: WebSearchSettings, runner: Runner | None = None, keys: Callable[[], dict] | None = None
+    ) -> None:
         self.settings = settings
         self.runner = runner or ProcessRunner()
+        self.keys = keys  # her search-provider keys, read fresh for each call from the file she keeps
         self._lock = threading.Lock()
         self.progress = ""  # the engine's latest progress line, for the app to show
         self.running = ""  # what the engine is doing now: search, fetch, ask or doctor
@@ -254,9 +257,10 @@ class WebSearch:
 
     def search(self, query: str, top: int = 8) -> list[SearchResult]:
         query = _required(query, "Type something to search for.")
-        # The configured backend first. If it fails or finds nothing, the engine's own auto order is a fallback;
-        # this matters because one backend can answer with unrelated pages that are not empty.
-        backends = list(dict.fromkeys([self.settings.backend, "auto"]))
+        # The configured backend first, then the configured fallbacks. With no fallbacks set, the engine's own auto
+        # order is the fallback. A failing backend costs time (DuckDuckGo took 25 s to fail each query), so a keyed
+        # provider list leaves auto out.
+        backends = list(dict.fromkeys([self.settings.backend, *(self.settings.fallbacks or ["auto"])]))
         last_error: WebSearchError | None = None
         for backend in backends:
             try:
@@ -331,6 +335,11 @@ class WebSearch:
         env = dict(os.environ)
         if self.settings.backend:
             env["SEARCH_BACKEND"] = self.settings.backend
+        # Her provider keys go in the environment, never the arguments, so they don't show in a process list.
+        keys = self.keys() if self.keys else {}
+        for name, variable in (("brave", "BRAVE_API_KEY"), ("tavily", "TAVILY_API_KEY")):
+            if keys.get(name):
+                env[variable] = keys[name]
         if endpoint:
             # The key goes in the environment, not the arguments, so it never shows in a process list.
             env |= {"QWEN_BASE_URL": endpoint.base_url, "QWEN_MODEL": endpoint.model, "QWEN_API_KEY": endpoint.key}
