@@ -70,6 +70,7 @@ class LibrarySettings(BaseModel):
     top_k: int
     candidates: int
     coverage_min_share: float
+    min_focus: float = 0.0  # a page holding less of the question's subject than this is left out
     low_value_titles: list[str] = []  # patterns for page titles ranked last: agendas, podcasts, gardening
     query_instruction: str
 
@@ -154,9 +155,10 @@ class WebSearchSettings(BaseModel):
     shelve_chars: int = 4000
     # A chat question searched on the web: bounded rounds, then it says plainly what it couldn't settle.
     chat_rounds: int = 2
-    chat_seconds: int = 90  # no further round starts after this long
+    chat_seconds: int = 75  # no further round starts after this long
     chat_queries: int = 3
     chat_pages: int = 4
+    chat_fetch_chars: int = 30000  # how much of a page is read before its best parts are picked
     chat_page_chars: int = 5000
     chat_context_chars: int = 20000
     chat_answer_tokens: int = 1400

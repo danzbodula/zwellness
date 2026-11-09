@@ -20,11 +20,18 @@ PREFIX_MIN = 5  # shorter words must match whole, or "sage" would match "dosage"
 # Words are weighed as if the library also held this many passages without them. In a small library, such as
 # one with only a single topic researched so far, the topic's own words would otherwise weigh almost nothing.
 BASELINE_PASSAGES = 1000
+SHORT_PASSAGE = 400  # in a passage this short, one mention is what it's about
+TITLED_FOCUS = 0.5  # a page whose title names one of the question's two key words counts as this much on subject
+
+
+VITAMIN = re.compile(r"\bvitamin\s+[a-z]\d{0,2}\b")
 
 
 def query_terms(question: str) -> list[str]:
-    seen: list[str] = []
-    for word in re.findall(r"\w+", question.lower()):
+    lowered = question.lower()
+    # "vitamin d3" is one thing: on its own, "vitamin" would match a page about B6.
+    seen: list[str] = list(dict.fromkeys(" ".join(m.group(0).split()) for m in VITAMIN.finditer(lowered)))
+    for word in re.findall(r"\w+", lowered):
         if len(word) > 2 and word not in STOP and word not in seen:
             seen.append(word)
     return seen
@@ -36,11 +43,15 @@ def stem(word: str) -> str:
 
 
 def _fts(form: str) -> str:
+    if " " in form:
+        return f'"{form}"'
     root = stem(form)
     return f'"{root}"*' if len(root) >= PREFIX_MIN else f'"{form}"'
 
 
 def _pattern(form: str) -> re.Pattern:
+    if " " in form:
+        return re.compile(rf"\b{re.escape(form)}\b")
     root = stem(form)
     if len(root) >= PREFIX_MIN:
         return re.compile(rf"\b{re.escape(root)}")
@@ -83,6 +94,26 @@ class Terms:
         """
         subject = [w for w in self.words if w not in self.config.framing]
         return self._held(text, subject or self.words)
+
+    def subject_focus(self, heading: str, text: str) -> float:
+        """How much of the subject a passage is really about, from 0 to 1. A word counts only when it's in the title or
+        section, or said at least twice; one passing mention of magnesium doesn't make a page about magnesium."""
+        subject = [w for w in self.words if w not in self.config.framing] or self.words
+        total = sum(self.weights[w] for w in subject)
+        if not total:
+            return 1.0
+        heading, text = heading.lower(), text.lower()
+
+        def about(word: str) -> bool:
+            patterns = self._patterns[word]
+            mentions = sum(len(p.findall(text)) for p in patterns)
+            return any(p.search(heading) for p in patterns) or mentions >= 2 or (mentions == 1 and len(text) < SHORT_PASSAGE)
+
+        focus = sum(self.weights[w] for w in subject if about(w)) / total
+        # A question can name two things (ashwagandha, levothyroxine): a page titled with either is about the question.
+        key_words = sorted(subject, key=lambda w: -self.weights[w])[:2]
+        titled = any(p.search(heading) for w in key_words for p in self._patterns[w])
+        return max(focus, TITLED_FOCUS) if titled else focus
 
     def subject_matches(self, text: str) -> list[str]:
         """The subject words this text holds, so a caller can tell a page about "chronic" from a page about

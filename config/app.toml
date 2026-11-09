@@ -133,7 +133,8 @@ top_k = 6
 candidates = 30
 # A question is covered when a passage holds this share of its words, weighted by how rare each word is.
 coverage_min_share = 0.5
-low_value_titles = ["agenda", "annual conference", "podcast", "episode", "garden", "in pots"]
+min_focus = 0.4
+low_value_titles = ["sitemap", "agenda", "annual conference", "podcast", "episode", "garden", "in pots"]
 query_instruction = "Given a question about holistic health, retrieve passages from reference books that answer it"
 
 # The developer's web-search engine (rule 6's exception). The app runs it as a separate process for each call and
@@ -159,11 +160,12 @@ shelve_chars = 4000       # how much of a page the model reads to choose its she
 # A chat question answered with Search mode: it plans searches, reads pages, and asks the writer for a direct
 # answer. A second round runs only when the first didn't settle it; after that it says no definitive answer.
 chat_rounds = 2
-chat_seconds = 90
+chat_seconds = 75
 chat_queries = 3
 chat_pages = 4
-chat_page_chars = 5000
-chat_context_chars = 20000
+chat_fetch_chars = 30000       # read this much of a page, then keep its best parts
+chat_page_chars = 3500
+chat_context_chars = 24000
 chat_answer_tokens = 1400
 chat_expand_chars = 16000       # the "whole protocol" expansion: same sources, a longer answer
 chat_expand_tokens = 1800

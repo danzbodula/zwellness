@@ -44,7 +44,7 @@ def test_made_up_topic_is_not_covered_by_common_words(services):
     site(services, "Tonics in the herbal tradition", "Teachers in every tradition teach about the bitter tonic. " * 10,
          "https://chriskresser.com/tonics")
     passages, covered = services.library.search("What does the Velnarian tradition teach about glorbleaf tonic?")
-    assert passages and not covered
+    assert not covered
 
 
 def test_subject_outranks_framing_words(services):

@@ -80,6 +80,7 @@ class Passage:
     url: str = ""
     match: float = 0.0  # the share of the question's weighted words this passage holds
     subject: float = 0.0  # the same, counting only the question's subject words, not its framing words
+    focus: float = 1.0  # how much of the subject the passage is really about, not just mentions once
 
 
 def shelf_rank(passage: Passage) -> int:
@@ -450,6 +451,10 @@ class Library:
             passages += self.site_index.search(question, about=about)[0]
         if shelf in SHELVES:
             passages = [p for p in passages if p.shelf == shelf]
+        # A page that only mentions the subject in passing is left out. Her books are never filtered this way: an old
+        # herbal can give a plant one line. A protocol section's templated search is judged by its topic instead.
+        if about is None:
+            passages = [p for p in passages if p.shelf == "Books" or p.focus >= self.config.min_focus]
         # Coverage is decided over every candidate, so the order below can't change it.
         topic = Terms(about, self.settings.terms()) if about is not None else None
         if topic is None:
@@ -524,6 +529,7 @@ class Library:
                     url=row["url"],
                     match=terms.share(words),
                     subject=terms.subject_share(words),
+                    focus=terms.subject_focus(f"{row['title']} {row['section']}", row["text"]),
                 )
                 candidates.append((score, passage))
         # Most of the question's subject first, then her books ahead of her other shelves, then the rest of its

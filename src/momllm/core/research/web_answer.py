@@ -155,7 +155,7 @@ class WebAnswerer:
                 break
             self._step(step, f"Reading up to {cfg.chat_pages} pages")
             before = len(sources)
-            self._read(ranked, sources, seen, round_no)
+            self._read(ranked, sources, seen, round_no, question)
             if len(sources) == before:
                 finding = self._no_web(
                     finding,
@@ -169,11 +169,12 @@ class WebAnswerer:
             if self._settled(question, finding):
                 finding.settled = True
                 break
-            if round_no < cfg.chat_rounds and time.monotonic() - started < cfg.chat_seconds:
-                self._step(step, "Looking for what is still missing")
-                queries = self._refine(question, finding, asked, cfg.chat_queries)
-                if not queries:
-                    break
+            if round_no >= cfg.chat_rounds or time.monotonic() - started >= cfg.chat_seconds:
+                break
+            self._step(step, "Looking for what is still missing")
+            queries = self._refine(question, finding, asked, cfg.chat_queries)
+            if not queries:
+                break
 
         return self._done(finding, sources, asked, started)
 
@@ -313,11 +314,11 @@ class WebAnswerer:
         return _clean_text(_tidy_tables(raw.strip()))
 
     def _context(self, sources: list[WebSource]) -> str:
-        """Her downloaded holistic articles first, then the newest web round, so a second round's finds are never
-        cut off by the first's."""
+        """Her own sources first, then the web pages. Within each, pages that give amounts come first, so a dosing
+        table isn't cut off by a page of background."""
         blocks: list[str] = []
         used = 0
-        for source in sorted(sources, key=lambda s: (s.round != 0, -s.round, s.number)):
+        for source in sorted(sources, key=lambda s: (s.round != 0, not mentions_dose(s.text), -s.round, s.number)):
             title = source.title.replace('"', "'").replace("\n", " ")
             block = f'<source number="{source.number}" title="{title}">\nURL: {source.url}\n{source.text}\n</source>'
             if blocks and used + len(block) > self.settings.websearch.chat_context_chars:
@@ -373,10 +374,11 @@ class WebAnswerer:
         bare = host.removeprefix("www.")
         return "unknown" in prefs.blocked or any(b in (host, bare) or b.removeprefix("www.") == bare for b in prefs.blocked)
 
-    def _read(self, results: list, sources: list[WebSource], seen: set[str], round_no: int) -> None:
-        taken = 0
+    def _read(self, results: list, sources: list[WebSource], seen: set[str], round_no: int, question: str) -> None:
+        taken = tried = 0
+        cfg = self.settings.websearch
         for result in results:
-            if taken >= self.settings.websearch.chat_pages:
+            if taken >= cfg.chat_pages or tried >= cfg.chat_pages * 2:
                 break
             url = (result.url or "").strip()
             key = _url_key(url)
@@ -385,13 +387,14 @@ class WebAnswerer:
             seen.add(key)
             title = (result.title or "").strip() or url
             text = (result.snippet or "").strip()
+            tried += 1
             try:
-                page = self.engine.fetch(url, self.settings.websearch.chat_page_chars)
+                page = self.engine.fetch(url, cfg.chat_fetch_chars)
                 title = (page.title or "").strip() or title
                 text = (page.text or "").strip() or text
             except WebSearchError as e:
                 log.warning("Web chat: one page couldn't be read (%s)", type(e).__name__)
-            if not text:
+            if not text or NO_CONTENT.search(title):  # a site that turned the reader away is left alone
                 continue
             host = (urlsplit(url).hostname or "").lower()
             category = self.sites.category_of(host)
@@ -400,7 +403,7 @@ class WebAnswerer:
                     number=len(sources) + 1,
                     title=title[:300],
                     url=url,
-                    text=text[: self.settings.websearch.chat_page_chars],
+                    text=best_parts(text, question, cfg.chat_page_chars, self.settings),
                     site=self.sites.site_name(host),
                     category=category,
                     evidence=self.sites.labels.get(category, self.sites.labels["unknown"]),
@@ -427,6 +430,48 @@ class WebAnswerer:
             raise Cancelled("Stopped.")
         if step:
             step(text)
+
+
+NO_CONTENT = re.compile(
+    r"^\s*(?:just a moment|attention required|access denied|forbidden|page not found|404\b|not found\b|are you a robot"
+    r"|checking your browser|verify you are human|recaptcha)",
+    re.IGNORECASE,
+)
+PIECE_CHARS = 900
+
+
+def _pieces(text: str) -> list[str]:
+    """A page in paragraphs of a readable size. Some pages come back as one long line, so those are split by sentence."""
+    pieces: list[str] = []
+    for paragraph in re.split(r"\n\s*\n|\n", text):
+        paragraph = paragraph.strip()
+        while len(paragraph) > PIECE_CHARS:
+            cut = paragraph.rfind(". ", 0, PIECE_CHARS)
+            cut = cut + 1 if cut > 0 else PIECE_CHARS
+            pieces.append(paragraph[:cut].strip())
+            paragraph = paragraph[cut:].strip()
+        if paragraph:
+            pieces.append(paragraph)
+    return pieces
+
+
+def best_parts(text: str, question: str, limit: int, settings: Settings) -> str:
+    """The opening of a page and its most useful paragraphs, in page order. A dosing table is usually far below the
+    introduction, so the first few thousand characters of a page often hold no answer."""
+    if len(text) <= limit:
+        return text
+    pieces = _pieces(text)
+    terms = Terms(question, settings.terms())
+    score = [2.0 * terms.subject_share(p) + (2.0 if mentions_dose(p) else 0.0) for p in pieces]
+    chosen = {0}
+    used = len(pieces[0])
+    for i in sorted(range(1, len(pieces)), key=lambda n: (-score[n], n)):
+        if score[i] <= 0:
+            break
+        if used + len(pieces[i]) <= limit:
+            chosen.add(i)
+            used += len(pieces[i]) + 2
+    return "\n\n".join(pieces[i] for i in sorted(chosen))
 
 
 MOJIBAKE = {

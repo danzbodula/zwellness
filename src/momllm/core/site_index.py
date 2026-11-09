@@ -129,14 +129,15 @@ class SiteIndex:
         for row in rows:
             words = f"{row['title']} {row['text']}"
             share, subject = terms.share(words), terms.subject_share(words)
+            focus = terms.subject_focus(row["title"], row["text"])
             titled = bucket(topic.share(row["title"])) if topic and topic.words else 0.0
             # bm25 is negative, and lower is better, so a heavier site weight makes it more negative.
-            ranked.append((titled, subject, share, row["score"] * weights[row["site"]], row))
-        ranked.sort(key=lambda r: (-r[0], -bucket(r[1]), -bucket(r[2]), r[3]))
+            ranked.append((titled, focus, subject, share, row["score"] * weights[row["site"]], row))
+        ranked.sort(key=lambda r: (-r[0], -bucket(r[1]), -bucket(r[2]), -bucket(r[3]), r[4]))
 
         passages: list[Passage] = []
         per_page: dict[str, int] = {}
-        for _, subject, share, _, row in ranked:
+        for _, focus, subject, share, _, row in ranked:
             if per_page.get(row["url"], 0) >= PER_PAGE_LIMIT:
                 continue
             per_page[row["url"]] = per_page.get(row["url"], 0) + 1
@@ -153,6 +154,7 @@ class SiteIndex:
                     url=row["url"],
                     match=share,
                     subject=subject,
+                    focus=focus,
                 )
             )
             if len(passages) >= limit:

@@ -31,9 +31,9 @@ from momllm.core.hedging import (
 from momllm.core.jobs import JobQueue, Priority
 from momllm.core.library import Library
 from momllm.core.llm import ModelClient
-from momllm.core.reference import reference_passages
+from momllm.core.reference import add_missing_doses, reference_passages
 from momllm.core.safety import fit_safety_note
-from momllm.core.research.web_answer import WebAnswerer, WebFinding
+from momllm.core.research.web_answer import WebAnswerer, WebFinding, WebSource
 from momllm.core.research.websearch import (
     BlogPost,
     Cancelled,
@@ -377,8 +377,33 @@ class WebDesk:
             if self._release:
                 self._release()
 
+    def _with_usual_doses(self, finding: WebFinding) -> WebFinding:
+        """The pages named a treatment but not its amount: the reference's dose is added, cited, and the answer no
+        longer counts as missing it. Only for what the answer itself names, never a treatment the pages didn't raise."""
+        entries, label = self.settings.reference()
+        known = {s.title for s in finding.sources}
+        refs = [p for p in reference_passages(finding.answer, entries, label, by_condition=False) if p.title not in known]
+        start = len(finding.sources) + 1
+        answer = add_missing_doses(finding.answer, refs, entries, start)
+        if answer == finding.answer:
+            return finding
+        finding.answer = answer
+        finding.sources = [
+            *finding.sources,
+            *(
+                WebSource(number=start + i, title=p.title, url="", text=p.text, site="", category="yours", evidence=label, round=0)
+                for i, p in enumerate(refs)
+            ),
+        ]
+        if finding.verdict == "partial":
+            finding.settled = True
+        if re.search(r"\bdos", finding.missing, re.IGNORECASE):
+            finding.missing = ""
+        return finding
+
     def _chat_answer(self, finding: WebFinding, question: str) -> dict:
         """A web finding in the same shape as an answer from her shelves, so the chat draws it the same way."""
+        finding = self._with_usual_doses(finding)
         cited = _cited_sources(f"{finding.answer}\n{finding.safety_note}", finding.sources)
         sources = [
             {
@@ -438,6 +463,7 @@ class WebDesk:
                 "queries": finding.queries,
                 "rounds": finding.rounds,
                 "elapsed": finding.elapsed,
+                "read": [{"title": s.title[:160], "url": s.url, "round": s.round} for s in finding.sources],
             },
         }
 

@@ -13,11 +13,13 @@ framing = [
   "prepare", "prepared", "preparation", "best", "good", "recommend", "recommended", "common", "commonly",
   "typical", "typically", "effect", "effects", "way", "ways", "approach", "approaches", "natural", "naturally",
   "holistic", "practitioner", "practitioners", "much", "many", "often", "options", "option",
+  "long", "stay", "someone", "client", "clients", "protocol", "protocols", "simple",
 ]
 
 # Other spellings of the same word, so a question finds old and British herbals too.
 # Culpeper writes "camomile", for example. Each group is one word. Add groups freely.
 spellings = [
+  ["vitamin d3", "vitamin d", "cholecalciferol"],
   ["chamomile", "camomile"],
   ["licorice", "liquorice"],
   ["ginkgo", "gingko"],

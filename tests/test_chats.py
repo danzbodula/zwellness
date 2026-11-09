@@ -241,6 +241,8 @@ def test_each_kind_of_question_gets_its_layout_hint():
     assert "functional range" in question_hint("What does a fasting insulin of 14 tell me?")
     assert "TCM" in question_hint("Which TCM pattern fits fatigue after meals?")
     assert "energetics first" in question_hint("What are chamomile's actions and energetics?")
+    assert "what to avoid" in question_hint("Which herbs should I avoid in pregnancy?")
+    assert "Best picture" in question_hint("Which herbs help with sleep?")
     assert question_hint("Hello there") == ""
 
 

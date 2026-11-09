@@ -138,6 +138,8 @@ QUESTION_HINTS = [
      "This asks what a book says: give the author's own uses first, grouped by use, citing the book before any website. No steps and no Watch out unless the herb carries a real risk."),
     (r"\b(differ|differentiate|distinguish|tell (?:them |it )?apart|vs\.?|versus|compared? (?:to|with))\b",
      "This compares things: use a table with one column for each, and make the last row the key test that tells them apart. Then a bold line **What I'd check** with up to three numbered steps."),
+    (r"\b(?:which|what)\b[^?]*\bavoid\b|\bavoid\b[^?]*\b(?:herbs?|supplements?|remedies)\b",
+     "This asks what to avoid: open with one line naming the main groups to avoid and why, in bold. Then a table with columns Herb or group, Why to avoid, and Exceptions, using every herb your passages name, with no dose column. Each row must be an herb, supplement or remedy: leave out diets, fasting and anything else the question didn't ask about. Never say her sources don't cover this when your passages name any. Any Watch out line must be about something the question asks about, not another kind of treatment."),
     (r"\b(safe|together|alongside|with (?:my |her |a )?(?:meds?|medication|drug)|interact)",
      "This is about an interaction: your first line names the interaction itself (what happens when they're combined) and your verdict, in bold. Then the mechanism as bullets, then a bold line **What to monitor** with numbered steps. No table of benefits."),
     (r"\b(lab|level|ferritin|insulin|glucose|a1c|tsh|cortisol|vitamin d|b12|crp|marker|range|result)\b",

@@ -107,6 +107,15 @@ def test_a_partial_answer_searches_a_second_round_and_then_settles(settings, mod
     assert result.queries == ["ivermectin protocol", "ivermectin mg/kg dosing"]
 
 
+def test_when_time_is_up_the_answer_so_far_stands_and_nothing_is_searched_again(settings, models, engine):
+    settings.websearch.chat_seconds = 0
+    models.web_queries = [["ivermectin protocol"]]
+    models.web_findings = [finding("partial", "The protocol is described [1].", missing="No dose in the page.")]
+    result = answerer(settings, models, engine).answer("What is the dose of ivermectin for COVID?")
+    assert engine.searches == ["ivermectin protocol"]
+    assert result.rounds == 1 and "protocol is described" in result.answer
+
+
 def test_a_partial_answer_that_gives_the_dose_is_settled(settings, models, engine):
     models.web_queries = [["ivermectin covid dosage"]]
     models.web_findings = [

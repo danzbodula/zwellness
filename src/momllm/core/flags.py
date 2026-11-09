@@ -8,7 +8,8 @@ from momllm.core.notes import Flag
 
 TOKEN = re.compile(r"\S+")
 DOSE = re.compile(
-    r"\b\d+(?:[.,]\d+)?\s?(?:mg|mcg|µg|g|kg|ml|mL|l|iu|drops?|tsp|tbsp|caps?|capsules?|tablets?)\b",
+    # "90 mg/dL" is a lab level, not an amount to take; "5 mg/kg" is still a dose.
+    r"\b\d+(?:[.,]\d+)?\s?(?:mg|mcg|µg|g|kg|ml|mL|l|iu|drops?|tsp|tbsp|caps?|capsules?|tablets?)\b(?!\s?/\s?(?:dl|ml|l)\b)",
     re.IGNORECASE,
 )
 MIN_AGREEMENT = 0.6

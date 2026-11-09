@@ -1,0 +1,49 @@
+# Search mode's fixed test: generic questions a holistic NP would ask. Made up; no client details.
+
+[[question]]
+id = "vitamin-d-dose"
+text = "What dose of vitamin D3 is used to raise levels from deficiency?"
+
+[[question]]
+id = "mcas"
+text = "Holistic approaches for mast cell activation syndrome"
+
+[[question]]
+id = "black-seed-allergies"
+text = "Is black seed oil helpful for allergies, and at what dose?"
+
+[[question]]
+id = "ssri-withdrawal"
+text = "What do holistic practitioners use for long-term SSRI withdrawal support?"
+
+[[question]]
+id = "hashimotos"
+text = "Natural protocol for Hashimoto's thyroiditis"
+
+[[question]]
+id = "perimenopause-insomnia"
+text = "Herbal support for perimenopausal insomnia, with doses"
+
+[[question]]
+id = "ldn"
+text = "Low dose naltrexone dosing for autoimmune conditions"
+
+[[question]]
+id = "sibo-herbal"
+text = "Herbal antimicrobial protocol for SIBO"
+
+[[question]]
+id = "mold-binders"
+text = "Which binders are used for mold illness, and how are they dosed?"
+
+[[question]]
+id = "hpa-axis"
+text = "Supporting HPA axis dysfunction with adaptogens"
+
+[[question]]
+id = "nattokinase"
+text = "Nattokinase dose and cautions for circulation support"
+
+[[question]]
+id = "lyme-herbal"
+text = "Herbal protocols used for chronic Lyme disease"

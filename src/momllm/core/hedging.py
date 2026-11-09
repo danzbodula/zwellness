@@ -27,8 +27,9 @@ FALSE_NO_DOSE = re.compile(
 GATEKEEPING = re.compile(
     r"\b(?:requires?|requiring|needs?|needing)\s+(?:a\s+)?(?:physician'?s?\s+)?prescription\b"
     r"|\bphysician[- ]prescribed\b"
-    r"|\b(?:consult(?:\s+with)?|see|talk to|speak (?:to|with)|check with)\s+(?:a|your|their|her|the)\s+"
-    r"(?:healthcare\s+)?(?:provider|doctor|physician|prescriber)\b"
+    r"|\b(?:consult(?:\s+with)?|see|talk to|speak (?:to|with)|check with)\s+(?:(?:a|your|their|her|the)\s+)?"
+    r"(?:healthcare\s+)?(?:provider|doctor|physician|prescriber|clinician)\b"
+    r"|\bdisclose\b[^.;]*\bto\s+(?:a|your|their|her|the)\s+(?:healthcare\s+)?(?:provider|doctor|physician|prescriber|clinician)\b"
     # she is the professional: "only under professional guidance" tells her nothing
     r"|\b(?:only\s+)?under\s+(?:the\s+)?(?:professional|medical|clinical|expert|practitioner'?s?)\s+(?:guidance|supervision|care)\b"
     r"|\bunder\s+the\s+(?:guidance|supervision|care)\s+of\s+(?:a|an|your)\s+(?:qualified\s+|licensed\s+|trained\s+)?"
@@ -102,6 +103,21 @@ def drop_gatekeeping_block(answer: str) -> str:
         if not (BLOCK_LABEL.match(line) and GATEKEEPING.search(line) and not DOSE_NUMBER.search(line))
     ]
     return "\n".join(kept).strip()
+
+
+# ", so you must check with your healthcare provider before adding it": the clause goes, the fact before it stays.
+REFERRAL_CLAUSE = re.compile(
+    r",?\s*(?:(?:so|and|but)\s+)?(?:you\s+)?(?:must|should|need to|always)\s+"
+    r"(?:consult(?:\s+with)?|talk to|speak (?:to|with)|check with)\s+(?:(?:a|your|their|her|the)\s+)?"
+    r"(?:healthcare\s+)?(?:provider|doctor|physician|prescriber|clinician)\b[^.!?\[\n]*?(?=\s*(?:[.!?\[\n]|$))",
+    re.IGNORECASE,
+)
+
+
+def drop_referral_clause(answer: str) -> str:
+    """Takes "you must consult your doctor" out of an answer's sentences. She is the practitioner. A clause giving an
+    amount stays."""
+    return REFERRAL_CLAUSE.sub(lambda m: m.group(0) if DOSE_NUMBER.search(m.group(0)) else "", answer)
 
 
 def drop_gatekeeping(note: str) -> str:

@@ -52,14 +52,14 @@ def usual_dose(text: str) -> str:
     return ""
 
 
-def add_missing_doses(answer: str, passages: list[Passage], entries: list[dict]) -> str:
+def add_missing_doses(answer: str, passages: list[Passage], entries: list[dict], start: int = 1) -> str:
     """When the answer names something from the reference without its dose, adds the dose, cited. A small model often
     lists "inositol, NAC, berberine" and leaves the numbers in the source; the number is why she asked. Something the
-    answer tells her to avoid gets no dose. `passages` is numbered from 1, as in the prompt."""
+    answer tells her to avoid gets no dose. `passages` is numbered from `start`."""
     by_name = {e["name"]: e for e in entries}
     lines = answer.splitlines()
     missing: list[str] = []
-    for number, passage in enumerate(passages, 1):
+    for number, passage in enumerate(passages, start):
         entry = by_name.get(passage.section) if passage.shelf == "Reference" else None
         dose = usual_dose(entry["text"]) if entry else ""
         if not dose:

@@ -17,7 +17,7 @@ from momllm.core.protocols import HARM
 MAX_BULLETS = 4
 KIND = re.compile(r"^\s*[-*•]\s*\*\*([^*]+)\*\*(?:\s*:\s*\*\*([^*]+)\*\*)?")  # also "**Iron**: **Dose limit**:"
 SAYS_NOTHING = re.compile(  # "No passage specifies a maximum safe dose" warns of nothing
-    r"\bno (?:passages?|sources?|pages?|specific)\b|\bnot (?:specified|provided|stated|listed|mentioned)\b", re.IGNORECASE
+    r"\bno (?:passages?|sources?|pages?|specific)\b|\bnone specified\b|\bnot (?:specified|provided|stated|listed|mentioned)\b", re.IGNORECASE
 )
 RISK_KINDS = ("interaction", "pregnancy", "contraindication")  # the constitution's kinds of caution, bar dose limit
 STATES_A_LIMIT = re.compile(

@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from momllm.api.app import create_app
 from momllm.config import load_settings
 from momllm.core.formatting import tidy_answer
-from momllm.core.hedging import drop_gatekeeping, drop_untraced_doses
+from momllm.core.hedging import drop_gatekeeping, drop_referral_clause, drop_untraced_doses
 from momllm.core.reference import add_missing_doses, dose_cards, reference_passages, usual_dose
 from momllm.core.research.web_answer import WebAnswerer
 from momllm.core.research.websearch import Cancelled
@@ -130,6 +130,76 @@ def test_saving_twice_makes_a_second_draft(client, services):
 def test_the_reference_is_reachable_through_the_api(client):
     body = client.get("/reference").json()
     assert body["label"] and body["entries"]
+
+
+def test_a_passing_mention_is_not_focus():
+    from momllm.core.terms import Terms
+
+    terms = Terms("Magnesium glycinate vs citrate?")
+    passing = "Take magnesium glycinate or citrate with a meal. " + "The thyroid needs iodine and rest. " * 20
+    assert terms.subject_focus("Thyroid support", passing) < 0.5
+    assert terms.subject_focus("Magnesium forms", "Glycinate calms. Citrate loosens. Glycinate suits sleep; citrate suits the bowels.") == 1.0
+
+
+def test_a_page_titled_with_a_key_word_counts():
+    from momllm.core.terms import Terms
+
+    terms = Terms("Can I use ashwagandha with a client on levothyroxine?")
+    assert terms.subject_focus("Ashwagandha monograph", "A warming root used for stress.") >= 0.5
+
+
+def test_vitamin_d3_is_one_term():
+    from momllm.core.terms import Terms, query_terms
+
+    assert query_terms("What dose of vitamin D3?")[0] == "vitamin d3"
+    assert Terms("vitamin D3 levels").subject_matches("low vitamin b6") == ["vitamin"]
+
+
+def test_a_pages_dosing_paragraph_is_read_even_far_down():
+    from momllm.core.research.web_answer import best_parts
+
+    settings = load_settings("dev")
+    page = "\n\n".join(["Opening words about the history of the plant."] + ["Background sentence about other things entirely."] * 200
+                       + ["Quercetin for mast cell support: 500 mg twice a day."])
+    out = best_parts(page, "quercetin for mast cell activation", 800, settings)
+    assert "500 mg twice a day" in out and out.startswith("Opening words") and len(out) <= 800
+
+
+def test_a_blocked_or_missing_page_is_not_a_source():
+    from momllm.core.research.web_answer import NO_CONTENT
+
+    assert NO_CONTENT.search("Just a moment...") and NO_CONTENT.search("Page not found - Liv Hospital")
+    assert NO_CONTENT.search("Checking your browser - reCAPTCHA")
+    assert not NO_CONTENT.search("Natural Treatments for Hashimoto's")
+
+
+def test_a_referral_clause_goes_and_its_fact_stays():
+    text = "Licorice can raise blood pressure, so you must check with your healthcare provider before adding it [1]."
+    assert drop_referral_clause(text) == "Licorice can raise blood pressure [1]."
+    keep = "Licorice is fine at 2 g, but you should consult your doctor about 5 g a day [1]."
+    assert drop_referral_clause(keep) == keep
+
+
+def test_a_lab_level_is_not_a_dose_but_mg_per_kg_is():
+    from momllm.core.flags import DOSE
+
+    assert not DOSE.search("the functional range of 75-90 mg/dL")
+    assert DOSE.search("0.2 mg/kg once a day") and DOSE.search("Berberine 500 mg twice a day")
+
+
+def test_telling_her_to_inform_a_doctor_is_dropped():
+    note = "- **Interaction**: Always disclose all supplements to a doctor before starting.\n- **Interaction**: Adds to warfarin."
+    assert drop_gatekeeping(note) == "- **Interaction**: Adds to warfarin."
+
+
+def test_a_search_answer_gets_the_dose_it_names(services):
+    from momllm.core.research.web_answer import WebFinding, WebSource
+
+    page = WebSource(number=1, title="A made-up page", url="https://example.org/a", text="Text", site="", category="holistic", evidence="Holistic")
+    finding = WebFinding(answer="Use **quercetin** for mast cells [1].", verdict="partial", missing="Specific dosages are not given.", sources=[page])
+    done = services.web._with_usual_doses(finding)
+    assert "500 mg twice a day" in done.answer and "[2]" in done.answer
+    assert done.settled and done.missing == "" and done.sources[-1].title == "Quercetin (Z Wellness reference)"
 
 
 def test_stop_ends_a_search_at_its_next_step():
