@@ -64,7 +64,7 @@ class LocalTools:
     def __init__(self, library: Library, protocols: ProtocolLibrary, allow_save: bool = False) -> None:
         self.library = library
         self.protocols = protocols
-        self.allow_save = allow_save  # off for labs, because protocols sit outside the patient lock
+        self.allow_save = allow_save  # off for labs and chat, because its drafts sit outside the patient lock
         self.passages: list[Passage] = []
         self.research_requests: list[str] = []
         self.calls: list[str] = []  # which tools the model chose, for the evaluation

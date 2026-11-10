@@ -98,7 +98,6 @@ class ChatStore:
         finished = [{"id": t["id"], "question": t["question"], "answer": json.loads(t["answer"]), "created_at": t["created_at"]} for t in turns]
         return dict(chat) | {
             "turns": finished,
-            "checking": any(t["answer"].get("vetting", {}).get("state") == WORKING for t in finished),
             "pending": [
                 {"id": w["id"], "question": w["question"], "mode": w["mode"], "state": w["state"], "error": w["error"], "created_at": w["created_at"]}
                 for w in pending
@@ -166,9 +165,6 @@ class ChatStore:
         """At startup: the job queue lives in memory, so anything still working was stopped by the restart."""
         with closing(self._connect()) as db, db:
             db.execute("update pending set state = ? where state = ?", (INTERRUPTED, WORKING))
-            for row in db.execute("select id, answer from turns where answer like ?", (f'%"vetting": {{"state": "{WORKING}"%',)).fetchall():
-                answer = json.loads(row["answer"]) | {"vetting": {"state": INTERRUPTED}}
-                db.execute("update turns set answer = ? where id = ?", (json.dumps(answer), row["id"]))
 
     def restart_turn(self, chat_id: str) -> dict:
         """Try again: the failed or interrupted question goes back to working."""
@@ -202,14 +198,6 @@ class ChatStore:
     def set_handout(self, chat_id: str, turn_id: str, text: str) -> dict:
         """Stores the client handout on its turn, so opening it again costs nothing."""
         return self.set_expansion(chat_id, turn_id, text, field="handout")
-
-    def set_vetting(self, turn_id: str, vetting: dict) -> None:
-        """Stores the source check on its answer. A chat deleted in the meantime stays deleted."""
-        with closing(self._connect()) as db, db:
-            row = db.execute("select answer from turns where id = ?", (turn_id,)).fetchone()
-            if row is not None:
-                answer = json.loads(row["answer"]) | {"vetting": vetting}
-                db.execute("update turns set answer = ? where id = ?", (json.dumps(answer), turn_id))
 
     def rename(self, chat_id: str, title: str) -> dict:
         title = tidy_title(title)

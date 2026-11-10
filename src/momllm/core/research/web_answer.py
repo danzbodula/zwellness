@@ -20,8 +20,9 @@ from urllib.parse import urlsplit
 
 from momllm.config import Settings
 from momllm.core.errors import AppError
-from momllm.core.hedging import asks_for_dose, drop_gatekeeping, mentions_dose
+from momllm.core.hedging import asks_for_dose, mentions_dose
 from momllm.core.llm import ModelClient
+from momllm.core.flags import load_word_list
 from momllm.core.research.gate import DATE, EMAIL, PATIENT_WORDS, UNIT_VALUE
 from momllm.core.research.websearch import Cancelled, WebSearch, WebSearchError
 from momllm.core.sites import SiteDirectory
@@ -30,6 +31,7 @@ from momllm.core.terms import Terms
 log = logging.getLogger("momllm")
 
 VERDICTS = {"definitive", "partial", "none"}
+MIN_CALL_SECONDS = 5  # an engine call started just before the limit still gets a moment to finish
 
 # Her site directory decides what a site is; these only decide which allowed kind is read first. At her usual
 # lean, holistic pages fill the round before research, and conventional pages only top up a thin result. At a
@@ -78,6 +80,7 @@ class WebFinding:
     rounds: int = 0
     elapsed: float = 0.0
     settled: bool = False  # the answer settles the question asked, even if a secondary detail is missing
+    confirm: list[str] = field(default_factory=list)  # searches held for her tap; none of them has been sent
 
 
 class WebAnswerer:
@@ -89,6 +92,7 @@ class WebAnswerer:
         models: ModelClient,
         site_index=None,
         local_search: Callable[[str], tuple[list, bool]] | None = None,
+        known_word: Callable[[str], bool] | None = None,
     ) -> None:
         self.settings = settings
         self.engine = engine
@@ -96,19 +100,26 @@ class WebAnswerer:
         self.models = models
         self.site_index = site_index  # the downloaded holistic articles, searched on this PC first
         self.local_search = local_search  # her shelves and site articles, searched before any query leaves
+        self.known_word = known_word  # whether a word appears in her own library: such a word is no stranger
+        self._vocabulary: set[str] | None = None
         self._stopping = False
 
     def stop(self) -> None:
         """Her Stop button: the answer ends at its next step. A page being written finishes its sentence first."""
         self._stopping = True
 
-    def answer(self, question: str, step: Callable[[str], None] | None = None) -> WebFinding:
+    def answer(
+        self, question: str, step: Callable[[str], None] | None = None, approved: list[str] | None = None
+    ) -> WebFinding:
+        """`approved` holds the searches she was shown and tapped to send. They are sent as she saw them, after the
+        same check for personal details as any other, and no new search is planned in their place."""
         question = " ".join(question.split())
         if not question:
             raise AppError("Type a question to search for.")
         cfg = self.settings.websearch
         self._stopping = False
         started = time.monotonic()
+        deadline = started + cfg.chat_limit_seconds  # past this, no further search or page read is started
         asked: list[str] = []
         sources = self._from_her_sources(question)
         seen: set[str] = {_url_key(s.url) for s in sources}
@@ -124,7 +135,15 @@ class WebAnswerer:
                 finding.settled = True
                 return self._done(finding, sources, asked, started)
 
-        queries = self._plan(question, cfg.chat_queries)
+        if approved:
+            queries = outbound([" ".join(q.split()) for q in approved])[: cfg.chat_queries]
+        else:
+            queries = self._plan(question, cfg.chat_queries)
+            if any(self._strangers(q, question) for q in queries):
+                # A word that could be a name: nothing is sent until she has seen the exact searches and tapped.
+                finding = self._no_web(finding, HELD_ANSWER, HELD_MISSING)
+                finding.confirm = queries
+                return self._done(finding, sources, asked, started)
         if not queries:  # every query held a personal detail, so nothing is sent
             finding = self._no_web(finding, NOTHING_SAFE_ANSWER, NOTHING_SAFE_MISSING)
             return self._done(finding, sources, asked, started)
@@ -132,7 +151,7 @@ class WebAnswerer:
             asked += queries
             self._step(step, f"Searching the web ({round_no} of {cfg.chat_rounds})")
             try:
-                results = self._search(queries)
+                results = self._search(queries, deadline)
             except Cancelled:
                 raise
             except WebSearchError as e:
@@ -155,7 +174,7 @@ class WebAnswerer:
                 break
             self._step(step, f"Reading up to {cfg.chat_pages} pages")
             before = len(sources)
-            self._read(ranked, sources, seen, round_no, question)
+            self._read(ranked, sources, seen, round_no, question, deadline)
             if len(sources) == before:
                 finding = self._no_web(
                     finding,
@@ -164,19 +183,49 @@ class WebAnswerer:
                 )
                 break
             self._step(step, f"Writing the answer from {len(sources)} pages")
-            finding = self._write(question, sources)
+            try:
+                written = self._write(question, sources)
+            except Cancelled:
+                raise
+            except AppError:
+                if not finding.answer:
+                    raise
+                # The answer so far stands; a failed rewrite must not throw it away.
+                finding.missing = f"{finding.missing} The answer couldn't be written from the new pages.".strip()
+                finding.rounds = round_no
+                break
+            finding = self._better(question, finding, written)
             finding.rounds = round_no
             if self._settled(question, finding):
                 finding.settled = True
                 break
-            if round_no >= cfg.chat_rounds or time.monotonic() - started >= cfg.chat_seconds:
+            now = time.monotonic()
+            if round_no >= cfg.chat_rounds or now - started >= cfg.chat_seconds or now >= deadline:
                 break
             self._step(step, "Looking for what is still missing")
-            queries = self._refine(question, finding, asked, cfg.chat_queries)
+            # Her own passages were in the prompt that wrote "what is still missing", so that text may carry their
+            # words. It then stays here: the next searches are planned from her question and the searches tried (D30).
+            finding_for_plan = WebFinding() if any(source.round == 0 for source in sources) else finding
+            # A later round is never held for a tap: a search with a new unfamiliar word is simply not sent.
+            queries = [
+                q for q in self._refine(question, finding_for_plan, asked, cfg.chat_queries)
+                if not self._strangers(q, question, already=asked)
+            ]  # fmt: skip
             if not queries:
                 break
 
         return self._done(finding, sources, asked, started)
+
+    def _better(self, question: str, so_far: WebFinding, written: WebFinding) -> WebFinding:
+        """The answer to keep: one that settles the question, then one with something to say, then one with an amount.
+        The later answer wins a tie, because it was written from more pages."""
+
+        def rank(f: WebFinding) -> tuple:
+            # An answer that doesn't settle the question isn't "definitive", whatever it calls itself: a dose question
+            # answered without a dose is one. So among unsettled answers, only "has something to say" counts.
+            return (self._settled(question, f), bool(f.answer) and f.verdict != "none", mentions_dose(f.answer))
+
+        return written if not so_far.answer or rank(written) >= rank(so_far) else so_far
 
     @staticmethod
     def _no_web(finding: WebFinding, answer: str, missing: str) -> WebFinding:
@@ -187,6 +236,25 @@ class WebAnswerer:
         if finding.verdict == "definitive":
             finding.verdict = "partial"
         return finding
+
+    def _knows(self, word: str) -> bool:
+        if self._vocabulary is None:
+            cfg = self.settings
+            terms = cfg.terms()
+            texts = [
+                *load_word_list(cfg.pipeline.word_list), *terms.framing, *terms.spellings,
+                *(alias for entry in [*cfg.reference()[0], *cfg.herb_cautions()] for alias in entry["aliases"]),
+                *(r.name for r in cfg.functional_ranges()), *(a for r in cfg.functional_ranges() for a in r.aliases),
+                *(site["name"] for site in self.sites.sites.values()),
+            ]  # fmt: skip
+            self._vocabulary = {_base(t) for text in texts for t in WORD.findall(text)}
+        return word in COMMON_OPENERS or word in self._vocabulary or bool(self.known_word and self.known_word(word))
+
+    def _strangers(self, query: str, question: str, already: list[str] | None = None) -> list[str]:
+        """The words in a search that could be a name. A word she has already approved in an earlier search isn't
+        asked about again."""
+        passed = {_base(t) for q in already or [] for t in WORD.findall(q)}
+        return unfamiliar(query, question, lambda word: word in passed or self._knows(word))
 
     def _done(self, finding: WebFinding, sources: list[WebSource], asked: list[str], started: float) -> WebFinding:
         finding.queries = list(dict.fromkeys(asked))
@@ -329,12 +397,19 @@ class WebAnswerer:
 
     # ---- Search and read ----
 
-    def _search(self, queries: list[str]) -> list:
+    def _search(self, queries: list[str], deadline: float) -> list:
         found: list = []
         first_error: WebSearchError | None = None
-        for query in queries:
+        for sent, query in enumerate(queries):
+            if self._stopping:  # her Stop button: no further search leaves
+                raise Cancelled("Stopped.")
+            left = deadline - time.monotonic()
+            if left <= 0 and sent:  # time is up: the round goes on with what the first search found
+                break
             try:
-                found += self.engine.search(query, top=8)
+                found += self.engine.search(query, top=8, seconds=max(left, MIN_CALL_SECONDS))
+            except Cancelled:
+                raise
             except WebSearchError as e:
                 first_error = first_error or e
                 log.warning("Web chat: one search failed (%s)", type(e).__name__)
@@ -374,11 +449,16 @@ class WebAnswerer:
         bare = host.removeprefix("www.")
         return "unknown" in prefs.blocked or any(b in (host, bare) or b.removeprefix("www.") == bare for b in prefs.blocked)
 
-    def _read(self, results: list, sources: list[WebSource], seen: set[str], round_no: int, question: str) -> None:
+    def _read(
+        self, results: list, sources: list[WebSource], seen: set[str], round_no: int, question: str, deadline: float
+    ) -> None:
         taken = tried = 0
         cfg = self.settings.websearch
         for result in results:
             if taken >= cfg.chat_pages or tried >= cfg.chat_pages * 2:
+                break
+            left = deadline - time.monotonic()
+            if left <= 0 and taken:  # time is up: the answer is written from the pages already read
                 break
             url = (result.url or "").strip()
             key = _url_key(url)
@@ -389,9 +469,11 @@ class WebAnswerer:
             text = (result.snippet or "").strip()
             tried += 1
             try:
-                page = self.engine.fetch(url, cfg.chat_fetch_chars)
+                page = self.engine.fetch(url, cfg.chat_fetch_chars, seconds=max(left, MIN_CALL_SECONDS))
                 title = (page.title or "").strip() or title
                 text = (page.text or "").strip() or text
+            except Cancelled:
+                raise
             except WebSearchError as e:
                 log.warning("Web chat: one page couldn't be read (%s)", type(e).__name__)
             if not text or NO_CONTENT.search(title):  # a site that turned the reader away is left alone
@@ -529,6 +611,42 @@ def _url_key(url: str) -> str:
 AGE = re.compile(r"\b\d{1,3}\s*(?:-|\s)?(?:y/?o|yrs?|years?)(?:\s*old)?\b|\baged?\s+\d{1,3}\b", re.IGNORECASE)
 TITLE = re.compile(r"\b(?:mrs?|ms|miss|mx|dr)\.?\s+[A-Z][a-z]+", re.IGNORECASE)
 PERSONAL = [EMAIL, DATE, UNIT_VALUE, PATIENT_WORDS, AGE, TITLE]
+# A number standing alone could be a record number, a birth year or a lab value ("MRN 4471823", "TSH 6.2"), so it
+# never leaves. A number inside a name is fine (B12, omega-3, 5-HTP), and so is one that names a kind of condition.
+LONE_NUMBER = re.compile(r"(?<![A-Za-z0-9-])\d+(?:[.,]\d+)?(?![A-Za-z0-9-])")
+NAMED_NUMBER = re.compile(r"\b(?:type|stage|grade|phase|class)\s+\d\b", re.IGNORECASE)
+HELD_ANSWER = "I haven't searched yet."
+HELD_MISSING = (
+    "Nothing was sent: a search holds a word I don't recognise, and it could be a name. "
+    "Look at the exact searches, and send them if they're fine."
+)
+# A word, with its possessive if it has one, so "Hashimoto's" is one word and "Epstein-Barr" is two.
+WORD = re.compile(r"[A-Za-z]+(?:['\u2019][A-Za-z]+)?")
+# Words a question starts with. They are capitalised by position, not because they name anyone.
+COMMON_OPENERS = frozenset(
+    "a an and any are as at best can compare could describe did do does explain find for from give has have how i if "
+    "in is it list my natural of on or please should show tell the there these this those to what when where which "
+    "who why will with would".split()
+)
+
+
+def _base(token: str) -> str:
+    return re.sub(r"['\u2019]s?$", "", token).lower()
+
+
+def _capitalised(token: str) -> bool:
+    # A short all-capitals word is an abbreviation (MCAS, TSH, SIBO), not a name.
+    return len(token) > 1 and token[0].isupper() and not (token.isupper() and len(token) <= 5)
+
+
+def unfamiliar(query: str, question: str, known: Callable[[str], bool]) -> list[str]:
+    """The words in a search that could be a person's name: capitalised, here or where she typed them in her
+    question, and not known. A backstop, like every check here: a name typed in lower case passes."""
+    typed = {_base(t) for t in WORD.findall(question) if _capitalised(t)}
+    return [
+        token for token in WORD.findall(query)
+        if (_capitalised(token) or _base(token) in typed) and len(token) > 1 and not known(_base(token))
+    ]  # fmt: skip
 NOTHING_SAFE_ANSWER = (
     "Nothing was searched: your question has a detail that can't leave this computer (a name, an age, a date or a "
     "measured value). Ask it again without that detail, or turn Search off to use your own sources."
@@ -538,7 +656,10 @@ NOTHING_SAFE_MISSING = "Every search would have sent a personal detail, so none 
 
 def outbound(queries: list[str]) -> list[str]:
     """The queries that hold no personal detail. The rest are dropped, and only their count is logged."""
-    safe = [q for q in queries if not any(p.search(q) for p in PERSONAL)]
+    safe = [
+        q for q in queries
+        if not any(p.search(q) for p in PERSONAL) and not LONE_NUMBER.search(NAMED_NUMBER.sub(" ", q))
+    ]  # fmt: skip
     if len(safe) < len(queries):
         log.warning("Web chat: %d search(es) held a personal detail and weren't sent", len(queries) - len(safe))
     return safe
@@ -581,7 +702,7 @@ def _finding(raw: str) -> WebFinding:
         verdict = "partial"
     return WebFinding(
         answer=answer,
-        safety_note=drop_gatekeeping(str(data.get("safety_note", "")).strip()),
+        safety_note=str(data.get("safety_note", "")).strip(),
         verdict=verdict,
         missing=missing,
         title=" ".join(str(data.get("title", "")).split())[:60],

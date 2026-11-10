@@ -99,7 +99,7 @@ export function Reviews() {
   if (runs.data && runs.data.length === 0) {
     return (
       <div className="page">
-        <PageHead title="Review answers" back={{ to: "/library", label: "Library" }} />
+        <PageHead title="Review answers" back={{ to: "/settings", label: "Settings" }} />
         <EmptyState icon={<ClipboardCheck size={40} />} title="Nothing to review yet">
           A review appears here after the developer runs a check: a set of questions, each answered by Z Wellness and by Claude.
         </EmptyState>
@@ -110,7 +110,7 @@ export function Reviews() {
   const graded = r ? Object.values(r.grades ?? {}).filter((g) => g.grade).length : 0;
   return (
     <div className="page">
-      <PageHead title="Review answers" back={{ to: "/library", label: "Library" }}
+      <PageHead title="Review answers" back={{ to: "/settings", label: "Settings" }}
         sub="Each question was answered by Z Wellness and by Claude, and a critic scored how close Z Wellness came. Mark each one Good or Bad, and say why if you like." />
       {runs.data && runs.data.length > 1 && (
         <div className="chips review-runs">

@@ -27,13 +27,15 @@ class FakeEngine:
         self.default = [{"title": "A made-up page", "url": "https://chriskresser.com/made-up", "snippet": "A made-up snippet."}]
         self.searches: list[str] = []
         self.fetches: list[str] = []
+        self.seconds: list[float] = []  # the time each call was allowed
         self.progress = ""
 
     def check(self) -> Path:
         return Path("fake-engine")
 
-    def search(self, query: str, top: int = 8) -> list[SearchResult]:
+    def search(self, query: str, top: int = 8, seconds: float | None = None) -> list[SearchResult]:
         self.searches.append(query)
+        self.seconds.append(seconds)
         if query in self.results:
             rows = self.results[query]
         elif not self.default:
@@ -46,8 +48,9 @@ class FakeEngine:
             }]
         return [SearchResult(**r) for r in rows]
 
-    def fetch(self, url: str, max_chars: int | None = None) -> FetchedPage:
+    def fetch(self, url: str, max_chars: int | None = None, seconds: float | None = None) -> FetchedPage:
         self.fetches.append(url)
+        self.seconds.append(seconds)
         text = self.pages.get(url)
         if text is None:
             raise AssertionError(f"the test didn't plan for {url}")
@@ -169,7 +172,7 @@ def test_no_results_says_so_instead_of_guessing(settings, models, engine):
     assert "couldn't find anything" in result.answer
 
 
-def test_the_safety_note_drops_a_prescription_gate(settings, models, engine):
+def test_the_safety_note_is_kept_as_the_model_wrote_it(settings, models, engine):
     models.web_queries = [["ivermectin protocol"]]
     models.web_findings = [
         finding(
@@ -180,7 +183,7 @@ def test_the_safety_note_drops_a_prescription_gate(settings, models, engine):
         )
     ]
     result = answerer(settings, models, engine).answer("What is the recommended dosage of ivermectin for COVID?")
-    assert "prescription" not in result.safety_note
+    assert "requires a physician's prescription" in result.safety_note  # D35: code removes no caution
     assert "warfarin" in result.safety_note
 
 

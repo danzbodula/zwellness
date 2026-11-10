@@ -155,10 +155,15 @@ function BuildGroup({ build, proposals }: { build: Build; proposals: Proposal[] 
   );
 }
 
+/** One line of the outbound log: what left this PC, and when. Never what came back. */
+type Sent = { at: string; via: string; query?: string; url?: string; provider?: string };
+
 export function Research() {
   const queries = useQueryClient();
   const proposals = useQuery({ queryKey: ["proposals"], queryFn: () => api<Proposal[]>("/research/proposals") });
   const builds = useQuery({ queryKey: ["builds"], queryFn: () => api<Build[]>("/protocols/builds") });
+  // The outbound log: every search and page address the web engine sent, from Search and from saving a page.
+  const sent = useQuery({ queryKey: ["sent"], queryFn: () => api<Sent[]>("/research/sent") });
   const [topic, setTopic] = useState("");
   const [error, setError] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -180,6 +185,7 @@ export function Research() {
   // Waiting searches outside an open build, one row per set of words (SearchApproval drops the copies).
   const waiting = all.filter((p) => p.status === "waiting" && !(p.build_id && inBuild.has(p.build_id)));
   const done = all.filter((p) => p.status === "done").reverse();
+  const engineSent = (sent.data ?? []).filter((e) => e.via !== "approved");  // approved searches are listed above
 
   return (
     <div className="page">
@@ -238,6 +244,20 @@ export function Research() {
           </div>
         )}
       </section>
+
+      {engineSent.length > 0 && (
+        <section className="group">
+          <h2 className="group-title">Sent by Search and saved pages</h2>
+          <div className="card list">
+            {engineSent.map((e, i) => (
+              <div key={`${e.at}-${i}`} className="list-row">
+                <span className="row-main"><span className="query">{e.query ? `“${e.query}”` : e.url}</span>
+                  <span className="row-sub">{e.query ? "Searched" : "Page read"} {when(e.at)}{e.provider ? ` · ${e.provider}` : ""}</span></span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import re
 
 from momllm.core.claims import check_claim, cited_numbers, strip_citations
 from momllm.core.library import Passage
-from momllm.core.protocols import Citation, Claim, Protocol, ProtocolLibrary, Section, slugify
+from momllm.core.protocols import Citation, Claim, Protocol, ProtocolLibrary, Section
 
 HEADING = re.compile(r"^\*\*([^*\n]+?)\*\*:?$")
 LIST_MARK = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
@@ -72,16 +72,9 @@ def _claim(line: str, citations: list[dict], passages: list[Passage]) -> Claim:
     )
 
 
-def _free_name(library: ProtocolLibrary, base: str) -> str:
-    name, n = base, 1
-    while library.is_saved(name) or library.is_draft(name):
-        n += 1
-        name = f"{base}-{n}"
-    return name
-
-
 def draft_from_answer(question: str, title: str, answer: dict, library: ProtocolLibrary) -> Protocol:
-    """Saves the answer as a new draft, never over an existing protocol."""
+    """Saves the answer as a new draft, never over an existing protocol. The chat's title and question can name a
+    client, so the draft is kept inside the patient lock under a random id, not under a name made from them."""
     citations = answer.get("citations", [])
     passages = _sources(citations)
     sections: list[Section] = []
@@ -96,5 +89,5 @@ def draft_from_answer(question: str, title: str, answer: dict, library: Protocol
         sections.append(Section(heading=SAFETY_SECTION, claims=note))
     sections = [s for s in sections if s.claims]
     summary = sections[0].claims[:1] if sections else []
-    name = _free_name(library, slugify(title or question))
-    return library.save_draft(Protocol(name=name, title=title or question, topic=question, summary=summary, sections=sections))
+    draft = Protocol(name="new", title=title or question, topic=question, summary=summary, sections=sections)
+    return library.save_private_draft(draft)

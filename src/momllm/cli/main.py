@@ -438,6 +438,15 @@ def add_book(path: Path, shelf: str = "Books", label: str = "book", url: str = "
         typer.secho(result["error"], fg=typer.colors.RED)
 
 
+@app.command()
+def reindex() -> None:
+    """Bring the library's index up to date after an upgrade. Reports counts only."""
+    finished = _wait([_call("POST", "/books/reindex")["id"]])[0]
+    if finished["state"] == "failed":
+        raise _fail(finished["error"])
+    typer.echo(f"Reindexed {finished['result']['books']} books, {finished['result']['chunks']} passages.")
+
+
 web_app = typer.Typer(no_args_is_help=True, help="Web research and saved web pages, through the web-search engine.")
 app.add_typer(web_app, name="web")
 
@@ -586,6 +595,8 @@ def status() -> None:
     typer.echo(f"Jobs waiting: {result['jobs_waiting']}")
     typer.echo(f"Notes:        {result['notes']}")
     typer.echo(f"Sources:      {result['sources']}")
+    if result["sources"].get("needs_reindex"):
+        typer.secho("The library's index is from an earlier version. Run: momllm reindex", fg=typer.colors.YELLOW)
     typer.echo(f"Protocols:    {result['protocols']}")
     typer.echo(f"Labs:         {result['labs']}")
     typer.echo(f"Corrections:  {result['corrections']}")

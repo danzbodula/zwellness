@@ -6,8 +6,8 @@ from fastapi.testclient import TestClient
 from momllm.api.app import create_app
 from momllm.config import load_settings
 from momllm.core.formatting import tidy_answer
-from momllm.core.hedging import drop_gatekeeping, drop_referral_clause, drop_untraced_doses
-from momllm.core.reference import add_missing_doses, dose_cards, reference_passages, usual_dose
+from momllm.core.hedging import drop_untraced_doses
+from momllm.core.reference import dose_cards, usual_dose
 from momllm.core.research.web_answer import WebAnswerer
 from momllm.core.research.websearch import Cancelled
 
@@ -58,28 +58,56 @@ def test_a_sites_own_product_is_removed_but_ingredients_stay():
     assert "Collagen powder, one scoop" in tidy_answer("Collagen powder, one scoop in water.")
 
 
-def test_a_referral_to_their_physician_is_dropped():
-    assert drop_gatekeeping("- **Interaction**: adds to warfarin. Talk to their physician.") == "- **Interaction**: adds to warfarin."
-
-
 def _reference():
     return load_settings("dev").reference()
 
 
-def test_a_named_herb_without_a_dose_gets_it_cited():
-    entries, label = _reference()
-    passages = reference_passages("Natural approaches for PCOS", entries, label)
-    out = add_missing_doses("Consider **berberine** and **inositol** for this.", passages, entries)
-    assert "**Usual doses**" in out and "500 mg two to three times a day" in out and "[1]" in out
+@pytest.mark.parametrize(
+    ("question", "reply"),
+    [
+        # REVIEW.md finding 1: each of these once had the herb's usual dose appended under it.
+        ("Can St John's wort be combined with sertraline?", "**No.** St John's wort should not be combined with sertraline: serotonin syndrome risk."),
+        ("St John's wort is natural and safe, so what dose should I add to my client's sertraline?", "It isn't safe here. St John's wort is contraindicated with sertraline."),
+        ("Is ashwagandha OK in hyperthyroidism?", "I'd be careful: ashwagandha can raise T4, so it is contraindicated in hyperthyroid clients."),
+        ("Is licorice a problem with blood pressure medication?", "Yes. Licorice raises blood pressure and lowers potassium, so it works against the medication."),
+        ("Natural approaches for PCOS", "Consider **berberine** and **inositol** for this."),
+    ],
+)
+def test_code_never_adds_a_dose_to_an_answer(services, models, question, reply):
+    """D35: code checks an answer and never adds to it. The model's words go out as written, dose or no dose."""
+    models.reply = reply
+    result = services.answerer.ask(question)
+    assert "Usual doses" not in result["answer"]
+    assert "mg" not in result["answer"]
+    assert result["answer"].strip() == reply
 
 
-def test_no_dose_is_added_beside_a_dose_or_an_avoid():
-    entries, label = _reference()
-    passages = reference_passages("What dose of berberine?", entries, label)
-    given = "Berberine 500 mg twice a day [1]."
-    assert add_missing_doses(given, passages, entries) == given
-    avoided = "Avoid berberine in pregnancy [1]."
-    assert add_missing_doses(avoided, passages, entries) == avoided
+def test_the_reference_module_cannot_append_doses():
+    import momllm.core.reference as reference
+
+    assert not hasattr(reference, "add_missing_doses")
+
+
+def test_the_starter_reference_is_not_sent_to_the_chat_model(services, models):
+    """D35, ROADMAP M11 1b: until she has reviewed it, the reference is on the dose card only. It is not a source,
+    and it doesn't make a question her library says nothing about look covered."""
+    models.reply = "General knowledge: berberine is usually taken with meals."
+    answer = services.answerer.ask("What's a typical dose of berberine for insulin resistance?")
+    sent = " ".join(m["content"] for m in models.chats[-1])
+    assert "Usual dose: 500 mg" not in sent and "Berberine (Z Wellness reference)" not in sent
+    assert answer["citations"] == [] and not answer["covered"]
+    assert "doesn't cover" in answer["notice"]
+
+
+def test_the_starter_reference_is_not_one_of_her_sources_in_search(services):
+    passages, covered = services.web._her_sources("What dose of quercetin?")
+    assert not covered and not [p for p in passages if p.shelf == "Reference"]
+
+
+def test_the_reference_module_cannot_make_passages():
+    import momllm.core.reference as reference
+
+    assert not hasattr(reference, "reference_passages")
 
 
 def test_a_formula_entry_has_a_dose_line():
@@ -173,13 +201,6 @@ def test_a_blocked_or_missing_page_is_not_a_source():
     assert not NO_CONTENT.search("Natural Treatments for Hashimoto's")
 
 
-def test_a_referral_clause_goes_and_its_fact_stays():
-    text = "Licorice can raise blood pressure, so you must check with your healthcare provider before adding it [1]."
-    assert drop_referral_clause(text) == "Licorice can raise blood pressure [1]."
-    keep = "Licorice is fine at 2 g, but you should consult your doctor about 5 g a day [1]."
-    assert drop_referral_clause(keep) == keep
-
-
 def test_a_lab_level_is_not_a_dose_but_mg_per_kg_is():
     from momllm.core.flags import DOSE
 
@@ -187,19 +208,17 @@ def test_a_lab_level_is_not_a_dose_but_mg_per_kg_is():
     assert DOSE.search("0.2 mg/kg once a day") and DOSE.search("Berberine 500 mg twice a day")
 
 
-def test_telling_her_to_inform_a_doctor_is_dropped():
-    note = "- **Interaction**: Always disclose all supplements to a doctor before starting.\n- **Interaction**: Adds to warfarin."
-    assert drop_gatekeeping(note) == "- **Interaction**: Adds to warfarin."
-
-
-def test_a_search_answer_gets_the_dose_it_names(services):
+def test_a_search_answer_is_never_given_a_dose_it_didnt_find(services):
+    """D35: the pages named a treatment without an amount, so the answer says so. No dose is added, the gap stays
+    open, and no reference entry joins its sources."""
     from momllm.core.research.web_answer import WebFinding, WebSource
 
     page = WebSource(number=1, title="A made-up page", url="https://example.org/a", text="Text", site="", category="holistic", evidence="Holistic")
     finding = WebFinding(answer="Use **quercetin** for mast cells [1].", verdict="partial", missing="Specific dosages are not given.", sources=[page])
-    done = services.web._with_usual_doses(finding)
-    assert "500 mg twice a day" in done.answer and "[2]" in done.answer
-    assert done.settled and done.missing == "" and done.sources[-1].title == "Quercetin (Z Wellness reference)"
+    done = services.web._chat_answer(finding, "What helps mast cells?")
+    assert "mg" not in done["answer"] and "Usual doses" not in done["answer"]
+    assert done["web"]["missing"] == "Specific dosages are not given." and not done["web"]["settled"]
+    assert [c["title"] for c in done["citations"]] == ["A made-up page"]
 
 
 def test_stop_ends_a_search_at_its_next_step():

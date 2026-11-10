@@ -8,6 +8,7 @@ from __future__ import annotations
 import html
 import json
 import re
+import secrets
 import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -86,7 +87,7 @@ RESEARCH_WORDS = re.compile(r"review|trial|study|research|evidence|government|jo
 # A short bold name leading a point, like "**Berberine**: ...", so herbs, markers and cautions line up in a table.
 LEAD = re.compile(r"^\*\*(?P<label>[^*]{1,60})\*\*\s*[:—–-]?\s*(?P<rest>.*)$")
 PLAIN_LEAD = re.compile(r"^(?P<label>[A-Z][\w'’()/ -]{0,40}?)\s*:\s+(?P<rest>.+)$")
-# For showing a dose in the table. Checks still use flags.DOSE, which is stricter.
+# For showing a dose in the table. Checks use doses.DOSE, the one shared pattern.
 DOSE_PHRASE = re.compile(
     r"\b\d+(?:[.,]\d+)?(?:\s?[-–]\s?\d+(?:[.,]\d+)?)?\s?(?:mg|mcg|µg|g|ml|mL|iu|IU|drops?|tsp|tbsp|caps?|capsules?|tablets?)\b"
     r"(?:\s(?:(?:once|twice|two times|three times|[1-3]-[2-4] times)\s)?(?:daily|a day|per day))?",
@@ -276,21 +277,30 @@ def _write(folder: Path, protocol: Protocol) -> Protocol:
 
 
 class ProtocolLibrary:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, private_drafts: Path | None = None) -> None:
         self.root = root
         self.drafts_root = root / ".drafts"
         self.drafts_root.mkdir(parents=True, exist_ok=True)
+        # Drafts made from a chat. A chat can name a client, so these stay inside the patient lock, under names that
+        # say nothing, until she keeps them. Without the folder (some tests), they go with the other drafts.
+        self.private_drafts = private_drafts or self.drafts_root
+        self.private_drafts.mkdir(parents=True, exist_ok=True)
+
+    def _draft_folder(self, name: str) -> Path:
+        """Where a draft is, or would be written: inside the lock if it was made from a chat."""
+        private = self.private_drafts / name
+        return private if (private / "protocol.json").exists() else self.drafts_root / name
 
     def is_saved(self, name: str) -> bool:
         return bool(SLUG.match(name)) and (self.root / name / "protocol.json").exists()
 
     def is_draft(self, name: str) -> bool:
-        return bool(SLUG.match(name)) and (self.drafts_root / name / "protocol.json").exists()
+        return bool(SLUG.match(name)) and (self._draft_folder(name) / "protocol.json").exists()
 
     def folder(self, name: str) -> Path:
         """A draft is the newest copy, so it's found first."""
         if self.is_draft(name):
-            return self.drafts_root / name
+            return self._draft_folder(name)
         if self.is_saved(name):
             return self.root / name
         raise NotFound("That protocol doesn't exist.")
@@ -299,7 +309,13 @@ class ProtocolLibrary:
         return _load(self.folder(name))
 
     def save_draft(self, protocol: Protocol) -> Protocol:
-        return _write(self.drafts_root / protocol.name, protocol)
+        return _write(self._draft_folder(protocol.name), protocol)
+
+    def save_private_draft(self, protocol: Protocol) -> Protocol:
+        """A new draft made from a chat: kept inside the patient lock, in a folder whose name is a random id. Its
+        title is inside the file, where the lock covers it."""
+        protocol.name = f"d-{secrets.token_hex(6)}"
+        return _write(self.private_drafts / protocol.name, protocol)
 
     def keep(self, name: str, accept_flags: bool = False) -> Protocol:
         """Her yes. This is the only way into the library."""
@@ -314,21 +330,22 @@ class ProtocolLibrary:
         draft.update_reason = ""
         kept = _write(self.root / name, draft)
         history = self.root / name / "history"
-        for old in (self.drafts_root / name / "history").glob("v*.json"):
+        for old in (self._draft_folder(name) / "history").glob("v*.json"):
             shutil.copy2(old, history / old.name)
-        shutil.rmtree(self.drafts_root / name)
+        shutil.rmtree(self._draft_folder(name))
         return kept
 
     def discard(self, name: str) -> None:
         if not self.is_draft(name):
             raise NotFound("There's no draft with that name.")
-        shutil.rmtree(self.drafts_root / name)
+        shutil.rmtree(self._draft_folder(name))
 
     def list(self) -> list[Protocol]:
         return [_load(p) for p in sorted(self.root.iterdir()) if p.is_dir() and self.is_saved(p.name)]
 
     def drafts(self) -> list[Protocol]:
-        return [_load(p) for p in sorted(self.drafts_root.iterdir()) if self.is_draft(p.name)]
+        folders = {p.name: p for root in (self.drafts_root, self.private_drafts) for p in root.iterdir()}
+        return [_load(self._draft_folder(name)) for name in sorted(folders) if self.is_draft(name)]
 
     def article(self, name: str) -> str:
         """Rendered fresh from the protocol, so a fix to how articles are written reaches older ones too."""

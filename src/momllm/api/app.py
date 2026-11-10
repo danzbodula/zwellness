@@ -11,7 +11,7 @@ from typing import Literal
 from fastapi import APIRouter, Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from momllm.api.sessions import SESSION_COOKIE, SESSION_HOURS, Sessions
 from momllm.config import ConfigError, Settings
@@ -20,14 +20,16 @@ from momllm.core.errors import AppError, NotAllowed, NotFound
 from momllm.core.jobs import Priority
 from momllm.core.links import LinkRequest, chat_title, crawl_answer, failed_answer, read_request, saved_answer
 from momllm.core.keys import ensure_secret
+from momllm.core.memory import corrections_shown
 from momllm.core.notes import Status
 from momllm.core.protocols import summary, view
 from momllm.core.reference import dose_cards
+from momllm.core.research.sent import read_sent
 from momllm.core.services import Services, build_services
 
 log = logging.getLogger("momllm")
 
-RESULT_JOBS = {"add-book", "research", "protocol", "labs", "interpret", "web-save", "web-ask", "web-doctor"}
+RESULT_JOBS = {"add-book", "reindex", "research", "protocol", "labs", "interpret", "web-save", "web-ask", "web-doctor"}
 CHAT_CONTEXT_TURNS = 3  # earlier turns a follow-up sees
 
 
@@ -39,6 +41,8 @@ class ReviewedText(BaseModel):
 class Question(BaseModel):
     question: str
     mode: Literal["sources", "web"] = "sources"  # web means Search mode: the question goes to the web engine
+    # Searches she was shown and tapped to send, when one held a word that could be a name. Search mode only.
+    approved: list[str] = Field(default_factory=list, max_length=8)
 
 
 class BookFile(BaseModel):
@@ -98,8 +102,6 @@ class ReviewedLabs(BaseModel):
 
 
 class SourceSetting(BaseModel):
-    level_site: str | None = None  # with level: how far the provider relies on this site (D32)
-    level: str | None = None
     lean: int | None = None
     block: str | None = None
     allow: str | None = None
@@ -287,7 +289,7 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
         except AppError as e:
             return failed_answer(request, e.message)
 
-    def answer_later(turn_id: str, chat_id: str, question: str, mode: str) -> None:
+    def answer_later(turn_id: str, chat_id: str, question: str, mode: str, approved: list[str] | None = None) -> None:
         """Writes the answer on the GPU worker. This bridge lives in the API because chats may not import research:
         the web engine is handed only the question, never the chat."""
 
@@ -297,18 +299,17 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
             try:
                 first = not services.chats.get(chat_id)["turns"]
                 if mode == "web":
-                    answer = services.web.answer_for_chat(question)
+                    answer = services.web.answer_for_chat(question, approved or None)
+                    # Her corrections on this subject are looked up here, after Search returns, and shown beside the
+                    # answer. Search never receives them (rule 6), so none is marked as applied.
+                    answer = answer | {"corrections": corrections_shown(services.memory.relevant(question))}
                     title = answer.get("title") or question
                 else:
                     answer = services.answerer.ask(question, services.chats.history(chat_id, CHAT_CONTEXT_TURNS))
                     title = services.answerer.title(question) if first else ""
                 if first:
                     services.chats.retitle(chat_id, title)
-                check = services.vetter.rules.enabled and bool(answer.get("citations"))
-                if check:
-                    answer = answer | {"vetting": {"state": "working"}}
-                if services.chats.finish_turn(turn_id, answer) and check:
-                    check_sources_later(turn_id, answer, question)
+                services.chats.finish_turn(turn_id, answer)
             except Exception as e:
                 # Only an AppError's message is written for her; other exception text can carry note content.
                 services.chats.fail_turn(turn_id, e.message if isinstance(e, AppError) else "Something went wrong. Try again.")
@@ -316,21 +317,9 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
 
         services.jobs.submit("ask", work, Priority.QUESTION)
 
-    def check_sources_later(turn_id: str, answer: dict, question: str) -> None:
-        """The cross-vetted rating, behind any question waiting for the GPU (D32)."""
-
-        def work() -> None:
-            try:
-                services.chats.set_vetting(turn_id, services.vetter.vet(answer, question))
-            except Exception:
-                services.chats.set_vetting(turn_id, {"state": "failed"})
-                raise
-
-        services.jobs.submit("vet", work, Priority.BATCH)
-
-    def begin_answer(chat_id: str, question: str, mode: str) -> dict:
+    def begin_answer(chat_id: str, question: str, mode: str, approved: list[str] | None = None) -> dict:
         """Saves the question and returns at once, so she can leave the chat and come back to it."""
-        answer_later(services.chats.start_turn(chat_id, question, mode), chat_id, question, mode)
+        answer_later(services.chats.start_turn(chat_id, question, mode), chat_id, question, mode, approved)
         return services.chats.get(chat_id)
 
     @api.post("/chats")
@@ -342,7 +331,7 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
             services.chats.add_turn(chat_id, body.question, answer)
             return services.chats.get(chat_id)
 
-        return begin_answer(services.chats.create(body.question), body.question, body.mode)
+        return begin_answer(services.chats.create(body.question), body.question, body.mode, body.approved)
 
     @api.get("/chats/{chat_id}")
     def chat(chat_id: str) -> dict:
@@ -355,19 +344,7 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
             services.chats.add_turn(chat_id, body.question, link_turn(request))
             return services.chats.get(chat_id)
 
-        return begin_answer(chat_id, body.question, body.mode)
-
-    @api.post("/chats/{chat_id}/turns/{turn_id}/vet")
-    def vet_turn(chat_id: str, turn_id: str) -> dict:
-        """Runs the source check again, after a failure or a restart."""
-        turn = next((t for t in services.chats.get(chat_id)["turns"] if t["id"] == turn_id), None)
-        if turn is None:
-            raise NotFound("That answer doesn't exist.")
-        if not turn["answer"].get("citations"):
-            raise NotAllowed("That answer has no sources to check.")
-        services.chats.set_vetting(turn_id, {"state": "working"})
-        check_sources_later(turn_id, turn["answer"], turn["question"])
-        return services.chats.get(chat_id)
+        return begin_answer(chat_id, body.question, body.mode, body.approved)
 
     @api.post("/chats/{chat_id}/retry")
     def retry_answer(chat_id: str) -> dict:
@@ -443,13 +420,18 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
             "add-book", lambda: services.library.add_book(Path(body.path), body.shelf, body.label, body.url)
         )
 
+    @api.post("/books/reindex")
+    def reindex_books() -> dict:
+        """Embeds every passage again with its heading and re-reads authors. Counts only; nothing leaves this PC."""
+        return job("reindex", services.library.reindex)
+
     @api.post("/books/upload")
     def upload_book(body: BookUpload) -> dict:
         return job("add-book", lambda: services.library.add_upload(body.filename, body.data, body.shelf, body.label))
 
     @api.get("/sources")
     def sources() -> dict:
-        return services.desk.sites.listing() | {"vetting_on": services.vetter.rules.enabled}
+        return services.desk.sites.listing()
 
     @api.put("/sources")
     def change_sources(body: SourceSetting) -> dict:
@@ -462,9 +444,7 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
             sites.allow(body.allow)
         if body.unknown_sites is not None:
             sites.set_unknown(body.unknown_sites)
-        if body.level_site and body.level:
-            sites.set_level(body.level_site, body.level)
-        return sites.listing() | {"vetting_on": services.vetter.rules.enabled}
+        return sites.listing()
 
     @api.get("/sites/crawl")
     def crawl_status() -> dict:
@@ -494,6 +474,11 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
     def approve_search(proposal_id: str) -> dict:
         services.desk.claim(proposal_id)
         return job("research", lambda: services.desk.run(proposal_id))
+
+    @api.get("/research/sent")
+    def sent_searches() -> list[dict]:
+        """Everything that left this PC, newest first: search words and page addresses, never what came back."""
+        return read_sent(settings.research_log)
 
     # ---- Web research: the developer's web-search engine, given only what she types or a page she saves ----
 

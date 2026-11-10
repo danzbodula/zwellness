@@ -7,7 +7,6 @@ import { Banner, CitedPlace, EmptyState, ErrorText, EvidenceTag, Field, PageHead
 import { Markdown } from "../ui/Markdown";
 import { CorrectSheet, sameSourceOnce, showSource } from "./Ask";
 import { flagText } from "./ProtocolArticle";
-import { ClientLink } from "./Clients";
 
 const STATUS: Record<string, [Tone, string]> = {
   extracted: ["attention", "Check the values"],
@@ -182,8 +181,14 @@ export function LabDetail() {
   return (
     <div className="page page-wide">
       <PageHead title={r.client ? `Labs for ${r.client}` : "Lab panel"} back={{ to: "/labs", label: "Labs" }}
-        sub={<>{labStatus(r.status)} <span className="muted">· added {when(r.created_at)}</span>{r.client && <> · <ClientLink name={r.client} /></>}</>} />
+        sub={<>{labStatus(r.status)} <span className="muted">· added {when(r.created_at)}</span>{r.client && <> · {r.client}</>}</>} />
       {r.context && <p className="muted">{r.context}</p>}
+      {editable && (r.unread_lines?.length ?? 0) > 0 && (
+        <Banner tone="attention">
+          {r.unread_lines!.length === 1 ? "One line of the report has a number that wasn't read as a value." : `${r.unread_lines!.length} lines of the report have numbers that weren't read as values.`} Add any that are results:
+          <ul>{r.unread_lines!.map((line, i) => <li key={i} className="mono">{line}</li>)}</ul>
+        </Banner>
+      )}
       {missing > 0 && <Banner tone="failed">{missing} {missing > 1 ? "values weren't" : "value wasn't"} found in the report. Check {missing > 1 ? "them" : "it"} against the original.</Banner>}
 
       <section className="group">
@@ -201,7 +206,7 @@ export function LabDetail() {
                     <td>{cell(i, "unit", `${v.name} unit`)}</td>
                     <td>{cell(i, "reference_range", `${v.name} reference range`, true)}</td>
                     <td className="where"><div className="where-cell"><RangeBar v={v} tone={tone} />
-                      <span><StatusLabel tone={tone}>{label}</StatusLabel>{!v.in_source && <span className="status status-failed"> · not in the report</span>}</span>
+                      <span><StatusLabel tone={tone}>{label}</StatusLabel>{!v.in_source && <span className="status status-failed"> · {v.misplaced ? "not beside this marker in the report" : "not in the report"}</span>}</span>
                       {v.functional_range && <span className="footnote muted">Your optimal range: {v.functional_range.replace("-", "–")}</span>}</div></td>
                     {editable && <td><button className="icon-btn" aria-label={`Remove ${v.name || "this row"}`} title="Remove this row" onClick={() => removeRow(i)}><X size={18} /></button></td>}
                   </tr>

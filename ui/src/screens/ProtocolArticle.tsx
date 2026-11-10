@@ -32,6 +32,8 @@ export function flagText(flag: string): string {
   if (flag === "changes_medication") return "it changes a prescription drug, so check it against the client's medicines first";
   const dose = /^dose_not_in_source:\s*(.*)$/.exec(flag);
   if (dose) return `${dose[1]} isn't in its cited source`;
+  const uncited = /^dose_uncited:\s*(.*)$/.exec(flag);
+  if (uncited) return `${uncited[1]} has no source cited for it`;
   const product = /^names_product:\s*(.*)$/.exec(flag);
   return product ? `names a product, ${product[1]}. Name the herbs or nutrients in it instead` : flag;
 }

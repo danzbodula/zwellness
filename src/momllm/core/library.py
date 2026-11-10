@@ -18,7 +18,7 @@ import sqlite_vec
 from momllm.config import Settings
 from momllm.core.errors import AppError, NotFound
 from momllm.core.llm import ModelClient
-from momllm.core.terms import Terms, bucket
+from momllm.core.terms import STOP, Terms, bucket
 from momllm.core.uploads import MB, save_named
 
 BOOK_UPLOAD_LIMIT = 150 * MB
@@ -30,7 +30,9 @@ RRF_K = 60
 # site articles. Framing words ("actions", "energetics") only decide within those.
 SHELF_RANK = {"Books": 2, "Websites": 0}
 OTHER_SHELF_RANK = 1
-PER_TITLE = 3  # passages from one book or page, so one source can't fill every slot
+PER_SECTION = 3  # passages from one entry of a book, or one page, so a single long section can't fill every slot
+MIN_AUTHOR_WORD = 4  # an author's name word shorter than this is too common to pick a book by
+INDEX_VERSION = 1  # 1: each passage is embedded with its section heading
 
 SCHEMA = """
 create table if not exists books (
@@ -46,7 +48,8 @@ create table if not exists books (
     shelf text not null default 'Books',
     source text not null default '',
     evidence text not null default '',
-    url text not null default ''
+    url text not null default '',
+    author text not null default ''
 );
 create table if not exists chunks (
     id integer primary key,
@@ -56,7 +59,7 @@ create table if not exists chunks (
     section text not null,
     text text not null
 );
-create virtual table if not exists chunks_fts using fts5(text, content='chunks', content_rowid='id');
+create virtual table if not exists chunks_fts using fts5(section, text, content='chunks', content_rowid='id');
 """
 
 
@@ -81,6 +84,8 @@ class Passage:
     match: float = 0.0  # the share of the question's weighted words this passage holds
     subject: float = 0.0  # the same, counting only the question's subject words, not its framing words
     focus: float = 1.0  # how much of the subject the passage is really about, not just mentions once
+    by_author: bool = False  # from a book whose author the question names
+    cached: bool = False  # a downloaded site article: a cached web page, not something she chose for her library
 
 
 def shelf_rank(passage: Passage) -> int:
@@ -216,6 +221,30 @@ def parse_page(path: Path) -> tuple[str, list[Page]]:
     return title, [Page(index=1, label="", section=title, text=text)]
 
 
+def read_author(path: Path) -> str:
+    """A book's author from its own metadata, or "" when the file names none. Only PDFs and EPUBs carry one."""
+    suffix = path.suffix.lower()
+    try:
+        if suffix == ".pdf":
+            with closing(pdfium.PdfDocument(path)) as document:
+                return " ".join((document.get_metadata_value("Author") or "").split())
+        if suffix == ".epub":
+            with zipfile.ZipFile(path) as archive:
+                container = ElementTree.fromstring(archive.read("META-INF/container.xml"))
+                rootfile = next(e for e in container.iter() if e.tag.endswith("rootfile"))
+                opf = ElementTree.fromstring(archive.read(rootfile.attrib["full-path"]))
+                return " ".join(next((e.text for e in opf.iter() if e.tag.endswith("}creator") and e.text), "").split())
+    except (pdfium.PdfiumError, zipfile.BadZipFile, KeyError, StopIteration, ElementTree.ParseError, OSError):
+        pass
+    return ""
+
+
+def embed_text(section: str, text: str) -> str:
+    """What is embedded for a passage: its heading, then its words. An old herbal names the plant in the heading and
+    says "it" underneath."""
+    return f"{section}\n{text}" if section else text
+
+
 def parse_file(path: Path) -> tuple[str, list[Page]]:
     suffix = path.suffix.lower()
     if suffix == ".pdf":
@@ -267,7 +296,61 @@ class Library:
                 f"chunk_id integer primary key, embedding float[{self.config.embedding_dimensions}] "
                 "distance_metric=cosine)"
             )
+            self._bring_up_to_date(db)
             db.commit()
+
+    @staticmethod
+    def _bring_up_to_date(db: sqlite3.Connection) -> None:
+        """An index built by an earlier version gains what this one needs. Keywords are rebuilt here, at once; the
+        embeddings and authors wait for `reindex`, which takes minutes on a full library."""
+        if "author" not in {r["name"] for r in db.execute("pragma table_info(books)")}:
+            db.execute("alter table books add column author text not null default ''")
+        if "section" not in {r["name"] for r in db.execute("pragma table_info(chunks_fts)")}:
+            db.execute("drop table chunks_fts")
+            db.execute("create virtual table chunks_fts using fts5(section, text, content='chunks', content_rowid='id')")
+            db.execute("insert into chunks_fts(chunks_fts) values('rebuild')")
+        if not db.execute("select 1 from chunks limit 1").fetchone():
+            db.execute(f"pragma user_version = {INDEX_VERSION}")  # nothing indexed yet, so nothing is out of date
+
+    def needs_reindex(self) -> bool:
+        """Whether passages were embedded by an earlier version, without their headings."""
+        with closing(self._connect()) as db:
+            return db.execute("pragma user_version").fetchone()[0] < INDEX_VERSION
+
+    def reindex(self) -> dict:
+        """Embeds every passage again, with its heading, and reads each book's author from its own file. Nothing is
+        parsed again and nothing leaves this PC. Returns counts only."""
+        with closing(self._connect()) as db:
+            chunks = db.execute("select id, section, text from chunks order by id").fetchall()
+            books = db.execute("select id, file from books where status = 'indexed' and shelf = 'Books'").fetchall()
+        batch = self.config.embed_batch
+        embeddings: list[list[float]] = []
+        for start in range(0, len(chunks), batch):
+            embeddings += self.models.embed([embed_text(c["section"], c["text"]) for c in chunks[start : start + batch]])
+        authors = {b["id"]: read_author(self.settings.books_dir / b["file"]) for b in books}
+        with closing(self._connect()) as db, db:
+            for chunk, embedding in zip(chunks, embeddings, strict=True):
+                db.execute("delete from vec_chunks where chunk_id = ?", (chunk["id"],))
+                db.execute(
+                    "insert into vec_chunks (chunk_id, embedding) values (?, ?)",
+                    (chunk["id"], sqlite_vec.serialize_float32(embedding)),
+                )
+            for book_id, author in authors.items():
+                db.execute("update books set author = ? where id = ?", (author, book_id))
+            db.execute(f"pragma user_version = {INDEX_VERSION}")
+        log.info("Reindexed the library: %d books, %d chunks", len(books), len(chunks))
+        return {"books": len(books), "chunks": len(chunks)}
+
+    def knows_word(self, word: str) -> bool:
+        """Whether a word appears anywhere in her books, saved pages or downloaded articles. Search uses it to tell
+        an unfamiliar word, which could be a name, from the vocabulary of her field. Nothing leaves this PC."""
+        word = "".join(c for c in word.lower() if c.isalpha())
+        if not word:
+            return False
+        with closing(self._connect()) as db:
+            if db.execute("select 1 from chunks_fts where chunks_fts match ? limit 1", (f'"{word}"',)).fetchone():
+                return True
+        return bool(self.site_index is not None and self.site_index.knows_word(word))
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.settings.index_path)
@@ -367,6 +450,7 @@ class Library:
             count = self._index(
                 stored.name, title, suffix.lstrip("."), digest, pages,
                 shelf=shelf, source=label, evidence=labels[label], url=url,
+                author=read_author(stored) if shelf == "Books" else "",
             )  # fmt: skip
         except BookError as e:
             self._record_failure(stored, suffix.lstrip("."), digest, e.message)
@@ -407,7 +491,7 @@ class Library:
 
     def _index(
         self, file: str, title: str, kind: str, digest: str, pages: list[Page],
-        *, shelf: str, source: str, evidence: str, url: str,
+        *, shelf: str, source: str, evidence: str, url: str, author: str = "",
     ) -> int:  # fmt: skip
         rows = [
             (page, text) for page in pages for text in chunk_text(page.text, self.config.chunk_chars)
@@ -415,20 +499,20 @@ class Library:
         embeddings: list[list[float]] = []
         batch = self.config.embed_batch
         for start in range(0, len(rows), batch):
-            embeddings += self.models.embed([text for _, text in rows[start : start + batch]])
+            embeddings += self.models.embed([embed_text(page.section, text) for page, text in rows[start : start + batch]])
 
         with closing(self._connect()) as db, db:
             book_id = db.execute(
-                "insert into books (file, title, format, sha256, pages, chunks, status, shelf, source, evidence, url) "
-                "values (?, ?, ?, ?, ?, ?, 'indexed', ?, ?, ?, ?)",
-                (file, title, kind, digest, len(pages), len(rows), shelf, source, evidence, url),
+                "insert into books (file, title, format, sha256, pages, chunks, status, shelf, source, evidence, url, author) "
+                "values (?, ?, ?, ?, ?, ?, 'indexed', ?, ?, ?, ?, ?)",
+                (file, title, kind, digest, len(pages), len(rows), shelf, source, evidence, url, author),
             ).lastrowid
             for (page, text), embedding in zip(rows, embeddings, strict=True):
                 chunk_id = db.execute(
                     "insert into chunks (book_id, page_index, page_label, section, text) values (?, ?, ?, ?, ?)",
                     (book_id, page.index, page.label, page.section, text),
                 ).lastrowid
-                db.execute("insert into chunks_fts (rowid, text) values (?, ?)", (chunk_id, text))
+                db.execute("insert into chunks_fts (rowid, section, text) values (?, ?, ?)", (chunk_id, page.section, text))
                 db.execute(
                     "insert into vec_chunks (chunk_id, embedding) values (?, ?)",
                     (chunk_id, sqlite_vec.serialize_float32(embedding)),
@@ -446,7 +530,8 @@ class Library:
         by the whole phrase, but covered when a passage holds the topic's own words, counted plainly. Rarity would
         mislead there, because a new library may hold nothing but that topic.
         """
-        passages = self._search(question)
+        question, by_author = self._named_authors(question)
+        passages = self._search(question, by_author)
         if self.site_index is not None:
             passages += self.site_index.search(question, about=about)[0]
         if shelf in SHELVES:
@@ -469,16 +554,48 @@ class Library:
             thyroid nodules that mentions insulin resistance in passing shouldn't outrank one about insulin resistance."""
             return bucket(topic.share(f"{p.title} {p.section}")) if topic is not None and topic.words else 0.0
 
-        # The subject first, then her books ahead of other shelves and site articles, then the framing words.
-        # A stable sort keeps each source's own order between equal scores.
+        def hers_first(p: Passage) -> int:
+            """Her sources first (D35): a book or a page she saved, when it is about the subject, comes before every
+            downloaded site article. The two indexes score on different scales, so they are tiered, not compared."""
+            return 0 if not p.cached and p.subject > 0 and p.focus >= self.config.min_focus else 1
+
+        # A book whose author the question names first, then her own sources ahead of cached web pages, then the
+        # subject, then her books ahead of other shelves, then how much the passage is about the subject, then the
+        # framing words. A stable sort keeps each source's own order between equal scores.
         low_value = re.compile("|".join(self.config.low_value_titles), re.IGNORECASE) if self.config.low_value_titles else None
         passages.sort(
-            key=lambda p: (bool(low_value and low_value.search(p.title)), -about_topic(p), -bucket(p.subject), -shelf_rank(p), -bucket(p.match))
+            key=lambda p: (
+                bool(low_value and low_value.search(p.title)), -about_topic(p), -p.by_author, hers_first(p),
+                -bucket(p.subject),
+                -shelf_rank(p), -bucket(p.focus), -bucket(p.match),
+            )  # fmt: skip
         )
         return passages[: self.config.top_k + 2], covered
 
-    def _search(self, question: str) -> list[Passage]:
+    def _named_authors(self, question: str) -> tuple[str, set[int]]:
+        """An author's name in a question says which book to look in; it isn't what the question is about. Returns
+        the question without those names, and the ids of the books they wrote. "Culpeper" is in neither the title nor
+        the text of his herbal, so as a subject word it sent the search to pages that merely mention him."""
+        with closing(self._connect()) as db:
+            rows = db.execute("select id, author from books where status = 'indexed' and author != ''").fetchall()
+        names: dict[str, set[int]] = {}
+        for row in rows:
+            for word in re.findall(r"\w+", row["author"].lower()):
+                if len(word) >= MIN_AUTHOR_WORD and word not in STOP:
+                    names.setdefault(word, set()).add(row["id"])
+        books: set[int] = set()
+        kept = question
+        for word, ids in names.items():
+            stripped = re.sub(rf"\b{re.escape(word)}(?:['’]s)?\b", " ", kept, flags=re.IGNORECASE)
+            if stripped != kept:
+                kept, books = stripped, books | ids
+        if not books or not Terms(kept, self.settings.terms()).words:
+            return question, set()  # "What did Culpeper say?" keeps his name: it is all there is to search for
+        return " ".join(kept.split()), books
+
+    def _search(self, question: str, by_author: set[int] | None = None) -> list[Passage]:
         """Hybrid search: keywords catch exact Latin names and drugs, vectors catch meaning."""
+        by_author = by_author or set()
         terms = Terms(question, self.settings.terms())
         instruction = self.config.query_instruction
         vector = self.models.embed([f"Instruct: {instruction}\nQuery: {question}"])[0]
@@ -513,7 +630,7 @@ class Library:
             candidates = []
             for chunk_id, score in scores.items():
                 row = db.execute(
-                    "select c.text, c.page_label, c.section, b.title, b.shelf, b.evidence, b.url from chunks c "
+                    "select c.text, c.page_label, c.section, b.id as book_id, b.title, b.shelf, b.evidence, b.url from chunks c "
                     "join books b on b.id = c.book_id where c.id = ?",
                     (chunk_id,),
                 ).fetchone()
@@ -531,18 +648,24 @@ class Library:
                     subject=terms.subject_share(words),
                     focus=terms.subject_focus(f"{row['title']} {row['section']}", row["text"]),
                 )
+                passage.by_author = row["book_id"] in by_author and passage.subject > 0
                 candidates.append((score, passage))
-        # Most of the question's subject first, then her books ahead of her other shelves, then the rest of its
-        # words, then meaning and keywords together. With no word in common at all, this is the plain hybrid order.
+        # A book whose author the question names first. Then most of the question's subject, then her books ahead of
+        # her other shelves, then the passages that are about the subject ahead of ones that mention it once, then the
+        # rest of its words, then meaning and keywords together. With no word in common at all, this is the plain
+        # hybrid order.
         # The shelf has to count here too: these are the only passages of hers that reach the final ranking, and
         # research abstracts holding "herbal" and "actions" would otherwise push an old herbal's entry out.
-        candidates.sort(key=lambda c: (-bucket(c[1].subject), -shelf_rank(c[1]), -bucket(c[1].match), -c[0]))
+        candidates.sort(
+            key=lambda c: (-c[1].by_author, -bucket(c[1].subject), -shelf_rank(c[1]), -bucket(c[1].focus), -bucket(c[1].match), -c[0])
+        )
         chosen: list[Passage] = []
-        per_title: dict[str, int] = {}
+        per_section: dict[tuple[str, str], int] = {}
         for _, passage in candidates:
-            if per_title.get(passage.title, 0) >= PER_TITLE:
+            entry = (passage.title, passage.section)
+            if per_section.get(entry, 0) >= PER_SECTION:
                 continue
-            per_title[passage.title] = per_title.get(passage.title, 0) + 1
+            per_section[entry] = per_section.get(entry, 0) + 1
             chosen.append(passage)
             if len(chosen) >= self.config.top_k:
                 break

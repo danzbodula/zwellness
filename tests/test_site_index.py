@@ -28,7 +28,7 @@ def test_search_finds_and_labels_a_passage(index):
     passages, covered = index.search("berberine insulin")
     assert covered
     assert passages[0].title == "Berberine and blood sugar (Chris Kresser)"
-    assert passages[0].evidence == "Holistic practitioner source"
+    assert passages[0].evidence == "Cached web page · Holistic practitioner source"
     assert passages[0].url == "https://chriskresser.com/berberine"
     assert passages[0].shelf == "Websites"
 

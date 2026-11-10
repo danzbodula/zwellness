@@ -2,15 +2,10 @@
 
 import re
 
-from momllm.core.flags import DOSE
+from momllm.core.doses import CITATION, DOSE, untraced  # noqa: F401  (DOSE and CITATION are used from here too)
 from momllm.core.library import Passage
 
-CITATION = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")  # models write both [1] and [1, 2]
 BULLET = re.compile(r"^\s*[-*•]\s+(.*\S)\s*$")
-
-
-def _squash(text: str) -> str:
-    return re.sub(r"\s+", "", text).lower()
 
 
 def cited_numbers(text: str, passage_count: int) -> list[int]:
@@ -46,10 +41,8 @@ def check_claim(text: str, passages: list[Passage]) -> list[str]:
     numbers = cited_numbers(text, len(passages))
     if not numbers:
         return ["no_citation"]
-    cited = _squash(" ".join(passages[n - 1].text for n in numbers))
-    return [
-        f"dose_not_in_source: {m.group()}" for m in DOSE.finditer(text) if _squash(m.group()) not in cited
-    ]
+    cited = "\n".join(passages[n - 1].text for n in numbers)
+    return [f"dose_not_in_source: {dose}" for dose in untraced(text, cited)]
 
 
 def bullets(text: str) -> list[str]:

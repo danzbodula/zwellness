@@ -161,6 +161,7 @@ shelve_chars = 4000       # how much of a page the model reads to choose its she
 # answer. A second round runs only when the first didn't settle it; after that it says no definitive answer.
 chat_rounds = 2
 chat_seconds = 75
+chat_limit_seconds = 150
 chat_queries = 3
 chat_pages = 4
 chat_fetch_chars = 30000       # read this much of a page, then keep its best parts

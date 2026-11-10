@@ -16,6 +16,7 @@ from momllm.core.library import Library
 from momllm.core.research.connectors import CONNECTORS
 from momllm.core.research.gate import check_query
 from momllm.core.research.http import ResearchClient
+from momllm.core.research.sent import record_sent
 from momllm.core.sites import SiteDirectory
 
 log = logging.getLogger("momllm")
@@ -215,8 +216,5 @@ class ResearchDesk:
         return self.get(proposal_id)
 
     def _log(self, query: str, results: dict) -> None:
-        self.settings.logs_dir.mkdir(parents=True, exist_ok=True)
         counts = {name: len(r["titles"]) for name, r in results.items()}
-        line = json.dumps({"at": datetime.now(UTC).isoformat(timespec="seconds"), "query": query, "found": counts})
-        with self.settings.research_log.open("a", encoding="utf-8") as f:
-            f.write(line + "\n")
+        record_sent(self.settings.research_log, query=query, via="approved", found=counts)

@@ -8,7 +8,6 @@ import { Markdown } from "../ui/Markdown";
 import { plainText, usePrint } from "../ui/Print";
 import { greeting } from "../ui/greeting";
 import { ChatMenu, RecentsSheet, useChats } from "./Chats";
-import { VettingCard } from "../ui/Vetting";
 import { CrawlCard, SaveResult } from "./WebResearch";
 
 // Z Wellness opens on a conversation, as Z Studio does: a greeting with what's changed and what she might do next,
@@ -39,11 +38,6 @@ function useUpdate(status: Status): { lines: string[]; actions: Action[] } {
   const due = useQuery({ queryKey: ["protocols", "due"], queryFn: () => api<ProtocolSummary[]>("/protocols/refresh/due") });
   const lines: string[] = [];
   const actions: Action[] = [];
-  const notes = status.notes.transcribed ?? 0;
-  if (notes) {
-    lines.push(notes === 1 ? "A scanned note is ready to check against its scan." : `${notes} scanned notes are ready to check against their scans.`);
-    actions.push({ label: notes === 1 ? "Check the note" : "Check the notes", to: "/notes" });
-  }
   for (const d of protocols.data?.drafts ?? []) {
     lines.push(`The ${d.title.replace(/: Functional Protocol$/, "")} draft is ready to read${d.flagged_claims ? `, with ${d.flagged_claims} ${d.flagged_claims === 1 ? "claim" : "claims"} to check` : ""}.`);
     actions.push({ label: `Read the ${d.title.replace(/: Functional Protocol$/, "")} draft`, to: `/protocols/${d.name}` });
@@ -56,7 +50,6 @@ function useUpdate(status: Status): { lines: string[]; actions: Action[] } {
     lines.push(`${status.searches_waiting} ${status.searches_waiting === 1 ? "search is" : "searches are"} waiting for your OK before anything is sent.`);
     actions.push({ label: "Review searches", to: "/research" });
   }
-  if (status.notes.failed) lines.push(`${status.notes.failed} ${status.notes.failed === 1 ? "scan" : "scans"} couldn't be read.`);
   if (status.site_index.due && !status.site_index.downloading) {
     lines.push("The holistic site articles are over a month old.");
     actions.push({ label: "Update site articles", to: "/sources" });
@@ -207,7 +200,7 @@ export function ChatPage() {
   // The answer is written on the PC whether or not this page is open, so the page only has to look.
   const chat = useQuery({
     queryKey: ["chat", id], queryFn: () => api<Chat>(`/chats/${id}`),
-    refetchInterval: (query) => (query.state.data?.working || query.state.data?.checking ? 2000 : false),
+    refetchInterval: (query) => (query.state.data?.working ? 2000 : false),
   });
   const [mode, setMode] = useState<Mode>("sources");
   const [pending, setPending] = useState<{ question: string; since: number; mode: Mode } | null>(null);
@@ -222,12 +215,13 @@ export function ChatPage() {
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [id, chat.data?.turns.length, waiting.length, pending]);
   useEffect(() => { queries.invalidateQueries({ queryKey: ["chats"] }); }, [id, working, queries]);  // Recents' name and dot
 
-  const ask = async (question: string, override?: Mode) => {
+  const ask = async (question: string, override?: Mode, approved?: string[]) => {
     const chosen = override ?? mode;
     setPending({ question, since: Date.now(), mode: chosen });
+    setMode("sources");  // Search is chosen for one question at a time
     setError("");
     try {
-      queries.setQueryData(["chat", id], await post<Chat>(`/chats/${id}/ask`, { question, mode: chosen }));
+      queries.setQueryData(["chat", id], await post<Chat>(`/chats/${id}/ask`, { question, mode: chosen, approved: approved ?? [] }));
       queries.invalidateQueries({ queryKey: ["chats"] });
     } catch (e) { setError(message(e)); }
     setPending(null);
@@ -252,7 +246,7 @@ export function ChatPage() {
         <button className="icon-btn phone-only" aria-label="New chat" title="New chat" onClick={newChat}><Plus size={22} /></button>
       </header>
       <div className="chat-col chat-turns">
-        {c.turns.map((t) => <TurnView key={t.id} turn={t} chatId={id} onSearchWeb={() => ask(t.question, "web")} />)}
+        {c.turns.map((t) => <TurnView key={t.id} turn={t} chatId={id} onSearchWeb={() => ask(t.question, "web")} onSendSearches={(held) => ask(t.question, "web", held)} />)}
         {waiting.map((w) => <WaitingTurn key={w.id} waiting={w} progress={progress} onRetry={retry} />)}
         {pending && (
           <div className="turn">
@@ -312,7 +306,9 @@ export function sameSourceOnce(citations: Citation[]): { numbers: number[]; c: C
   return [...seen.values()];
 }
 
-function TurnView({ turn, chatId, onSearchWeb }: { turn: ChatTurn; chatId: string; onSearchWeb?: () => void }) {
+function TurnView({ turn, chatId, onSearchWeb, onSendSearches }: {
+  turn: ChatTurn; chatId: string; onSearchWeb?: () => void; onSendSearches?: (held: string[]) => void;
+}) {
   const queries = useQueryClient();
   const [correcting, setCorrecting] = useState(false);
   const [expanding, setExpanding] = useState(false);
@@ -393,7 +389,19 @@ function TurnView({ turn, chatId, onSearchWeb }: { turn: ChatTurn; chatId: strin
         {answer.mode === "web" && !answer.web_expanded && answer.web?.settled && answer.web.missing && (
           <p className="footnote muted">Still open: {answer.web.missing}</p>
         )}
-        {answer.mode === "web" && answer.web && (
+        {answer.mode === "web" && answer.web?.confirm && answer.web.confirm.length > 0 && (
+          // Nothing has left this PC. She reads the exact searches, and only her tap sends them.
+          <Banner tone="attention">
+            The exact searches:
+            <ul>{answer.web.confirm.map((q) => <li key={q}>{q}</li>)}</ul>
+            {onSendSearches && (
+              <button className="btn btn-tinted btn-small" onClick={() => onSendSearches(answer.web?.confirm ?? [])}>
+                <Globe size={14} aria-hidden /> Send these searches
+              </button>
+            )}
+          </Banner>
+        )}
+        {answer.mode === "web" && answer.web && !answer.web.confirm?.length && (
           answer.web.queries.length
             ? (
               <details className="web-searches">
@@ -403,7 +411,6 @@ function TurnView({ turn, chatId, onSearchWeb }: { turn: ChatTurn; chatId: strin
             )
             : <p className="footnote muted">{answer.citations.length > 0 && answer.citations.every((c) => c.evidence.startsWith("Starter reference")) ? "Answered from your dose reference; no search was sent." : "Answered from your sources; no search was sent."}</p>
         )}
-        {answer.vetting && <VettingCard vetting={answer.vetting} chatId={chatId} turnId={turn.id} />}
         {answer.citations.length > 0 && (
           <section className="sources">
             <h3>Sources</h3>
@@ -423,7 +430,26 @@ function TurnView({ turn, chatId, onSearchWeb }: { turn: ChatTurn; chatId: strin
           </section>
         )}
         {answer.uncited && <p className="footnote muted">This answer didn't cite a source, so treat it as general.</p>}
-        {answer.corrections_applied.length > 0 && (
+        {answer.dose_checks && answer.dose_checks.length > 0 && (
+          // Code marks a dose it can't trace; it never changes the answer. She decides.
+          <Banner tone="attention">
+            Check {answer.dose_checks.length === 1 ? "this dose" : "these doses"} before using {answer.dose_checks.length === 1 ? "it" : "them"}:
+            {answer.dose_checks.map((d) => (
+              <div key={`${d.dose}-${d.problem}`}>
+                <strong>{d.dose}</strong>: {d.problem === "uncited" ? "no source is cited for it." : "it isn't in the source cited for it."}
+              </div>
+            ))}
+          </Banner>
+        )}
+        {answer.corrections && answer.corrections.length > 0 ? (
+          // Search never sees her corrections, so beside a Search answer they are shown for her to check it against.
+          <Banner tone={answer.mode === "web" ? "attention" : "info"}>
+            {answer.mode === "web"
+              ? `Search doesn't use your corrections. Check this answer against ${answer.corrections.length === 1 ? "this one" : "these"}:`
+              : `Used your ${answer.corrections.length === 1 ? "correction" : "corrections"}:`}
+            {answer.corrections.map((c) => <div key={c.id}>“{c.correct}”</div>)}
+          </Banner>
+        ) : answer.corrections_applied.length > 0 && (
           <p className="footnote muted">Used {answer.corrections_applied.length} of your corrections.</p>
         )}
         <div className="turn-actions">

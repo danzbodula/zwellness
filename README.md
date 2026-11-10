@@ -75,7 +75,7 @@ In the app, they're on **Library, Web research**. In a chat, paste a link with "
 
 **Library, Review answers** shows Z Wellness's answers beside Claude's, with a critic's scores, for you to mark Good or Bad. Your grades stay on this PC and guide the next round of prompt changes.
 
-The box under a chat has two modes. **Sources only** (the default) answers from her shelves, books and saved protocols. **Search** first answers from her own sources — books, saved pages and the holistic articles she has already downloaded — and that part sends nothing. If they don't settle the question, it plans its own web searches, reads pages from the sites her directory allows, and answers with numbered sources. It reads holistic sites first, obeys her blocked sites and holistic knob, and never reads an unlisted site unless she has turned those on. Only the question she types leaves this PC; earlier turns, notes, labs, books and corrections stay. A second round runs only when the first didn't settle the question. If it still can't, the answer says **No definitive answer found** and what is missing, rather than stretching what it has. A partial answer that gives concrete doses counts as settled: it shows the protocol, with the remaining gap in a short **Still open** note rather than a banner over the whole answer.
+The box under a chat has two modes. **Sources only** (the default) answers from her shelves, books and saved protocols. **Search** first answers from her own sources — books, saved pages and the holistic articles she has already downloaded — and that part sends nothing. If they don't settle the question, it plans its own web searches, reads pages from the sites her directory allows, and answers with numbered sources. It reads holistic sites first, obeys her blocked sites and holistic knob, and reads unlisted sites last unless she has turned those off. Only the question she types leaves this PC; earlier turns, notes, labs, books and corrections stay. A search with a lone number is never sent, and one with a word that could be a name is shown to her first and sent only on her tap. Every search and page address sent is in the outbound log, listed under Sent searches. A second round runs only when the first didn't settle the question. If it still can't, the answer says **No definitive answer found** and what is missing, rather than stretching what it has. A partial answer that gives concrete doses counts as settled: it shows the protocol, with the remaining gap in a short **Still open** note rather than a banner over the whole answer.
 
 A Search answer also has a full-width **Show me more** button: it writes a longer, sectioned protocol from the same saved pages, with no new search, and keeps it on the answer for when she comes back. The answer shows the searches it sent, or says no query was sent, and links every source it used. When a sources-only answer is uncovered, a **Search wider for this** button repeats the question in Search mode.
 
@@ -85,6 +85,7 @@ A Search answer also has a full-width **Show me more** button: it writes a longe
 |---|---|
 | `momllm ask "question"` | Answers from shelves and saved protocols, with citations |
 | `momllm add-book <file>` | Adds a book. PDF, EPUB, HTML, text or Markdown |
+| `momllm reindex` | Brings the library's index up to date after an upgrade. `momllm status` says when it's needed |
 | `momllm add-book <file> --shelf Supplements --label examine --url <link>` | Adds a saved page with its shelf, evidence label and link |
 
 Shelves: Books, Supplements, Conditions, Protocols, Safety and Interactions, Labs and Biomarkers.
@@ -182,8 +183,6 @@ On her Mac: install Tailscale, sign in to the same tailnet, run step 3 on the PC
 
 The PC only allows key logins from the `mom` account, and only a tunnel to the backend. The firewall rule covers the home network and never the internet.
 
-The PC only allows key logins from the `mom` account, and only a tunnel to the backend. The firewall rule covers the home network and never the internet.
-
 ## Adding a research source
 
 1. Get approval to add the host.
@@ -220,6 +219,7 @@ Stop the backend first, because the evaluation starts its own models.
 | `uv run python eval/run_eval.py --label qwen4b --chat-model Qwen3.5-4B-Q4_K_M.gguf` | The same with another chat model |
 | `uv run python eval/run_eval.py --label v2 --system-prompt variants/system-v2` | The same with another system prompt |
 | `uv run python eval/run_eval.py --only framework,interaction` | Only some kinds of question |
+| `uv run python eval/compare.py before after` | Compares two builds question by question over their runs. Run each build at least five times under one label first |
 | `uv run python eval/run_search.py --label <name>` | Runs 12 live Search questions through the running app and prints marks and totals |
 
 Questions are in `eval\questions.toml`, and anyone can add to it. Answers and a score sheet for people to fill in go to `eval-answers\` in the data folder. Totals go to `eval\results\history.jsonl`. The made-up lab panels are removed from the labs list once scored; their records stay in `eval-answers\`.

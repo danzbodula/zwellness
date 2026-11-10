@@ -137,15 +137,6 @@ def test_nothing_enters_the_library_without_her_yes(services, models):
     assert services.protocols.drafts() == []
 
 
-def test_model_can_only_make_drafts(services, models):
-    models.scripted_calls = [
-        {"id": "1", "function": {"name": "fp_save", "arguments": '{"name": "My Idea", "content": "- A claim"}'}}
-    ]
-    services.answerer.ask("Save this")
-    assert services.protocols.list() == []
-    assert services.protocols.drafts()[0].name == "my-idea"
-
-
 def test_drafts_are_not_used_as_guidance(services, models):
     services.protocols.save_draft(Protocol(name="mcas", title="MCAS", topic="mcas"))
     models.scripted_calls = [{"id": "1", "function": {"name": "fp_protocols", "arguments": '{"name": "mcas"}'}}]

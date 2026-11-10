@@ -23,6 +23,7 @@ from pydantic import BaseModel, ValidationError
 
 from momllm.config import WebSearchSettings
 from momllm.core.errors import AppError
+from momllm.core.research.sent import record_sent
 
 log = logging.getLogger("momllm")
 
@@ -230,9 +231,14 @@ class ModelEndpoint:
 
 class WebSearch:
     def __init__(
-        self, settings: WebSearchSettings, runner: Runner | None = None, keys: Callable[[], dict] | None = None
+        self,
+        settings: WebSearchSettings,
+        runner: Runner | None = None,
+        keys: Callable[[], dict] | None = None,
+        log_path: Path | None = None,
     ) -> None:
         self.settings = settings
+        self.log_path = log_path  # the outbound log: every search and address is written there before it is sent
         self.runner = runner or ProcessRunner()
         self.keys = keys  # her search-provider keys, read fresh for each call from the file she keeps
         self._lock = threading.Lock()
@@ -255,7 +261,8 @@ class WebSearch:
 
     # -- commands --
 
-    def search(self, query: str, top: int = 8) -> list[SearchResult]:
+    def search(self, query: str, top: int = 8, seconds: float | None = None) -> list[SearchResult]:
+        """`seconds` shortens the time allowed, for a caller with a deadline. It never lengthens it."""
         query = _required(query, "Type something to search for.")
         # The configured backend first, then the configured fallbacks. With no fallbacks set, the engine's own auto
         # order is the fallback. A failing backend costs time (DuckDuckGo took 25 s to fail each query), so a keyed
@@ -267,7 +274,7 @@ class WebSearch:
                 stdout = self._call(
                     "search",
                     [query, "-Top", str(top), "-Backend", backend, "-Json"],
-                    self.settings.search_seconds,
+                    min(self.settings.search_seconds, seconds or self.settings.search_seconds),
                 )
                 data = _json(stdout)
                 if isinstance(data, dict):  # PowerShell writes a lone result as an object
@@ -275,18 +282,21 @@ class WebSearch:
                 results = [_model(SearchResult, item) for item in data or []]
                 if results:
                     return results
+            except Cancelled:  # her Stop button: the next provider isn't tried
+                raise
             except WebSearchError as e:
                 last_error = e
         if last_error is not None:
             raise last_error
         return []
 
-    def fetch(self, url: str, max_chars: int | None = None) -> FetchedPage:
+    def fetch(self, url: str, max_chars: int | None = None, seconds: float | None = None) -> FetchedPage:
         url = _required(url, "Paste a web address.")
         if not url.lower().startswith(("https://", "http://")):
             raise PageUnreadable("A web address starts with https://.")
         chars = str(max_chars or self.settings.page_chars)
-        stdout = self._call("fetch", [url, "-MaxChars", chars, "-Json"], self.settings.fetch_seconds)
+        timeout = min(self.settings.fetch_seconds, seconds or self.settings.fetch_seconds)
+        stdout = self._call("fetch", [url, "-MaxChars", chars, "-Json"], timeout)
         page = _model(FetchedPage, _json(stdout))
         if not page.text.strip():
             raise PageUnreadable("That page had no text to read.")
@@ -343,6 +353,7 @@ class WebSearch:
         if endpoint:
             # The key goes in the environment, not the arguments, so it never shows in a process list.
             env |= {"QWEN_BASE_URL": endpoint.base_url, "QWEN_MODEL": endpoint.model, "QWEN_API_KEY": endpoint.key}
+        self._record(command, extra)
         with self._lock:
             self.running, self.progress = command, ""
             try:
@@ -357,6 +368,15 @@ class WebSearch:
         if result.exit_code != 0:
             raise _classify(command, _last_error(result.stderr))
         return result.stdout
+
+    def _record(self, command: str, extra: list[str]) -> None:
+        """Writes what is about to leave to the outbound log. The engine check sends nothing she typed."""
+        if self.log_path is None or command == "doctor" or not extra:
+            return
+        entry: dict[str, str] = {"url" if command in {"fetch", "blog"} else "query": extra[0], "via": command}
+        if "-Backend" in extra:
+            entry["provider"] = extra[extra.index("-Backend") + 1]
+        record_sent(self.log_path, **entry)
 
     def _progress(self, line: str) -> None:
         self.progress = line.removeprefix("[..]").removeprefix("[+]").removeprefix("[!]").strip()

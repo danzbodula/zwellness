@@ -20,7 +20,7 @@ export function Clients() {
   const clients = list.data ?? [];
   return (
     <div className="page">
-      <PageHead title="Clients" back={{ to: "/library", label: "Library" }}
+      <PageHead title="Clients" back={{ to: "/settings", label: "Settings" }}
         sub="Everyone you've put a name or initials on, in Notes or Labs. Names stay on this computer." />
       <ErrorText error={list.error} />
       {list.isPending ? <Working label="Loading" /> : clients.length === 0 ? (

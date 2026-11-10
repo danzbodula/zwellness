@@ -57,7 +57,7 @@ def _imports(path: Path) -> list[str]:
 
 PATIENT_MODULES = [
     "pipeline", "labs", "notes", "memory", "answers", "agent", "tools", "flags", "claims",
-    "library", "site_index", "sites", "links", "chats", "reviews", "vetting",
+    "library", "site_index", "sites", "links", "chats", "reviews",
 ]  # fmt: skip
 
 

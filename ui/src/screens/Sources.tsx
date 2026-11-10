@@ -46,14 +46,8 @@ export function Sources() {
     const always = prefs.allowed.includes(r.name);
     return (
       <div key={r.name} className="list-row">
-        <span className="row-main"><span className="row-title">{r.label}</span>{"searchable" in r && <span className="row-sub">{r.name}{sources.data?.vetting_on && r.level && ` · ${r.level_set ? "" : "Starter level: "}${r.level === "reliable" ? "Reliable" : "General"}`}</span>}</span>
+        <span className="row-main"><span className="row-title">{r.label}</span>{"searchable" in r && <span className="row-sub">{r.name}</span>}</span>
         <CategoryTag category={r.category} />
-        {"searchable" in r && sources.data?.vetting_on && r.level && (
-          <button className="btn btn-plain" onClick={() => change(
-            { level_site: r.name, level: r.level === "reliable" ? "general" : "reliable" },
-            `Saved. ${r.label} is ${r.level === "reliable" ? "general" : "reliable"} for the source check.`,
-          )}>{r.level === "reliable" ? "Mark general" : "Mark reliable"}</button>
-        )}
         {r.name === "web" && status.data?.web_search !== "ready" ? <StatusLabel tone="neutral">Needs a key to work</StatusLabel>
           : blocked ? <StatusLabel tone="neutral">Blocked</StatusLabel>
           : always ? <StatusLabel tone="ok">Always used</StatusLabel>
@@ -95,7 +89,7 @@ export function Sources() {
 
       <Group title="Sites the directory doesn't know">
         <div className="list-row">
-          <span className="row-main">Use unlisted sites<span className="row-sub">Off keeps research to sites the directory knows and has labeled.</span></span>
+          <span className="row-main">Use unlisted sites<span className="row-sub">On, Search also reads sites the directory doesn't list, after the listed ones, marked Unrated website. Off keeps Search to listed sites.</span></span>
           <Toggle label="Use unlisted sites" checked={prefs.unknown_sites} onChange={(on) => change({ unknown_sites: on }, on ? "Saved. Unlisted sites are used." : "Saved. Only listed sites are used.")} />
         </div>
       </Group>
@@ -122,7 +116,6 @@ export function Sources() {
 
       <section className="group">
         <h2 className="group-title">Every source and site</h2>
-        {sources.data.vetting_on && <p className="group-foot">Reliable or General is your call, and decides what counts toward Cross-vetted: three independent sources, at least two of them reliable. Starter levels stand until you change them.</p>}
         <p className="group-foot">Contested sites have been widely criticized for health misinformation. They're used only as far as your lean allows, and their claims are labeled so you can check them. Block any you never want used.</p>
         <div className="card list">
           {[["Research sources", sources.data.sources] as const, ...sitesByCategory.map(([cat, list]) => [siteTitle[cat], list] as const)].map(([title, list]) => {

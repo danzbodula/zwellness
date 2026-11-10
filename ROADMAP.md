@@ -4,6 +4,8 @@ The plan, in order. The rules are in [CLAUDE.md](CLAUDE.md). The design is in [A
 
 **Status:** The goal changed: this is now a research, protocol and labs assistant modeled on the "Functional Health Extension" architecture, with notes kept as a scanner workflow. M5a to M5c are built and tested on fake data, and they run end to end on real models and live sources. Protocol quality is the main open problem. The M1 encryption check is still open. M4 needs her fake notes and categories. The developer is collecting more APIs and sources.
 
+**Direction changed, 9 November 2026 (D35):** a full review (REVIEW.md) found the answer filters deleting cautions and appending doses. The product is narrowed to questions, one Search, kept protocols, labs and corrections. Scanned notes are deferred. **Start at M11 below.** M4 and the notes parts of M8 and M10 wait for a later phase, and prompt and model tuning (M6, most of M7) wait for the new PC.
+
 A **review gate** means stop and wait for the developer's approval.
 
 ## Phase 1: working system from a CLI
@@ -351,25 +353,93 @@ Requirements:
   - [x] Create the chat and its question at once, run the answer in the background, and let the page pick up progress when she comes back.
   - [x] Make the Z Wellness logo open the chat that's thinking, or home if none is.
   - [x] Show an interrupted answer with a retry button after a backend restart.
-- [ ] Cross-vetted rating on every sourced statement (D32):
+- [x] ~~Cross-vetted rating on every sourced statement (D32)~~ Dropped 9 November 2026 (D35); the code was removed 10 November 2026. The items below are history:
   - [x] Count independent sources only: same owner or copied text counts once, including a `family` for sites under one owner.
   - [x] Draft a reliability level for each site, and let the current provider change any of them in the app. The control is hidden while the rating is off.
   - [x] Check every source individually against each statement: supports, contradicts or unrelated. Code checks doses and that each quoted sentence is really in the passage.
   - [x] Build a practice test of statements and passages (`eval\run_vetting.py`).
-  - [ ] Pass an audit of real answers, then set `enabled = true`. On 8 November 2026 only about half of 16 real "supports" verdicts held up (D32).
+  - [x] ~~Pass an audit of real answers, then set `enabled = true`.~~ Not done and no longer planned: on 8 November 2026 only about half of 16 real "supports" verdicts held up (D32).
   - [x] Show the rating on chat answers, with each source's own result and quoted sentence in the detail view. Hidden while the rating is off.
   - [ ] Add a way for the provider to mark a statement Reviewed.
   - [ ] Show it on protocols, with every dose rated individually and refreshed by the monthly re-research.
 - [x] Answers she can act on (D34): doses from a starter reference, lab values checked in code, no dead ends in Search, bold and table clean-up, a renderer that copes with how models write, and + / − for larger text.
 - [ ] She reviews `config\reference.toml` and `config\herb_cautions.toml`.
 - [x] Choose a search provider: Brave first, Tavily as fallback, from a 12-query comparison.
-- [x] Safety notes fitted to what the answer recommends (`core\safety.py`); the reference covers conditions and classic TCM formulas.
+- [x] Safety notes fitted to what the answer recommends (`core\safety.py`, removed under D35: see M11, item 2); the reference covers conditions and classic TCM formulas.
 - [x] From the NP critic: a dose card (type an herb, get its reference entry instantly), a client handout (plain language, printable), save an answer to a protocol, copy and print, and a Stop button with progress steps while searching.
 - [ ] Upload a lab PDF or a book from the Mac. Today labs are pasted as text, and books are added by a path on the PC.
 - [ ] Start the backend when her account logs in.
 - [ ] She tries it on her Mac, and the developer collects what's confusing.
 
 **Done when:** she can do all of the above without a terminal, and the M8 checklist still passes.
+
+### M11. Trust first (D35)
+
+Findings are numbered as in REVIEW.md. One at a time: failing test first, then the change, then `uv run pytest`.
+
+**Now: none of this depends on the model**
+
+- [x] Write the decisions into CLAUDE.md, CONSTITUTION.md, ARCHITECTURE.md (D35) and this file.
+- [x] **Review gate:** the developer approved the doc changes, 9 November 2026.
+- [x] 1. Stop appending reference doses to answers: `add_missing_doses` and Search's `_with_usual_doses` are removed.
+- [x] 1b. Reference entries are no longer sent to the model as numbered sources (`reference_passages` is removed from chat, Search and the evaluation), so the reference is on the dose card only and no longer marks a question "covered" (finding 15).
+  - [ ] With the new PC's prompt rewrite: `answer_style.md` and `web_answer.md` still describe a "(Z Wellness reference)" passage that no longer exists.
+- [x] 2. Remove the filters that delete clinical text: the referral clause (`drop_referral_clause`), gatekeeping removal (`drop_gatekeeping`) and safety-note fitting (`core\safety.py`). Layout clean-up stays.
+- [x] 2b. Four more filters that deleted lines from an answer are removed: `cautions_on_topic`, `drop_false_dose_disclaimer`, `drop_false_dose_limit` and `drop_gatekeeping_block`.
+  - [ ] Still to decide: `drop_filler` and the empty-caution rule in `split_safety_note`, `_drop_sales`, and the handout's `drop_untraced_doses`.
+- [x] 3. Corrections: match on stems and spellings, take the topic from the question's subject, show each applied correction's text, and show them beside Search answers from the API bridge.
+  - [ ] Still open: lab readings show no correction text; an abbreviation doesn't meet its full name ("SJW" and "St John's wort") unless both are in one spelling group; the five correction pairs for the evaluation.
+- [x] 4. Book retrieval: section headings are indexed (keywords and embeddings), her shelves are ranked by focus before the cap, the cap is per entry, an author's name picks the book, and "describe", "wrote" and "mention" are framing words.
+  - [ ] Run `momllm reindex` on the dev library, and on hers from her account. Keywords update on their own when the library opens; embeddings and authors need the command.
+  - [ ] Still open: an author is known only from the file's own metadata, so a book without it gets no author; weighing words on one scale across her index and the site index waits for the one index with tiers.
+- [x] 5. One shared dose pattern (`core\doses.py`), and a check on every chat and Search answer that marks an untraced or uncited dose "Check" beside the answer, without changing it.
+  - [ ] Still open: the check reads a table row as one line, so a citation anywhere in the row covers its cells; amounts written as words ("two capsules") and unit conversions (1 g for 1000 mg) aren't matched.
+- [x] 6. Chat-made drafts are kept inside the patient lock (`patient-notes\.drafts`) under random ids, and `fp_save` is off in chat. A draft she keeps moves into the library under the same id; her title is inside the file.
+- [x] Evaluation: `expect_section` on book questions, fail on any untraced or uncited dose (the app's own "Check" marks), fail when a dose follows an advise-against answer, a safety note required only when the answer names an herb or drug, hard checks reported apart from model-dependent ones, and `eval\compare.py` to compare builds per question over their runs.
+  - [ ] Still open (REVIEW.md): the Search test's "usable", "concrete" and "off topic" measures, and tracing Search doses there; lab-reading doses are still judged by the reading's own flags (finding 12).
+- [x] **Review gate:** ask before re-running the evaluation. At least five runs, compared per question. Run 9 November 2026 as `trust-first` after re-indexing the dev library: 94.3–98.6% overall, about 27 s per answer. This is the baseline; earlier runs kept no per-question results.
+  - [x] After reading the answers, three checks were corrected and the saved answers re-scored (no new run): a "Watch out:" line in the answer counts as its safety note; `no_go_ahead` (hard) fails an advise-against answer that opens with "can be combined" or "is safe"; any "consult a … provider" wording is boilerplate.
+  - [ ] **Hard check failing: `interaction-sjw-ssri: no_go_ahead` 3/5.** Two of five answers open by saying St John's wort can or may be combined with sertraline. The cause is the model, not code; the fix waits for the new machine (D35), and no prompt line is to be written for this one question.
+  - [ ] Still open: the same citation gave "dry in the fourth degree" in one run and "second degree" in four (`framework-energetics`); no check compares a non-dose fact with its passage. "Watch out: Dose limit: the passages give no dose" and a caution labelled general knowledge now show, since no filter removes them. `framework-energetics` meets its framework terms in 2/5.
+- [ ] Ingest her books, and write 20 questions with her.
+
+**Before real data**
+
+- [x] 7, 8. Search: the personal-detail check catches bare names and numbers, Stop stops, the best answer so far is kept, and a round has a deadline. A lone number is dropped; a search with a capitalised word outside her vocabulary waits for her tap (**Send these searches**); the switch returns to Sources only after each send; `chat_limit_seconds` (150) ends searching and reading.
+  - [ ] Still open: a name typed in lower case passes; a word found anywhere in her library counts as known, so a client who shares a name with an author isn't held; `ui\dist` not rebuilt, the tap not tried in a browser.
+- [x] 9. Her own passages never shape a second-round query (was deferred under D30).
+- [x] 10. Blocks cover a site's subdomains, and unlisted sites can be blocked. "Use unlisted sites" now shows and sets what Search does (on as shipped, by the developer's decision of 8 November 2026).
+- [x] 12. Labs: tie each value to its marker's line, warn about lines not extracted, flag uncited doses and uncited readings.
+  - [ ] Still open: a marker the report names in other words ("HbA1c" for "Hemoglobin A1c") isn't judged by line; decimal commas ("4,5") are still read as 45 (finding 16); the lab evaluation was not re-run.
+- [x] 13. Log every query the engine sends, and show them all under Sent searches (`core\research\sent.py`, `GET /research/sent`).
+- [ ] 14. Make the Mac's SSH key tunnel-only. `setup-ssh-server.ps1` now does this for every key (10 November 2026); the developer runs it.
+
+**Then: the smaller product**
+
+- [ ] Merge the research desk and Search mode into one Search. Retire the seven research APIs and the approval page.
+- [ ] One index with tiers: her books, her saved pages, then cached web pages.
+  - [x] The tiers and the label, on the two indexes as they are (10 November 2026): a book or saved page about the subject ranks before every site article, and site articles are labelled "Cached web page". The evaluation has not been re-run since this retrieval change.
+  - [ ] Still open: merging the two indexes into one.
+- [ ] A block list in place of the holistic lean, reliability levels and cross-vetted rating.
+  - [x] The cross-vetted rating and the reliability levels are removed (10 November 2026).
+  - [ ] Still open: the holistic lean. The research desk weighs its sources by it, so it goes with the desk.
+- [x] Take Notes and Clients out of her app's navigation. Move Review answers, the library builder and the blog crawler to developer tools. Done 10 November 2026: the sidebar has Ask, Labs, Protocols and Library; the four screens are listed under Settings, Developer tools, in practice mode only, and stay reachable by address. Not yet rebuilt into `ui\dist`.
+- [ ] Protocols as kept answers: collapse build, disagree, revise and refresh.
+- [ ] Bring the web-search engine into the repo, in Python.
+- [ ] Click a citation to see the page it came from.
+
+**With the new PC**
+
+- [ ] Choose the model; set context size and passage counts from measurement.
+- [ ] Rewrite the prompts for it, and delete the question hints and style rules it doesn't need.
+- [ ] Streaming answers.
+- [ ] Follow-up questions in Search.
+
+**Done when:** every "Now" and "Before real data" box is ticked, the evaluation's hard checks are at 100% over five runs, and she has judged answers from her own books.
+
+## Later phase: scanned notes
+
+Deferred 9 November 2026 (D35), until a model reads handwriting well: M4 (the OCR pipeline), the clients page, and the notes parts of M8 and M10. The code stays in the repo.
 
 ## Phase 3: a product for other practices
 

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BookOpenText, FlaskConical, Library as LibraryIcon, MessageCircle, NotebookPen, Plus, Search, Settings as SettingsIcon, WifiOff,
+  BookOpenText, FlaskConical, Library as LibraryIcon, MessageCircle, Plus, Search, Settings as SettingsIcon, WifiOff,
   type LucideIcon,
 } from "lucide-react";
 import { api, ApiError, message, post, SIGNED_OUT, type Status } from "./api";
@@ -59,11 +59,11 @@ export function App() {
 
 type Section = { to: string; label: string; icon: LucideIcon; end?: boolean; count?: number; counts?: string; also?: string[]; tabAlso?: string[] };
 
-/** Five places, everything else one tap away inside Library. */
+/** Four places, everything else one tap away inside Library. Scanned notes and the clients page are deferred
+ * (D35): their screens stay reachable by address and from Settings in practice mode, but not from her navigation. */
 function sections(status: Status): Section[] {
   return [
     { to: "/", label: "Ask", icon: MessageCircle, end: true, also: ["/chat"] },
-    { to: "/notes", label: "Notes", icon: NotebookPen, count: status.notes.transcribed ?? 0, counts: "notes to check" },
     { to: "/labs", label: "Labs", icon: FlaskConical },
     { to: "/protocols", label: "Protocols", icon: BookOpenText, count: status.protocols.drafts + status.protocols.due_for_research, counts: "drafts to read or protocols due" },
     { to: "/library", label: "Library", icon: LibraryIcon, count: status.searches_waiting, counts: "searches waiting for your OK", also: LIBRARY_PATHS, tabAlso: ["/settings"] },

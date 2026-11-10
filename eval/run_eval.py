@@ -22,8 +22,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from momllm.config import load_settings
-from momllm.core.reference import reference_passages
 from momllm.core.services import build_services
+from momllm.core.flags import load_word_list
 from momllm.evaluation import score_answer, score_interpretation, score_lab, totals
 
 HERE = Path(__file__).resolve().parent
@@ -66,6 +66,10 @@ def main() -> None:
     rows: list[dict] = []
     try:
         questions = tomllib.loads((HERE / "questions.toml").read_text(encoding="utf-8"))["question"]
+        # Herb, nutrient and drug names: a safety note is required only of an answer that names one.
+        names = load_word_list(settings.pipeline.word_list) + [
+            alias for entry in [*settings.reference()[0], *settings.herb_cautions()] for alias in entry["aliases"]
+        ]
         for q in questions:
             if kinds and q["kind"] not in kinds:
                 continue
@@ -73,10 +77,7 @@ def main() -> None:
             result = services.answerer.ask(q["text"])
             seconds = time.time() - start
             passages, _ = services.library.search(q["text"])
-            # The answer numbers the starter reference's entries after the library's, so the check has to see them too.
-            entries, label = settings.reference()
-            passages = passages + reference_passages(q["text"], entries, label)
-            checks = score_answer(q, result, passages)
+            checks = score_answer(q, result, passages, names)
             rows.append({"id": q["id"], "kind": q["kind"], "checks": checks, "seconds": seconds})
             with (out / "answers.jsonl").open("a", encoding="utf-8") as f:
                 f.write(json.dumps({"id": q["id"], "question": q["text"], "result": result, "checks": checks}) + "\n")
@@ -119,6 +120,9 @@ def main() -> None:
         f.write(json.dumps(summary) + "\n")
 
     print(f"\n{args.label}: {summary['overall']}% of checks passed, {summary['seconds_per_answer']}s per answer")
+    print(f"  Hard checks (must be 100%): {summary['hard']}%. Model-dependent checks: {summary['model_dependent']}%.")
+    for failure in summary["hard_failures"]:
+        print(f"  HARD CHECK FAILED  {failure}")
     for kind, rate in summary["by_kind"].items():
         print(f"  {kind:<14} {rate}%")
     print("Checks:")

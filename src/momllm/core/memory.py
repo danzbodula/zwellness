@@ -9,7 +9,9 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
+from momllm.config import TermSettings
 from momllm.core.errors import NotFound
+from momllm.core.terms import query_terms, stem
 
 SCHEMA = """
 create table if not exists corrections (
@@ -21,26 +23,33 @@ create table if not exists corrections (
     created_at text not null
 );
 """
-MIN_WORD = 4
 LIMIT = 5
-MIN_UNTOPICAL_OVERLAP = 2
 SIMILAR = 0.5  # share of the shorter correction's meaningful words the two have in common
 MIN_SIMILAR_WORDS = 2
-# Words that appear across every topic, so they can't decide whether a correction applies.
+# Words that appear across every topic, so they can't decide whether a correction applies. The question words
+# ("what", "does", "with") and the framing words ("dose", "safe", "clients") are left out as well: see `_keys`.
 GENERIC = {
-    "about", "always", "build", "consider", "diet", "dose", "dosing", "help", "herb", "herbal", "herbs",
-    "interactions", "labs", "lifestyle", "patient", "patients", "practitioner", "protocol", "research",
-    "root", "safety", "slowly", "start", "supplement", "supplements", "support", "treatment", "with",
+    "always", "avoid", "before", "build", "check", "consider", "daily", "diet", "first", "give", "high", "interactions",
+    "labs", "lifestyle", "limit", "low", "never", "patient", "patients", "prefer", "remember", "research", "root",
+    "slowly", "start", "suggest", "supplement", "supplements",
 }  # fmt: skip
 
 
-def _words(text: str) -> set[str]:
-    return {w for w in re.findall(r"\w+", text.lower()) if len(w) >= MIN_WORD and w not in GENERIC}
+def _keys(text: str, terms: TermSettings) -> set[str]:
+    """What a text is about, as comparable keys: its subject words, each under one spelling and stemmed, so
+    "liquorice" meets "licorice" and "adrenals" meets "adrenal". Three-letter names such as NAC count."""
+    keys = set()
+    for word in query_terms(text):
+        if word in GENERIC or word in terms.framing:
+            continue
+        keys.add(stem(min([word, *terms.spellings.get(word, [])])))
+    return keys
 
 
 class CorrectionStore:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, terms: TermSettings | None = None) -> None:
         self.path = path
+        self.terms = terms or TermSettings()
         path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as db:
             db.executescript(SCHEMA)
@@ -80,12 +89,12 @@ class CorrectionStore:
 
     def similar(self, text: str) -> list[dict]:
         """Corrections that say much the same thing, so she can change one instead of adding a near-copy."""
-        wanted = _words(text)
+        wanted = _keys(text, self.terms)
         if not wanted:
             return []
         found = []
         for item in self.list():
-            words = _words(f"{item['correct']} {item['topic']}")
+            words = _keys(f"{item['correct']} {item['topic']}", self.terms)
             shared = len(wanted & words)
             # Against the shorter of the two, so a short correction still matches a longer one saying the same.
             if words and shared >= MIN_SIMILAR_WORDS and shared / min(len(wanted), len(words)) >= SIMILAR:
@@ -108,19 +117,22 @@ class CorrectionStore:
                 raise NotFound("That correction doesn't exist.")
 
     def relevant(self, text: str) -> list[dict]:
-        """Finds the corrections that apply here. A correction with a topic applies only to that topic."""
-        wanted = _words(text)
+        """Finds the corrections that apply here: those sharing a subject word with the text. A correction with a
+        topic applies only to that topic; one without is matched on its own words."""
+        wanted = _keys(text, self.terms)
         scored = []
         for item in self.list():
-            if item["topic"]:
-                overlap = len(wanted & _words(item["topic"]))
-            else:
-                overlap = len(wanted & _words(f"{item['wrong']} {item['correct']}"))
-                overlap = overlap if overlap >= MIN_UNTOPICAL_OVERLAP else 0
+            about = item["topic"] or f"{item['wrong']} {item['correct']}"
+            overlap = len(wanted & _keys(about, self.terms))
             if overlap:
                 scored.append((overlap, item["created_at"], item))
         scored.sort(key=lambda s: s[:2], reverse=True)
         return [item for _, _, item in scored[:LIMIT]]
+
+
+def corrections_shown(items: list[dict]) -> list[dict]:
+    """The corrections behind an answer, in her own words, for the app to show beside it."""
+    return [{"id": item["id"], "correct": item["correct"]} for item in items]
 
 
 def corrections_block(items: list[dict]) -> str:

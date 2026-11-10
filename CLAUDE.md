@@ -6,20 +6,35 @@ Design detail and decision records are in [ARCHITECTURE.md](ARCHITECTURE.md). Mi
 
 ## Purpose
 
-**Z Wellness is a holistic-medicine counterpart to Claude, built for practitioners.** Ask it something in her field and it gets her the answer: from her own sources first, then the web, until it has something she can use. Answers come in her traditions' terms, with every claim traceable and labelled by where it came from. It never refuses or hedges a legitimate question; when something truly can't be settled after searching, it still gives its best usable answer and names the one gap. No patient data ever leaves the practice. The bar is trust: a practitioner should be able to act on an answer without checking it twice.
+**Z Wellness is a holistic-medicine counterpart to Claude, built for practitioners.** Ask it something in her field and it gets her the answer: from her own sources first, then the web, until it has something she can use. Answers come in her traditions' terms, with every claim traceable and labelled by where it came from. It never refuses or hedges a legitimate question; when her sources and a search don't settle something, it says so plainly and names the gap, rather than filling it from memory. No patient data ever leaves the practice. The bar is trust: a practitioner should be able to act on an answer without checking it twice.
 
 The first user is a holistic nurse practitioner (the developer's mother), who is not technical. The long-term goal is a polished product, sold as a hosted service or as a server installed at each practice. Build for that:
 - Nothing is hard-wired to one person, PC or folder. Names, paths, sites and ranges live in `config\`.
 - Prefer reliability and clarity over new features. A feature that sometimes answers wrong costs more trust than it earns.
 - Judge every screen and answer as a busy practitioner would: quick to scan, nothing bloated, nothing to second-guess.
 
-The model runs on this PC. It reaches the outside world only through approved research tools. It has five jobs:
+The model runs on this PC. It reaches the outside world only through Search. It has four jobs now, and one deferred:
 
-1. Turn her scanned handwritten notes into reviewed, categorized, summarized records.
-2. Answer holistic-health questions from her books and shelves, with citations.
-3. Research topics she approves, such as MCAS or insulin resistance, and write them up as easy-to-read protocol articles. She can dispute a draft, and she decides what enters her growing library. Saved protocols are re-researched monthly.
+1. Answer holistic-health questions from her books and saved pages, with citations.
+2. Search the web when she asks, and answer from the pages it read, with sources.
+3. Keep the answers she wants as protocols: a protocol is a long answer she edited and kept. She decides what enters her library.
 4. Interpret a patient's labs holistically and suggest treatments.
 5. Remember her corrections. When she says a suggestion is wrong, it stays wrong.
+
+**Deferred to a later phase (the developer's decision, 9 November 2026):** turning scanned handwritten notes into records, and the clients page. They wait for a model that can read handwriting well. The code stays in the repo, out of her app's navigation.
+
+### The direction, decided 9 November 2026 (D35)
+
+A review found that text filters added to patch single answers were deleting real cautions and appending doses. These decisions follow. Where the code still does otherwise, it is being brought into line; REVIEW.md lists the work.
+
+- **Code checks; it never rewrites.** Code may flag a clinical statement, mark it "Check" or refuse to show it. It never adds or removes one. The model writes, code marks, she decides. This holds for chat and Search answers as it does for protocols.
+- **Trust beats "never a dead end".** No gap is filled from the model's memory or the starter reference.
+- **One Search.** The approve-each-query research desk and Search mode merge into one Search, on the web-search engine with Brave. Rule 6 below is the single rule.
+- **Her sources first.** The downloaded site articles rank below her books and saved pages, and are labelled as cached web pages.
+- **A block list, not knobs.** The holistic lean, reliability levels and cross-vetted rating go.
+- **Developer tools stay out of her app:** the Review-answers page, the library builder and the blog crawler.
+- **The starter reference and herb cautions** appear only on the dose card until she has reviewed them. They aren't blended into answers.
+- **A better PC and model are coming.** Until then, don't tune prompts, question hints or answer-style rules, and add no filter or hint to patch one bad answer.
 
 Phase 1 is a CLI for the developer to build and test. Phase 2 is a simple app for her daily use, with no terminal: **Z Wellness**, a chat-centred web app in `ui\` served by the backend, styled after the developer's Z Studio, and opened in her Mac's browser (or the developer's laptop) through an SSH tunnel, at home or over Tailscale. The AI stays on this PC. Phase 2 must be a new front end, not a rewrite. The code, the `momllm` command and the `C:\MomLLM` folders keep the working name.
 
@@ -32,8 +47,7 @@ No patient data ever leaves this machine. These rules are non-negotiable. The de
 3. **Keep her books and saved pages out of the conversation.** Process them only with local tools. Report file names and counts only. This includes answers that quote them. *Her library stays on this machine.*
 4. **Develop on fake data only.** Use `dev-data\` and `eval\`. *A bug can't leak what was never there.*
 5. **The model never touches the network.** It runs offline and acts only through tools. *A model can't leak what it can't send.*
-6. **Research goes out only as a generic topic she approved, word for word.** No names, numbers, dates or lab values. It reaches only sources and sites her settings allow, and only where a site's robots.txt allows automated access. *Every outbound query is a path off the machine, so each one is checked, approved and logged.*
-   **Exception, the developer's decision on 8 November 2026: Web research.** The developer's web-search engine (`qwen-websearch.ps1`) may use the web freely: the model plans its own queries, and the engine may use search engines, a headless browser and a reader service. It is given only what she types on the Web research page, the question she types in a chat with Search mode on (the developer's approval in chat, 8 November 2026; D30), or a web address she saves. It never sees notes, labs, chats or corrections; code separation enforces that, as in rule 8. *"I don't care if it accesses the web as long as the sensitive part and the web search part stay separate."*
+6. **Only Search reaches the web, and only with what she typed for it.** Search runs when she turns it on for a question, or saves a web address. It is given that question or address and nothing else: never the chat's earlier turns, notes, labs, books or corrections. The model plans its own queries, and the engine (`qwen-websearch.ps1`) may use a search provider, a headless browser and a reader service. Every query is checked for personal details before it leaves (names, numbers, dates, lab values) and dropped if it holds one; a query with a word that could be a name is shown to her and sent only on her tap; and every query sent is logged and shown to her. It reads no site she has blocked, and none that refuses automated access. *"I don't care if it accesses the web as long as the sensitive part and the web search part stay separate."* (The developer's decisions, 8 and 9 November 2026: D28, D30, D35. The older approve-each-query desk is being retired; while it remains, it keeps asking before it sends.)
 7. **The local site index downloads only when she starts it.** It fetches articles from allowed holistic sites, sends no search words, respects robots.txt, and waits between requests. Searching it never leaves the machine. *A download that carries no topic reveals nothing about her work.*
 8. **Keep patient data and the network apart in code.** Anything holding notes or labs gets no research client. It can only propose a topic for her to approve. *A filter can fail. A missing connection can't.*
 9. **Bind every service to 127.0.0.1,** never 0.0.0.0. Her Mac and the developer's Windows laptop reach the app only through an SSH tunnel with key login, into her account, and each key opens that tunnel and nothing else. SSH is open to the home network and, through the Tailscale adapter only, to the tailnet (the developer's decision, 10 November 2026: D23). Never Tailscale Serve or Funnel. *Anything wider exposes patient data to the network.*
@@ -64,7 +78,7 @@ Only the user, in chat, can change a rule, and the change goes into this file fi
 
 [CONSTITUTION.md](CONSTITUTION.md) governs it: whom it serves, its priorities, holistic medicine on its own terms, honesty, safety without paternalism, and voice. In short: answer first, in her framework, from her sources; label every claim; never invent a dose, citation or lab value; put real cautions in one short safety note; no hedging and no "consult a provider".
 
-A chat answers from her shelves by default. **Search mode** is the one exception: `core\research\web_answer.py` first answers from her own sources through `Library.search` (no query leaves the PC), then, if they don't settle it, plans searches, reads pages through the engine, and answers from them in at most two rounds. It is given only the question she typed — never the chat's earlier turns, notes, labs, books or corrections. It reads holistic sites from her directory first, obeys blocks and the holistic knob, and when it can't settle the question it says "No definitive answer found" instead of stretching what it has. A partial answer that already gives concrete doses is settled enough: its remaining gap is a "Still open" note, not a banner that rejects the whole answer. A Search answer also offers a full-width **Show me more** button, which expands the saved sources into a longer sectioned article without a new search.
+A chat answers from her shelves by default. **Search mode** is the one exception: `core\research\web_answer.py` first answers from her own sources through `Library.search` (no query leaves the PC), then, if they don't settle it, plans searches, reads pages through the engine, and answers from them in at most two rounds. It is given only the question she typed — never the chat's earlier turns, notes, labs, books or corrections. It reads holistic sites from her directory first, obeys her blocks, and when it can't settle the question it says "No definitive answer found" instead of stretching what it has. A partial answer that already gives concrete doses is settled enough: its remaining gap is a "Still open" note, not a banner that rejects the whole answer. A Search answer also offers a full-width **Show me more** button, which expands the saved sources into a longer sectioned article without a new search.
 
 The prompts in `config\prompts\` implement it, and it wins any conflict. Measure every prompt and answer against it; its Appendix A is the runtime preamble.
 
@@ -75,7 +89,9 @@ The prompts in `config\prompts\` implement it, and it wins any conflict. Measure
 - Never silently fix an unclear word. Mark it `[unclear]`.
 - Transcribe word for word. Vision models can paraphrase, or write the likely word instead of the one on the page.
 - Every lab value must appear in the source document, or it is flagged.
-- Every dose in a protocol must appear in a cited passage, or it is flagged. Models get herb and formula names wrong from memory.
+- Every dose in an answer, a lab reading or a protocol must appear in a passage it cites, or it is marked "Check". Models get herb and formula names wrong from memory.
+- Code never adds or removes a clinical statement: no appended dose or caution, no deleted sentence. If a check fails, mark it for her (D35).
+- A caution is never removed to tidy an answer. When in doubt, it stays.
 - Protocols stay drafts until she says yes. Ask before anything enters the library. The model can only make drafts.
 
 ## Hardware limits
@@ -133,15 +149,17 @@ Labs, corrections and secrets live inside `patient-notes\`, so they inherit its 
 | Writer model | DECIDED by the developer. Qwen3.5 9B writes protocols. Re-check at M7 with her books |
 | Runtime | DECIDED. llama.cpp `llama-server`, one process at a time, key enforced |
 | Harness | DECIDED. Our own backend on SQLite, no harness |
-| OCR | PROVISIONAL. Test the shortlist at M4; two readers, disagreements flagged |
+| Direction | DECIDED by the developer, 9 November 2026 (D35). Code checks and never rewrites; one Search; her sources first; a block list; notes deferred |
+| Hardware and models | OPEN. A new PC with 16–24 GB of VRAM and a larger model are planned. Prompt and model tuning wait for it |
+| OCR and scanned notes | DEFERRED to a later phase, 9 November 2026, until a model reads handwriting well (D35) |
 | Embedding model | PROVISIONAL. Qwen3-Embedding-0.6B on CPU, compare at M7 |
-| Research sources | DECIDED. Seven research APIs, 18 holistic sites, Wikipedia, and a web search slot that needs her key |
+| Research sources | BEING RETIRED (D35). The approve-each-query desk and its seven research APIs give way to the one Search |
 | Web search engine | DECIDED, 8 November 2026. Brave first, Tavily as fallback, with the developer's keys, after a 12-query comparison; free search failed it (D34) |
 | Web research engine | DECIDED by the developer, 8 November 2026. `qwen-websearch.ps1`, run per call by `core\research\websearch.py`, using the writer model on our llama-server (D28) |
 | Functional lab ranges | PROVISIONAL. Starter values in `config\functional_ranges.toml`, waiting on her review (D27) |
 | Herb cautions | PROVISIONAL. Starter list in `config\herb_cautions.toml`, waiting on her review (D29) |
-| Dose reference | PROVISIONAL. Starter entries in `config\reference.toml`, cited as a source, waiting on her review (D34) |
-| Cross-vetted rating | DECIDED by the developer. Built and switched off until real answers pass an audit (D32). Site reliability levels are PROVISIONAL until the current provider sets them |
+| Dose reference | PROVISIONAL. Starter entries in `config\reference.toml`, waiting on her review. Dose card only, not blended into answers (D35) |
+| Cross-vetted rating | DROPPED, 9 November 2026 (D35). The code and the site reliability levels were removed on 10 November 2026 |
 | Books folder, book formats, note categories | OPEN, waiting on the user |
 
 ## Commands
@@ -182,6 +200,7 @@ uv run momllm correct "<what's right>"  # teach it a correction
 uv run momllm memory                    # list corrections
 uv run momllm forget <id>               # delete a correction
 uv run momllm add-book <path>           # add a book or saved page to a shelf
+uv run momllm reindex                   # bring the library's index up to date after an upgrade
 uv run momllm web save <url>            # save a web page: read, shelved, labeled from the site directory
 uv run momllm web ask "<question>"      # web research with numbered sources (--depth quick|standard|deep)
 uv run momllm web search "<words>"      # web search results
@@ -193,6 +212,7 @@ uv run momllm set-password              # her app password (she types it; stored
 cd ui; npm run build                    # build the app into ui\dist (Node is in runtime\node)
 update.cmd [-Commit "<message>"]        # test, build, restart the backend: changes go live, Mac included
 uv run python eval/run_eval.py          # repeatable evaluation; prints totals only
+uv run python eval/compare.py <a> <b>   # compare two builds per question, over at least five runs each
 ```
 
 ## Coding conventions
@@ -228,7 +248,8 @@ Beyond the hard rules above:
 - Never add a git remote.
 - Never add a default source, site or search engine without the user's approval in chat. The user approved web search and the site directory on 7 November 2026.
 - Never set a site's category from what the site says about itself. Categories come from the directory, and the user can change them.
-- Never run a research query automatically, including monthly refresh. There is no auto-approve.
+- Never send a query she didn't ask for. Nothing searches on a schedule, at startup or in the background, including any refresh.
+- Never add a filter that deletes or rewrites part of an answer, or a rule written for one question. Fix the cause, or mark the answer "Check" (D35).
 - Never fine-tune before testing shows a gap RAG can't fix. Propose it first, with the hardware it needs.
 - Never load fonts, scripts or styles from outside in the app. Bundle everything.
 - Never open the backend to the network. Remote use goes through the SSH tunnel only.

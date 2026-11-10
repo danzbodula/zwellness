@@ -296,7 +296,7 @@ function AskTheWeb() {
 export function WebResearch({ engine }: { engine: string }) {
   return (
     <div className="page">
-      <PageHead title="Web research" back={{ to: "/library", label: "Library" }}
+      <PageHead title="Web research" back={{ to: "/settings", label: "Settings" }}
         sub="Save an article to your library, or ask a question the web search researches for you." />
       {engine !== "ready" && (
         <Banner tone="attention">The web search engine isn't set up on this computer, so these won't work yet.</Banner>

@@ -156,6 +156,7 @@ class WebSearchSettings(BaseModel):
     # A chat question searched on the web: bounded rounds, then it says plainly what it couldn't settle.
     chat_rounds: int = 2
     chat_seconds: int = 75  # no further round starts after this long
+    chat_limit_seconds: int = 150  # no further search or page read starts after this long
     chat_queries: int = 3
     chat_pages: int = 4
     chat_fetch_chars: int = 30000  # how much of a page is read before its best parts are picked
@@ -172,21 +173,6 @@ class Source(BaseModel):
     shelf: str
     evidence: str
     category: str = "research"
-
-
-class VettingRules(BaseModel):
-    """How a statement earns its cross-vetted rating, from config\\vetting.toml (D32)."""
-
-    enabled: bool
-    cross_vetted_sources: int
-    cross_vetted_reliable: int
-    corroborated_sources: int
-    book_level: str
-    passages_per_statement: int
-    max_statements: int
-    passage_chars: int
-    duplicate_overlap: float
-    min_word_share: float
 
 
 class Settings(BaseModel):
@@ -233,6 +219,11 @@ class Settings(BaseModel):
     @property
     def protocols_dir(self) -> Path:
         return self.data_root / "protocols"
+
+    @property
+    def chat_drafts_dir(self) -> Path:
+        """Protocol drafts made from a chat. Inside patient-notes, because a chat can name a client."""
+        return self.notes_dir / ".drafts"
 
     @property
     def labs_dir(self) -> Path:
@@ -295,9 +286,6 @@ class Settings(BaseModel):
         if not path.exists():
             return []
         return [FunctionalRange(**m) for m in _read_toml(path).get("marker", [])]
-
-    def vetting(self) -> VettingRules:
-        return VettingRules(**_read_toml(self.config_dir / "vetting.toml"))
 
     def library_topics(self) -> dict:
         """The topics "Build the library" researches, from config\\library_topics.toml. Missing file, none."""

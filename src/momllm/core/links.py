@@ -39,7 +39,7 @@ SAVED_WORDS = {"indexed": "Saved", "replaced": "Updated", "already saved": "Alre
 def link_answer(text: str, **extra) -> dict:
     """A chat turn for a save or a crawl, shaped like an answer so the chat shows it the same way."""
     return {
-        "answer": text, "safety_note": "", "covered": True, "notice": "", "citations": [], "uncited": False,
+        "answer": text, "safety_note": "", "covered": True, "notice": "", "citations": [], "uncited": False, "dose_checks": [],
         "corrections_applied": [], "research_requests": [], "tools_called": [], "suggested_search": "",
     } | extra  # fmt: skip
 

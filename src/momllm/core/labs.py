@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field
 from momllm.config import FunctionalRange, Settings
 from momllm.core.agent import Agent
 from momllm.core.answers import NOT_COVERED, SAFETY_HEADING, citation_list, split_safety_note
-from momllm.core.claims import bullets, check_claim, strip_citations, tidy_general_labels
+from momllm.core.claims import strip_citations, tidy_general_labels
+from momllm.core.doses import check_doses
 from momllm.core.errors import AppError, NotAllowed, NotFound
 from momllm.core.library import Library, parse_pdf
 from momllm.core.llm import ModelClient
@@ -57,6 +58,7 @@ class LabValue(BaseModel):
     reference_range: str = ""
     position: str = ""
     in_source: bool = True
+    misplaced: bool = False  # the number is in the report, but not beside this marker
     functional_range: str = ""  # her optimal range for this marker, from config\functional_ranges.toml
     functional: str = ""  # "below optimal", "optimal" or "above optimal", worked out in code
 
@@ -73,6 +75,7 @@ class LabRecord(BaseModel):
     notice: str = ""
     citations: list[dict] = Field(default_factory=list)
     flags: list[str] = Field(default_factory=list)
+    unread_lines: list[str] = Field(default_factory=list)  # report lines with a number that no value was read from
     research_suggestions: list[str] = Field(default_factory=list)
     corrections_applied: list[str] = Field(default_factory=list)
 
@@ -103,6 +106,52 @@ def position(value: str, reference_range: str) -> str:
 
 def value_in_source(value: str, source: str) -> bool:
     return re.search(rf"(?<![\d.]){re.escape(value.strip())}(?![\d])", source) is not None
+
+
+NUMBER_ON_LINE = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)?(?![\w])")
+A_DATE = re.compile(r"\b\d{1,4}[/-]\d{1,2}(?:[/-]\d{1,4})?\b")
+# Lines of a report that carry numbers but no result: dates, page numbers, contact details, identifiers.
+NOT_A_RESULT = re.compile(
+    r"\b(?:page|phone|fax|tel|dob|born|date|collected|received|reported|printed|account|accession|mrn|npi|id|suite|"
+    r"street|avenue|ave|road|rd|zip)\b",
+    re.IGNORECASE,
+)
+UNREAD_LIMIT = 20
+UNCITED_READING = "This reading cites none of your sources, so treat it as general knowledge and check it."
+
+
+def beside_its_marker(value: LabValue, source: str) -> bool:
+    """Whether the number sits on its own marker's line, or on the line under it when the marker's line holds no
+    number. Without this, two values swapped between markers both pass as "in the report". When the report never
+    names the marker in these words there is no line to judge by, so the value passes."""
+    wanted = set(_name_words(value.name))
+    lines = source.splitlines()
+    named = [i for i, line in enumerate(lines) if wanted and wanted <= set(_name_words(line))]
+    if not named:
+        return True
+    for i in named:
+        own = lines[i]
+        if not NUMBER_ON_LINE.search(own) and i + 1 < len(lines):  # a report that puts the value on the next line
+            own = f"{own}\n{lines[i + 1]}"
+        if value_in_source(value.value, own):
+            return True
+    return False
+
+
+def unread_lines(source: str, values: list[LabValue]) -> list[str]:
+    """Lines of the report that hold a number but none of the values read. She sees them, so a result the model
+    skipped doesn't go unnoticed. Dates, page numbers and contact lines are left out."""
+    found: list[str] = []
+    for line in source.splitlines():
+        line = line.strip()
+        if not re.search(r"[A-Za-z]{2,}", line) or NOT_A_RESULT.search(line):
+            continue
+        if not NUMBER_ON_LINE.search(A_DATE.sub(" ", line)):
+            continue
+        if any(v.value.strip() and value_in_source(v.value, line) for v in values):
+            continue
+        found.append(line[:160])
+    return found[:UNREAD_LIMIT]
 
 
 # Words that make a marker a different test, such as "TSH receptor antibody" or "glucose, urine".
@@ -249,6 +298,7 @@ class LabDesk:
             shutil.copy2(path, folder / f"original{Path(path).suffix.lower()}")
         (folder / "source.txt").write_text(source, encoding="utf-8")
         record.values = self._extract(source)
+        record.unread_lines = unread_lines(source, record.values)
         return self._save(record)
 
     def submit_upload(self, filename: str, data: str, context: str = "", client: str = "") -> LabRecord:
@@ -289,7 +339,9 @@ class LabDesk:
         return [self._checked(LabValue(**row), source) for row in rows]
 
     def _checked(self, value: LabValue, source: str) -> LabValue:
-        value.in_source = value_in_source(value.value, source)
+        found = value_in_source(value.value, source)
+        value.misplaced = found and not beside_its_marker(value, source)
+        value.in_source = found and not value.misplaced
         value.position = position(value.value, value.reference_range)
         value.functional_range, value.functional = functional_reading(value, self.settings.functional_ranges())
         return value
@@ -303,9 +355,11 @@ class LabDesk:
             for value in record.values:
                 value.position = position(value.value, value.reference_range)
                 value.functional_range, value.functional = functional_reading(value, ranges)
-                value.in_source = True
+                value.in_source, value.misplaced = True, False
+            source = self._folder(lab_id) / "source.txt"
+            record.unread_lines = unread_lines(source.read_text(encoding="utf-8"), record.values) if source.exists() else []
         elif any(not v.in_source for v in record.values):
-            raise NotAllowed("Some values weren't found in the source. Correct them before approving.")
+            raise NotAllowed("Some values weren't found beside their marker in the source. Correct them before approving.")
         if not record.values:
             raise NotAllowed("There are no values to review.")
         record.status = "reviewed"
@@ -355,7 +409,11 @@ class LabDesk:
             record.safety_note = self._safety_note(system, rows, record.interpretation)
         record.notice = "" if tools.covered else NOT_COVERED
         record.citations = citation_list(reply, tools.passages) if tools.covered else []
-        record.flags = self._check(record.interpretation, tools, record.values) if tools.covered else []
+        if not record.citations and not record.notice:  # sources were found, and the reading points at none of them
+            record.notice = UNCITED_READING
+        # Every dose is checked, cited or not, covered or not: one from general knowledge is marked for her too.
+        given = f"{rows}\n{record.context}\n{client_notes}"
+        record.flags = self._check(f"{record.interpretation}\n{record.safety_note}", tools, record.values, given)
         record.research_suggestions = tools.research_requests
         record.corrections_applied = [c["id"] for c in corrections]
         record.status = "interpreted"
@@ -377,14 +435,16 @@ class LabDesk:
         return strip_citations(note)
 
     @staticmethod
-    def _check(text: str, tools: LocalTools, values: list[LabValue]) -> list[str]:
-        found: list[str] = []
-        for line in bullets(text):
-            found += [
-                f for f in check_claim(line, tools.passages)
-                if f.startswith("dose_not_in_source") and not is_panel_value(f.split(": ", 1)[1], values)
-            ]  # fmt: skip
-        return found
+    def _check(text: str, tools: LocalTools, values: list[LabValue], given: str = "") -> list[str]:
+        """Doses for her to check: one with no source cited, or one its cited passage doesn't hold. The panel's own
+        numbers, and amounts already in her labs, context or notes, aren't doses the reading made up."""
+        sources = {number: passage.text for number, passage in enumerate(tools.passages, start=1)}
+        kind = {"uncited": "dose_uncited", "not_in_source": "dose_not_in_source"}
+        return [
+            f"{kind[p['problem']]}: {p['dose']}"
+            for p in check_doses(text, sources, given=given)
+            if not is_panel_value(p["dose"], values)
+        ]
 
     @staticmethod
     def _article(record: LabRecord) -> str:

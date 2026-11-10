@@ -1,0 +1,114 @@
+"""REVIEW.md finding 5: one dose pattern, and a check on every chat and Search answer that marks a dose she should
+check. Made-up doses only."""
+
+import pytest
+
+from momllm.core.doses import DOSE, check_doses, find_doses, untraced
+from momllm.core.research.web_answer import WebFinding, WebSource
+
+
+@pytest.mark.parametrize(
+    ("dose", "source"),
+    [
+        ("50 mg", "The monograph gives 150 mg at night."),
+        ("1 g", "Crush 1 garlic clove into honey."),
+        ("200-400 mg", "Most trials used 400 mg."),
+        ("2 cups", "Drink a cup after meals."),
+        ("500 mg", "Take 500 mcg under the tongue."),
+        ("0.2 mg", "Give 0.2 mg/kg once."),
+    ],
+)
+def test_a_dose_the_source_doesnt_hold_is_untraced(dose, source):
+    assert untraced(f"Take {dose} daily.", source) == [dose]
+
+
+@pytest.mark.parametrize(
+    ("dose", "source"),
+    [
+        ("1,000 mg", "Take 1000 mg with food."),
+        ("500 mg", "Most trials used 250–500 mg twice a day."),
+        ("300 to 600 mg", "The usual range is 300-600 mg."),
+        ("2 teaspoons", "Stir 2 tsp into water."),
+        ("400 µg", "Folate 400 mcg daily."),
+        ("0.2 mg/kg", "Give 0.2 mg per kg once."),
+        ("4,5 g", "A decoction of 4.5 g."),
+    ],
+)
+def test_a_dose_the_source_holds_is_traced(dose, source):
+    assert untraced(f"Take {dose} daily.", source) == []
+
+
+@pytest.mark.parametrize("text", ["2 cups of the tea", "3 pills at night", "1 teaspoon in water", "10 billion CFU a day", "20 drops", "5 mL"])
+def test_household_and_count_units_are_doses(text):
+    assert find_doses(text)
+
+
+def test_a_lab_level_is_not_a_dose_but_a_strength_is():
+    assert not find_doses("a fasting glucose of 90 mg/dL") and not find_doses("glucose near 90 mg per dL")
+    assert not find_doses("CRP under 1 mg/L")
+    assert find_doses("1 mg/mL drops") and find_doses("vitamin D at 400 IU/mL")
+    assert find_doses("0.2 mg/kg once a day")
+    assert not find_doses("vitamin B6 and B12") and not find_doses("CoQ10 with meals")
+
+
+def test_every_line_and_table_row_is_checked():
+    answer = (
+        "Start with **berberine 500 mg** twice a day [1].\n\n"
+        "| Herb | Dose |\n|---|---|\n| Gymnema | 400 mg [1] |\n| Cinnamon | 2 g |\n\n"
+        "General knowledge: inositol is often given at 4 g a day."
+    )
+    sources = {1: "Berberine 500 mg twice a day with meals."}
+    assert check_doses(answer, sources) == [
+        {"dose": "400 mg", "problem": "not_in_source"},
+        {"dose": "2 g", "problem": "uncited"},
+        {"dose": "4 g", "problem": "uncited"},
+    ]
+
+
+def test_a_dose_she_typed_herself_needs_no_source():
+    assert check_doses("Sertraline 50 mg is a low dose.", {}, given="My client takes sertraline 50 mg.") == []
+
+
+def test_there_is_one_dose_pattern():
+    import momllm.core.claims as claims
+    import momllm.core.flags as flags
+    import momllm.core.hedging as hedging
+
+    assert flags.DOSE is DOSE and claims.DOSE is DOSE
+    assert not hasattr(hedging, "DOSE_NUMBER")
+
+
+def test_a_cited_claim_is_checked_with_number_boundaries():
+    from momllm.core.claims import check_claim
+    from momllm.core.library import Passage
+
+    passage = Passage(title="A made-up book", page="1", section="", text="Valerian 150 mg at night.", similarity=1.0)
+    assert check_claim("Valerian 50 mg at night [1].", [passage]) == ["dose_not_in_source: 50 mg"]
+    assert check_claim("Valerian 150 mg at night [1].", [passage]) == []
+
+
+def test_a_chat_answer_marks_the_doses_to_check(services, models, tmp_path):
+    from conftest import make_pdf
+
+    path = tmp_path / "book.pdf"
+    make_pdf(path, ["Valerian root 150 mg calms a restless mind before sleep"])
+    services.library.add_book(path)
+    reply = "Valerian root **50 mg** before sleep [1].\n\nGeneral knowledge: some give 300 mg."
+    models.reply = reply
+    result = services.answerer.ask("Valerian root restless mind sleep")
+    assert result["dose_checks"] == [{"dose": "50 mg", "problem": "not_in_source"}, {"dose": "300 mg", "problem": "uncited"}]
+    assert result["answer"] == reply  # marked beside the answer; the answer itself is untouched
+    models.reply = "Valerian root **150 mg** before sleep [1]."
+    assert services.answerer.ask("Valerian root restless mind sleep")["dose_checks"] == []
+
+
+def test_a_search_answer_marks_the_doses_to_check(services):
+    page = WebSource(number=1, title="A made-up page", url="https://example.org/a", text="Quercetin 500 mg twice a day.", site="", category="holistic", evidence="Holistic")
+    finding = WebFinding(
+        answer="Quercetin **500 mg** twice a day [1], rising to 1,000 mg [1].",
+        safety_note="- **Dose limit**: stay under 2 g a day.",
+        verdict="definitive",
+        sources=[page],
+    )
+    done = services.web._chat_answer(finding, "What dose of quercetin?")
+    assert done["dose_checks"] == [{"dose": "1,000 mg", "problem": "not_in_source"}, {"dose": "2 g", "problem": "uncited"}]

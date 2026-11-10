@@ -9,8 +9,6 @@ answer, so this keeps bold where it guides the eye and drops the rest:
 
 import re
 
-from momllm.core.hedging import drop_referral_clause
-
 BOLD =re.compile(r"\*\*([^*\n]+?)\*\*")
 LIST_ITEM = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
 MAX_PARAGRAPH_BOLD = 2
@@ -139,4 +137,4 @@ def _drop_repeats(text: str) -> str:
 
 def tidy_answer(text: str) -> str:
     """Everything a small model leaves behind that a practitioner shouldn't have to read past."""
-    return thin_bold(_drop_repeats(_drop_empty_rows(_drop_sales(PLACEHOLDER.sub("", drop_referral_clause(text)))))).strip()
+    return thin_bold(_drop_repeats(_drop_empty_rows(_drop_sales(PLACEHOLDER.sub("", text))))).strip()

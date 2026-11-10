@@ -20,20 +20,13 @@ from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 from momllm.config import Settings
+from momllm.core.doses import check_doses
 from momllm.core.errors import AppError, NotAllowed, NotFound
 from momllm.core.formatting import tidy_answer
-from momllm.core.hedging import (
-    drop_false_dose_disclaimer,
-    drop_false_dose_limit,
-    drop_gatekeeping,
-    drop_gatekeeping_block,
-)
 from momllm.core.jobs import JobQueue, Priority
 from momllm.core.library import Library
 from momllm.core.llm import ModelClient
-from momllm.core.reference import add_missing_doses, reference_passages
-from momllm.core.safety import fit_safety_note
-from momllm.core.research.web_answer import WebAnswerer, WebFinding, WebSource
+from momllm.core.research.web_answer import WebAnswerer, WebFinding
 from momllm.core.research.websearch import (
     BlogPost,
     Cancelled,
@@ -102,7 +95,9 @@ class WebDesk:
         self._endpoint = endpoint  # loads the writer model and says where the engine reaches it
         self._release = release  # unloads it afterwards, so it doesn't starve the rest of the PC
         self.site_index = site_index  # the downloaded holistic sites, to top up a topic's articles
-        self.answerer = WebAnswerer(settings, engine, sites, models, site_index, self._her_sources)  # Search mode
+        self.answerer = WebAnswerer(
+            settings, engine, sites, models, site_index, self._her_sources, known_word=library.knows_word
+        )  # Search mode
         self.crawls = CrawlLog(settings.data_root / "index" / "web-crawls")
         self._crawl_lock = threading.Lock()
         self._active: str | None = None
@@ -119,6 +114,8 @@ class WebDesk:
         is read as a page. Runs on the job queue."""
         try:
             posts = [p for p in self.engine.blog(url, latest=1) if p.content_markdown.strip()]
+        except Cancelled:
+            raise
         except WebSearchError:
             posts = []
         if posts:
@@ -338,20 +335,16 @@ class WebDesk:
         return result
 
     def _her_sources(self, question: str) -> tuple[list, bool]:
-        """Search mode's first step, on this PC: the starter reference's entry for any herb the question names (its
-        usual dose, so a dose question can be settled without a search), then her shelves."""
-        entries, label = self.settings.reference()
-        refs = reference_passages(question, entries, label, by_condition=False)
-        passages, covered = self.library.search(question)
-        if not refs:
-            return passages, covered
-        return refs + (passages if covered else []), True
+        """Search mode's first step, on this PC: her shelves. The starter reference is not among them; it is on the
+        dose card only until she has reviewed it (D35)."""
+        return self.library.search(question)
 
-    def answer_for_chat(self, question: str) -> dict:
+    def answer_for_chat(self, question: str, approved: list[str] | None = None) -> dict:
         """Search mode in a chat: answers from her sources first, then plans searches and reads pages, in at most
-        the configured rounds. It is given one question and never the chat's history or corrections."""
+        the configured rounds. It is given one question and never the chat's history or corrections. `approved` holds
+        the searches she was shown and tapped to send."""
         try:
-            finding = self.answerer.answer(question, step=self._note)
+            finding = self.answerer.answer(question, step=self._note, approved=approved)
         finally:
             if self._release:
                 self._release()
@@ -377,33 +370,10 @@ class WebDesk:
             if self._release:
                 self._release()
 
-    def _with_usual_doses(self, finding: WebFinding) -> WebFinding:
-        """The pages named a treatment but not its amount: the reference's dose is added, cited, and the answer no
-        longer counts as missing it. Only for what the answer itself names, never a treatment the pages didn't raise."""
-        entries, label = self.settings.reference()
-        known = {s.title for s in finding.sources}
-        refs = [p for p in reference_passages(finding.answer, entries, label, by_condition=False) if p.title not in known]
-        start = len(finding.sources) + 1
-        answer = add_missing_doses(finding.answer, refs, entries, start)
-        if answer == finding.answer:
-            return finding
-        finding.answer = answer
-        finding.sources = [
-            *finding.sources,
-            *(
-                WebSource(number=start + i, title=p.title, url="", text=p.text, site="", category="yours", evidence=label, round=0)
-                for i, p in enumerate(refs)
-            ),
-        ]
-        if finding.verdict == "partial":
-            finding.settled = True
-        if re.search(r"\bdos", finding.missing, re.IGNORECASE):
-            finding.missing = ""
-        return finding
-
     def _chat_answer(self, finding: WebFinding, question: str) -> dict:
-        """A web finding in the same shape as an answer from her shelves, so the chat draws it the same way."""
-        finding = self._with_usual_doses(finding)
+        """A web finding in the same shape as an answer from her shelves, so the chat draws it the same way. When the
+        pages name a treatment without its amount, the answer says so and the gap stays open: no dose is added in
+        code (D35)."""
         cited = _cited_sources(f"{finding.answer}\n{finding.safety_note}", finding.sources)
         sources = [
             {
@@ -418,7 +388,9 @@ class WebDesk:
             }
             for s in cited
         ]
-        if finding.settled or (finding.verdict == "definitive" and finding.sources):
+        if finding.confirm:
+            notice = finding.missing[:400]
+        elif finding.settled or (finding.verdict == "definitive" and finding.sources):
             notice = ""
         elif "general knowledge" in finding.answer.lower():
             # The pages fell short, so the answer says what a practitioner would; the banner says so without
@@ -429,25 +401,22 @@ class WebDesk:
             notice = f"No definitive answer found. {missing}"[:400]
         else:
             notice = "No pages that answer that question came up."
-        answer = drop_gatekeeping_block(
-            drop_false_dose_limit(drop_false_dose_disclaimer(finding.answer))
-        ).strip()
-        answer = tidy_answer(answer)
+        answer = tidy_answer(finding.answer)  # layout only: no line is taken out of the answer (D35)
         saved_sources = [
             {"number": s.number, "title": s.title, "url": s.url, "text": s.text}
             for s in cited
         ]
-        # The note is about what the answer recommends: off-answer bullets go, and each herb the answer names gets its
-        # standard caution, so a Search answer never ends with an empty note while recommending three supplements.
-        note = fit_safety_note(f"{question}\n{answer}", drop_gatekeeping(finding.safety_note), self.settings.herb_cautions(),
-                               self.settings.reference()[0])  # fmt: skip
         return {
             "answer": answer or "I couldn't find a definitive answer to that.",
-            "safety_note": note.strip(),
+            "safety_note": finding.safety_note.strip(),  # as the model wrote it: nothing added or removed (D35)
             "covered": bool(finding.sources),
             "notice": notice,
             "citations": sources,
             "uncited": not sources,
+            # Marked for her to check, never changed: a dose with no source, or one its cited page doesn't hold (D35).
+            "dose_checks": check_doses(
+                f"{answer}\n{finding.safety_note}", {s.number: s.text for s in finding.sources}, given=question
+            ),
             "corrections_applied": [],
             "research_requests": [],
             "tools_called": ["web_search"] if finding.queries else (["your_sources"] if finding.sources else []),
@@ -461,6 +430,7 @@ class WebDesk:
                 "missing": finding.missing,
                 "expandable": bool(saved_sources),
                 "queries": finding.queries,
+                "confirm": finding.confirm,  # searches waiting for her tap: none of them has been sent
                 "rounds": finding.rounds,
                 "elapsed": finding.elapsed,
                 "read": [{"title": s.title[:160], "url": s.url, "round": s.round} for s in finding.sources],

@@ -52,7 +52,7 @@ export type Status = {
   loaded_model: string | null;
   jobs_waiting: number;
   notes: Record<NoteStatus, number>;
-  sources: { indexed: number; failed: number };
+  sources: { indexed: number; failed: number; needs_reindex?: boolean };
   protocols: { saved: number; drafts: number; due_for_research: number };
   labs: number;
   corrections: number;
@@ -74,10 +74,12 @@ export type NoteDetail = Note & { transcription: string };
 
 export type Citation = { number: number; source: string; title: string; page: string; section: string; evidence: string; url: string; excerpt?: string };
 export type Answer = {
-  answer: string; safety_note: string; covered: boolean; notice: string; citations: Citation[]; uncited: boolean; vetting?: Vetting;
+  answer: string; safety_note: string; covered: boolean; notice: string; citations: Citation[]; uncited: boolean;
   corrections_applied: string[]; research_requests: string[]; tools_called: string[]; suggested_search: string;
+  dose_checks?: { dose: string; problem: "uncited" | "not_in_source" }[];  // doses for her to check; absent on older answers
+  corrections?: { id: string; correct: string }[];  // her corrections on this subject, in her words; absent on older answers
   mode?: "sources" | "web";
-  web?: { verdict: "definitive" | "partial" | "none"; settled?: boolean; missing?: string; expandable?: boolean; queries: string[]; rounds: number; elapsed: number };
+  web?: { verdict: "definitive" | "partial" | "none"; settled?: boolean; missing?: string; expandable?: boolean; queries: string[]; confirm?: string[]; rounds: number; elapsed: number };
   web_expanded?: string;
   handout?: string;
   web_save?: import("./screens/WebResearch").SavedPage; crawl_id?: string; web_error?: string; web_url?: string;
@@ -107,13 +109,13 @@ export type Proposal = {
 export type Plan = { build_id: string; proposals: Proposal[] };
 
 export type LabValue = {
-  name: string; value: string; unit: string; reference_range: string; position: string; in_source: boolean;
+  name: string; value: string; unit: string; reference_range: string; position: string; in_source: boolean; misplaced?: boolean;
   functional_range?: string; functional?: "" | "below optimal" | "optimal" | "above optimal";
 };
 export type LabRecord = {
   id: string; status: string; created_at: string; context: string; client: string; values: LabValue[]; interpretation: string;
   safety_note: string; notice: string; citations: Citation[]; flags: string[]; research_suggestions: string[];
-  corrections_applied: string[];
+  corrections_applied: string[]; unread_lines?: string[];
 };
 export type LabListItem = { id: string; status: string; created_at: string; context: string; client: string };
 
@@ -124,9 +126,8 @@ export type Correction = { id: string; topic: string; wrong: string; correct: st
 
 export type Category = "holistic" | "research" | "conventional" | "contested" | "mixed" | "unknown";
 export type SourceRow = { name: string; label: string; category: Category; weight: number };
-export type SiteRow = SourceRow & { searchable: boolean; level: "reliable" | "general" | null; level_set: boolean };
+export type SiteRow = SourceRow & { searchable: boolean };
 export type Sources = {
-  vetting_on: boolean;
   prefs: { lean: number; blocked: string[]; allowed: string[]; unknown_sites: boolean };
   sources: SourceRow[];
   sites: SiteRow[];
@@ -146,13 +147,7 @@ export type ChatSummary = { id: string; title: string; updated_at: string; worki
 /** A question whose answer is being written, or stopped before it finished. */
 export type ChatWaiting = { id: string; question: string; mode: "sources" | "web"; state: "working" | "interrupted" | "failed"; error: string; created_at: string };
 export type ChatTurn = { id: string; question: string; answer: Answer; created_at: string };
-export type Chat = ChatSummary & { created_at: string; turns: ChatTurn[]; pending: ChatWaiting[]; checking: boolean };
-export type VettedSource = { title: string; url: string; page: string; kind: string; level: string; verdict: string; counted: boolean; quote: string };
-export type VettedStatement = {
-  text: string; rating: "cross_vetted" | "corroborated" | "single_source" | "disputed" | "not_confirmed" | "not_vetted";
-  independent: number; reliable: number; dose: boolean; sources: VettedSource[];
-};
-export type Vetting = { state: "working" | "done" | "failed" | "interrupted"; summary?: Record<VettedStatement["rating"], number>; statements?: VettedStatement[] };
+export type Chat = ChatSummary & { created_at: string; turns: ChatTurn[]; pending: ChatWaiting[] };
 
 /** A chosen file as base64, for the upload routes. The browser reads it; nothing is sent until she adds it. */
 export function readFile(file: File): Promise<string> {

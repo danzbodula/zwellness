@@ -4,14 +4,10 @@ import re
 from difflib import SequenceMatcher, get_close_matches
 from pathlib import Path
 
+from momllm.core.doses import DOSE
 from momllm.core.notes import Flag
 
 TOKEN = re.compile(r"\S+")
-DOSE = re.compile(
-    # "90 mg/dL" is a lab level, not an amount to take; "5 mg/kg" is still a dose.
-    r"\b\d+(?:[.,]\d+)?\s?(?:mg|mcg|µg|g|kg|ml|mL|l|iu|drops?|tsp|tbsp|caps?|capsules?|tablets?)\b(?!\s?/\s?(?:dl|ml|l)\b)",
-    re.IGNORECASE,
-)
 MIN_AGREEMENT = 0.6
 MIN_LIST_WORD = 5
 NEAR_MATCH = 0.82

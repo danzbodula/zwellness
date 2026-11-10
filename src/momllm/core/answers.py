@@ -8,14 +8,13 @@ from momllm.core.agent import Agent
 from momllm.core.chats import tidy_title
 from momllm.core.claims import cited_numbers, strip_citations, tidy_general_labels
 from momllm.core.formatting import tidy_answer
-from momllm.core.hedging import drop_false_dose_disclaimer, drop_false_dose_limit, drop_gatekeeping, drop_untraced_doses
+from momllm.core.doses import check_doses
+from momllm.core.hedging import drop_untraced_doses
 from momllm.core.library import Library, Passage
 from momllm.core.llm import ModelClient
-from momllm.core.memory import CorrectionStore, corrections_block
+from momllm.core.memory import CorrectionStore, corrections_block, corrections_shown
 from momllm.core.protocols import HARM, ProtocolLibrary, view
-from momllm.core.reference import add_missing_doses, reference_passages
-from momllm.core.safety import fit_safety_note
-from momllm.core.terms import Terms, query_terms
+from momllm.core.terms import query_terms
 from momllm.core.tools import LocalTools, passage_block, source_of
 
 NOT_COVERED = "Your library doesn't cover this. This is a general answer, not checked against your sources."
@@ -119,16 +118,6 @@ def soften_watch_out(text: str) -> str:
 
 
 WATCH_OUT_LABEL = r"^(\s*(?:\*\*watch out\s*(?::\s*\*\*|\*\*\s*:)|watch out\s*:)\s*)(.+)$"
-
-
-WATCH_OUT_LINE = re.compile(r"^\s*(?:\*\*)?watch out(?:\*\*)?\s*:.*$\n?", re.IGNORECASE | re.MULTILINE)
-
-
-def cautions_on_topic(answer: str, question: str, config) -> str:
-    """Drops a "Watch out:" line that shares no subject word with the question: a caution about another supplement
-    in the same source (alpha lipoic acid, in an answer about ivermectin) isn't hers to act on here."""
-    terms = Terms(question, config)
-    return WATCH_OUT_LINE.sub(lambda m: m.group(0) if terms.subject_share(m.group(0)) > 0 else "", answer).strip()
 
 
 # One extra line of layout guidance by kind of question, as the answer critic suggested (a small model follows one
@@ -270,7 +259,9 @@ class Answerer:
             "notice": "",
             "citations": [],
             "uncited": False,
+            "dose_checks": [],
             "corrections_applied": [],
+            "corrections": [],
             "research_requests": [],
             "tools_called": [],
             "suggested_search": "",
@@ -316,9 +307,7 @@ class Answerer:
             temperature=0.3,
         )
         answer, safety_note = split_safety_note(tidy_general_labels(reply))
-        answer = drop_false_dose_limit(drop_false_dose_disclaimer(cautions_on_topic(answer, question, self.settings.terms())))
-        answer = tidy_answer(answer)
-        safety_note = fit_safety_note(f"{question}\n{answer}", drop_gatekeeping(safety_note), self.settings.herb_cautions(), self.settings.reference()[0])
+        answer = tidy_answer(answer)  # the safety note goes out as the model wrote it (D35)
         citations = citation_list(reply, passages)
         return {
             "answer": answer,
@@ -327,7 +316,11 @@ class Answerer:
             "notice": "",
             "citations": citations,
             "uncited": not citations,
+            "dose_checks": check_doses(
+                f"{answer}\n{safety_note}", {n: p.text for n, p in enumerate(passages, 1)}, given=f"{question}\n{chr(10).join(article)}"
+            ),
             "corrections_applied": [c["id"] for c in corrections],
+            "corrections": corrections_shown(corrections),
             "research_requests": [],
             "tools_called": [],
             "suggested_search": "",
@@ -352,7 +345,8 @@ class Answerer:
         if (kept := self.remember(question)) is not None:
             return kept
         history = history or []
-        tools = LocalTools(self.library, self.protocols, allow_save=True)
+        # No fp_save in chat: a draft is made only when she presses the button, and then inside the lock.
+        tools = LocalTools(self.library, self.protocols, allow_save=False)
         # A short follow-up ("and the dose?") is searched together with the question before it.
         query = question
         if history and len(query_terms(question)) < FOLLOW_UP_WORDS:
@@ -362,16 +356,6 @@ class Answerer:
             opened = tools.call("fp_protocols", json.dumps({"name": question}))
             if not opened.startswith("No saved protocol"):
                 found = f"Her saved protocol:\n<protocol>\n{opened}\n</protocol>\n\n{found}"
-        # The starter reference fills the commonest gap, a dose: an herb the question names comes with its usual dose
-        # as a numbered source after hers, so a dose in the answer is cited.
-        entries, label = self.settings.reference()
-        if refs := reference_passages(question, entries, label):
-            start = len(tools.passages) + 1
-            tools.passages += refs
-            block = passage_block(refs, start)
-            keep = tools.covered or found.startswith("Her saved protocol")  # weak library matches aren't sent
-            found = f"{found}\n\n{block}" if keep and not found.startswith("No new passages") else block
-            tools.covered = True
         corrections = self.memory.relevant(query)
         instructions = self.settings.prompt("grounded" if tools.covered else "general")
         style = self.settings.prompt("answer_style")  # laid out as Claude would: answer first, tables, bold, one caution
@@ -394,9 +378,8 @@ class Answerer:
         if not tools.covered:
             reply = strip_citations(reply)
         answer, safety_note = split_safety_note(tidy_general_labels(reply))
-        answer = drop_false_dose_limit(drop_false_dose_disclaimer(cautions_on_topic(answer, question, self.settings.terms())))
-        answer = add_missing_doses(tidy_answer(answer), tools.passages, entries)
-        safety_note = fit_safety_note(f"{question}\n{answer}", drop_gatekeeping(safety_note), self.settings.herb_cautions(), self.settings.reference()[0])
+        # Layout only. No dose or caution is added in code, and the safety note goes out as the model wrote it (D35).
+        answer = tidy_answer(answer)
         citations = citation_list(f"{reply}\n{answer}", tools.passages) if tools.covered else []
         return {
             "answer": answer,
@@ -405,7 +388,14 @@ class Answerer:
             "notice": "" if tools.covered else NOT_COVERED,
             "citations": citations,
             "uncited": tools.covered and not citations,
+            # Marked for her to check, never changed: a dose with no source, or one its cited passage doesn't hold (D35).
+            "dose_checks": check_doses(
+                f"{answer}\n{safety_note}",
+                {n: p.text for n, p in enumerate(tools.passages, 1)} if tools.covered else {},
+                given=" ".join([question, *(turn["question"] for turn in history)]),
+            ),
             "corrections_applied": [c["id"] for c in corrections],
+            "corrections": corrections_shown(corrections),
             "research_requests": tools.research_requests,
             "tools_called": tools.calls,
             "suggested_search": "" if tools.covered else " ".join(query_terms(question)[:5]),

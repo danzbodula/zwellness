@@ -215,11 +215,12 @@ def make_pdf(path: Path, pages: list[str], first_label: int | None = None) -> No
     path.write_bytes(out)
 
 
-def make_epub(path: Path, chapters: list[tuple[str, str]]) -> None:
+def make_epub(path: Path, chapters: list[tuple[str, str]], author: str = "") -> None:
     manifest = "".join(
         f'<item id="c{i}" href="c{i}.xhtml" media-type="application/xhtml+xml"/>' for i in range(len(chapters))
     )
     spine = "".join(f'<itemref idref="c{i}"/>' for i in range(len(chapters)))
+    creator = f"<dc:creator>{author}</dc:creator>" if author else ""
     with zipfile.ZipFile(path, "w") as z:
         z.writestr(
             "META-INF/container.xml",
@@ -229,7 +230,7 @@ def make_epub(path: Path, chapters: list[tuple[str, str]]) -> None:
         z.writestr(
             "OEBPS/book.opf",
             '<package xmlns="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/">'
-            f"<metadata><dc:title>Fake Herbal</dc:title></metadata><manifest>{manifest}</manifest>"
+            f"<metadata><dc:title>Fake Herbal</dc:title>{creator}</metadata><manifest>{manifest}</manifest>"
             f"<spine>{spine}</spine></package>",
         )
         for i, (heading, body) in enumerate(chapters):

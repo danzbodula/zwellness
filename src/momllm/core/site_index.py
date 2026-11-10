@@ -53,6 +53,14 @@ class SiteIndex:
             db.execute("pragma journal_mode=wal")
             db.executescript(SCHEMA)
 
+    def knows_word(self, word: str) -> bool:
+        """Whether a word appears in the downloaded articles. The index matches on word stems."""
+        word = "".join(c for c in word.lower() if c.isalpha())
+        if not word:
+            return False
+        with closing(self._connect()) as db:
+            return bool(db.execute("select 1 from chunks_fts where chunks_fts match ? limit 1", (f'"{word}"',)).fetchone())
+
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=60)
         db.row_factory = sqlite3.Row
@@ -150,7 +158,8 @@ class SiteIndex:
                     text=row["text"],
                     similarity=share,
                     shelf="Websites",
-                    evidence=self.sites.label(row["site"]),
+                    evidence=f"{self.sites.labels['cached']} · {self.sites.label(row['site'])}",
+                    cached=True,
                     url=row["url"],
                     match=share,
                     subject=subject,

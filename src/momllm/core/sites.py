@@ -12,11 +12,9 @@ from momllm.config import Settings
 from momllm.core.errors import NotAllowed
 
 CATEGORIES = ("holistic", "research", "conventional", "contested")
-RELIABLE = "reliable"
-GENERAL = "general"
-LEVELS = (RELIABLE, GENERAL)
 DEFAULT_LEAN = 7
 UNKNOWN_WEIGHT = 0.2
+UNKNOWN = "unknown"  # every site the directory doesn't list: blocked and allowed as one
 RESEARCH_WEIGHT = 0.6
 
 
@@ -25,7 +23,6 @@ class Prefs(BaseModel):
     blocked: list[str] = Field(default_factory=list)
     allowed: list[str] = Field(default_factory=list)  # overrides a blocked category for one name
     unknown_sites: bool = False
-    levels: dict[str, str] = Field(default_factory=dict)  # the provider's own reliability level for a site
 
 
 def weight(category: str, lean: int) -> float:
@@ -61,7 +58,7 @@ class SiteDirectory:
         return prefs
 
     def _names(self) -> set[str]:
-        return set(self.settings.sources()) | set(self.sites) | set(CATEGORIES)
+        return set(self.settings.sources()) | set(self.sites) | set(CATEGORIES) | {UNKNOWN}
 
     def block(self, name: str) -> Prefs:
         name = name.lower()
@@ -78,7 +75,7 @@ class SiteDirectory:
             raise NotAllowed(f"There's no source, site or category called {name}.")
         prefs = self.prefs()
         prefs.blocked = [b for b in prefs.blocked if b != name]
-        if name not in CATEGORIES:
+        if name not in CATEGORIES and name != UNKNOWN:
             prefs.allowed = sorted(set(prefs.allowed) | {name})
         return self.save(prefs)
 
@@ -88,8 +85,10 @@ class SiteDirectory:
         return self.save(prefs)
 
     def set_unknown(self, on: bool) -> Prefs:
+        """Her "Use unlisted sites" switch. Off blocks every unlisted site, which is what Search obeys."""
         prefs = self.prefs()
         prefs.unknown_sites = on
+        prefs.blocked = sorted((set(prefs.blocked) - {UNKNOWN}) | (set() if on else {UNKNOWN}))
         return self.save(prefs)
 
     def _domain(self, host: str) -> str | None:
@@ -100,25 +99,6 @@ class SiteDirectory:
             if host in {domain, bare} or host.endswith(f".{bare}"):
                 return domain
         return None
-
-    def level_of(self, host: str, prefs: Prefs | None = None) -> str:
-        """How far the provider relies on a site. Their setting wins over the starter level in the directory."""
-        prefs = prefs or self.prefs()
-        domain = self._domain(host)
-        if domain is None:
-            return GENERAL
-        return prefs.levels.get(domain) or self.sites[domain].get("level", GENERAL)
-
-    def set_level(self, domain: str, level: str) -> Prefs:
-        if domain not in self.sites:
-            raise NotAllowed(f"There's no site called {domain}.")
-        if self.sites[domain]["category"] == "contested":
-            raise NotAllowed("Contested sites never count as support, so they don't have a level.")
-        if level not in LEVELS:
-            raise NotAllowed("A site is either reliable or general.")
-        prefs = self.prefs()
-        prefs.levels[domain] = level
-        return self.save(prefs)
 
     def is_blocked(self, host: str, prefs: Prefs | None = None) -> bool:
         """The provider's own block. Unlike site_weight, the holistic knob plays no part."""
@@ -156,10 +136,7 @@ class SiteDirectory:
         """Zero means the site isn't used: blocked, switched off by the knob, or unknown."""
         prefs = prefs or self.prefs()
         host = host.lower()
-        domain = next(
-            (d for d in self.sites if host in {d, d.removeprefix("www."), f"www.{d.removeprefix('www.')}"}),
-            host,
-        )
+        domain = self._domain(host) or host  # a listed site's subdomains are blocked and allowed with it
         category = self.category_of(host)
         if domain in prefs.allowed:
             return max(weight(category, prefs.lean), UNKNOWN_WEIGHT)
@@ -204,7 +181,8 @@ class SiteDirectory:
     def listing(self) -> dict:
         prefs = self.prefs()
         return {
-            "prefs": json.loads(prefs.model_dump_json()),
+            # The switch shows what Search does: it reads unlisted sites unless she has blocked them.
+            "prefs": json.loads(prefs.model_dump_json()) | {"unknown_sites": UNKNOWN not in prefs.blocked},
             "sources": [
                 {
                     "name": name,
@@ -220,8 +198,6 @@ class SiteDirectory:
                     "label": site["name"],
                     "category": site["category"],
                     "searchable": bool(site.get("search")),
-                    "level": None if site["category"] == "contested" else self.level_of(domain, prefs),
-                    "level_set": domain in prefs.levels,
                     "weight": round(self.site_weight(domain, prefs), 2),
                 }
                 for domain, site in self.sites.items()

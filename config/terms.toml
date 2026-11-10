@@ -14,6 +14,7 @@ framing = [
   "typical", "typically", "effect", "effects", "way", "ways", "approach", "approaches", "natural", "naturally",
   "holistic", "practitioner", "practitioners", "much", "many", "often", "options", "option",
   "long", "stay", "someone", "client", "clients", "protocol", "protocols", "simple",
+  "describe", "describes", "described", "wrote", "write", "writes", "mention", "mentions", "mentioned",
 ]
 
 # Other spellings of the same word, so a question finds old and British herbals too.

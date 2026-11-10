@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Brain, ChevronLeft, ChevronRight, Leaf, Library as LibraryIcon, Minus, Plus } from "lucide-react";
+import { Brain, ChevronLeft, ChevronRight, ClipboardCheck, Globe, Leaf, Library as LibraryIcon, Minus, NotebookPen, Plus, Users } from "lucide-react";
 import { post, type Status } from "../api";
 import { Group, PageHead, Segmented } from "../ui/kit";
 
@@ -112,6 +112,24 @@ export function Settings({ status }: { status: Status }) {
         <div className="list-row"><span className="row-main">Working on</span><span className="row-value">{status.jobs_waiting ? `${status.jobs_waiting} ${status.jobs_waiting === 1 ? "task" : "tasks"}` : "Nothing right now"}</span></div>
         <div className="list-row"><span className="row-main">Search provider</span><span className="row-value">{status.web_search === "ready" ? "Connected" : "Free search (no key yet)"}</span></div>
       </Group>
+      {status.environment === "dev" && (
+        // Out of her app (D35): the answer review, the library builder and blog crawler, and the deferred notes and
+        // clients screens. Shown in practice mode only, which is where the developer works.
+        <Group title="Developer tools" foot="Practice mode only. These aren't part of her app.">
+          {[
+            { to: "/reviews", icon: ClipboardCheck, label: "Review answers", sub: "Z Wellness beside Claude, marked Good or Bad" },
+            { to: "/web", icon: Globe, label: "Library builder and blog crawler", sub: "Build the library from the topic list, or go through a blog" },
+            { to: "/notes", icon: NotebookPen, label: "Scanned notes", sub: "Deferred until a model reads handwriting well" },
+            { to: "/clients", icon: Users, label: "Clients", sub: "Deferred with scanned notes" },
+          ].map((l) => (
+            <Link key={l.to} to={l.to} className="list-row link-row">
+              <span className="row-icon"><l.icon size={18} aria-hidden /></span>
+              <span className="row-main"><span>{l.label}</span><span className="row-sub">{l.sub}</span></span>
+              <ChevronRight size={18} className="chev" aria-hidden />
+            </Link>
+          ))}
+        </Group>
+      )}
       <Group title="Account" foot="You stay signed in for 12 hours. Restarting Z Wellness signs you out.">
         <div className="list-row"><span className="row-main">Signed in on this browser</span><button className="btn btn-plain" onClick={signOut}>Sign out</button></div>
       </Group>

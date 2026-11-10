@@ -13,6 +13,8 @@ research = "Research or government source"
 conventional = "Conventional medical source"
 contested = "Contested source: criticized for health misinformation, verify before use"
 unknown = "Unrated website"
+# A downloaded site article. It is shown before the site's own label, and ranks below her books and saved pages.
+cached = "Cached web page"
 
 # Holistic sites with a public search API, and robots.txt allowing automated access.
 [sites."chriskresser.com"]
