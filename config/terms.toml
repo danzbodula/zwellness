@@ -33,3 +33,12 @@ spellings = [
   ["fiber", "fibre"],
   ["tumor", "tumour"],
 ]
+
+# A message made only of these words is a greeting or a thank-you, not a question. It gets the reply below from the
+# app itself: her library isn't searched, no model is asked, and in Search mode nothing is sent. Without this, "hello"
+# matched articles that happen to hold the word, and the answer was written from them. Lowercase only.
+small_talk = [
+  "hello", "hi", "hey", "hiya", "howdy", "there", "good", "morning", "afternoon", "evening", "night",
+  "thanks", "thank", "you", "ty", "ok", "okay", "great", "cool", "nice", "bye", "goodbye", "test", "testing",
+]
+small_talk_reply = "Hello. Ask me about an herb, a condition, a lab value or one of your protocols."

@@ -14,7 +14,7 @@ from momllm.core.library import Library, Passage
 from momllm.core.llm import ModelClient
 from momllm.core.memory import CorrectionStore, corrections_block, corrections_shown
 from momllm.core.protocols import HARM, ProtocolLibrary, view
-from momllm.core.terms import query_terms
+from momllm.core.terms import is_small_talk, query_terms
 from momllm.core.tools import LocalTools, passage_block, source_of
 
 NOT_COVERED = "Your library doesn't cover this. This is a general answer, not checked against your sources."
@@ -213,6 +213,16 @@ def citation_list(reply: str, passages: list[Passage]) -> list[dict]:
     ]
 
 
+def small_talk_answer(reply: str) -> dict:
+    """The app's own reply to a greeting. Nothing was searched and no model wrote it, so it has no sources to cite
+    and nothing to check."""
+    return {
+        "answer": reply, "safety_note": "", "covered": True, "notice": "", "citations": [], "uncited": False,
+        "dose_checks": [], "corrections_applied": [], "corrections": [], "research_requests": [], "tools_called": [],
+        "suggested_search": "",
+    }  # fmt: skip
+
+
 class Answerer:
     def __init__(
         self,
@@ -344,6 +354,8 @@ class Answerer:
         """Answers one question. `history` holds the chat's earlier turns, so a follow-up keeps its thread."""
         if (kept := self.remember(question)) is not None:
             return kept
+        if is_small_talk(question, self.settings.terms()):
+            return small_talk_answer(self.settings.terms().small_talk_reply)
         history = history or []
         # No fp_save in chat: a draft is made only when she presses the button, and then inside the lock.
         tools = LocalTools(self.library, self.protocols, allow_save=False)

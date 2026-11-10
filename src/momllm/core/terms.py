@@ -27,6 +27,16 @@ TITLED_FOCUS = 0.5  # a page whose title names one of the question's two key wor
 VITAMIN = re.compile(r"\bvitamin\s+[a-z]\d{0,2}\b")
 
 
+SMALL_TALK_WORDS = 5
+
+
+def is_small_talk(message: str, config: TermSettings) -> bool:
+    """A greeting, a thank-you or an empty message: every word is on the small-talk list in config\\terms.toml. One
+    word from her field makes it a question ("good morning sickness remedies")."""
+    words = re.findall(r"[a-z']+", message.lower())
+    return bool(config.small_talk_reply) and len(words) <= SMALL_TALK_WORDS and all(w in config.small_talk for w in words)
+
+
 def query_terms(question: str) -> list[str]:
     lowered = question.lower()
     # "vitamin d3" is one thing: on its own, "vitamin" would match a page about B6.

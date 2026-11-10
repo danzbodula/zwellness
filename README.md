@@ -192,12 +192,13 @@ The PC only allows key logins from the `mom` account, and only a tunnel to the b
 
 ## Tuning search
 
-Questions are matched to passages by their words, with rare words weighing most (ARCHITECTURE.md, D24). `config\terms.toml` holds the two lists you can extend:
+Questions are matched to passages by their words, with rare words weighing most (ARCHITECTURE.md, D24). `config\terms.toml` holds the lists you can extend:
 
 - **framing:** words that say what kind of answer is wanted, like "actions" or "dose", rather than what it's about. They count for a quarter.
 - **spellings:** other spellings of one word, like camomile and chamomile, so old and British herbals are found.
+- **small_talk:** greeting words. A message made only of these ("hello", "thank you") gets `small_talk_reply` from the app itself: nothing is searched, no model is asked, and in Search mode nothing is sent.
 
-Re-run the evaluation after changing either.
+Re-run the evaluation after changing framing or spellings.
 
 ## Product names in protocols
 

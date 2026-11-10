@@ -79,6 +79,8 @@ class TermSettings(BaseModel):
     framing: set[str] = set()
     framing_weight: float = 1.0
     spellings: dict[str, list[str]] = {}
+    small_talk: set[str] = set()  # a message made only of these words is a greeting, not a question
+    small_talk_reply: str = ""
 
 
 class FunctionalRange(BaseModel):
@@ -273,7 +275,10 @@ class Settings(BaseModel):
         for group in data["spellings"]:
             for word in group:
                 spellings[word] = [w for w in group if w != word]
-        return TermSettings(framing=set(data["framing"]), framing_weight=data["framing_weight"], spellings=spellings)
+        return TermSettings(
+            framing=set(data["framing"]), framing_weight=data["framing_weight"], spellings=spellings,
+            small_talk=set(data.get("small_talk", [])), small_talk_reply=data.get("small_talk_reply", ""),
+        )  # fmt: skip
 
     def products(self) -> list[str]:
         """Brand and shop product names to flag in protocols, from config\\products.toml. Missing file, none."""

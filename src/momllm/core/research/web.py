@@ -37,7 +37,7 @@ from momllm.core.research.websearch import (
 )
 from momllm.core.links import is_listing
 from momllm.core.sites import SiteDirectory
-from momllm.core.terms import Terms
+from momllm.core.terms import Terms, is_small_talk
 
 log = logging.getLogger("momllm")
 
@@ -343,6 +343,10 @@ class WebDesk:
         """Search mode in a chat: answers from her sources first, then plans searches and reads pages, in at most
         the configured rounds. It is given one question and never the chat's history or corrections. `approved` holds
         the searches she was shown and tapped to send."""
+        terms = self.settings.terms()
+        if is_small_talk(question, terms):  # a greeting is never sent to the web, or to the model
+            finding = WebFinding(answer=terms.small_talk_reply, verdict="definitive", settled=True)
+            return self._chat_answer(finding, question) | {"covered": True, "uncited": False}
         try:
             finding = self.answerer.answer(question, step=self._note, approved=approved)
         finally:
