@@ -236,6 +236,12 @@ export function LabDetail() {
           <h2 className="group-title">Holistic reading</h2>
           <article className="answer lab-reading">
             {r.notice && <Banner tone="attention">{r.notice}</Banner>}
+            {r.corrections && r.corrections.length > 0 && (
+              <Banner tone="info">
+                {`Used your ${r.corrections.length === 1 ? "correction" : "corrections"}:`}
+                {r.corrections.map((c) => <div key={c.id}>“{c.correct}”</div>)}
+              </Banner>
+            )}
             <Markdown text={r.interpretation} onCite={(n) => showSource(`${r.id}-${n}`)} />
             {r.safety_note && (
               <aside className="aside">

@@ -19,7 +19,7 @@ from momllm.core.doses import check_doses, read_number
 from momllm.core.errors import AppError, NotAllowed, NotFound
 from momllm.core.library import Library, parse_pdf
 from momllm.core.llm import ModelClient
-from momllm.core.memory import CorrectionStore, corrections_block
+from momllm.core.memory import CorrectionStore, corrections_block, corrections_shown
 from momllm.core.protocols import ProtocolLibrary, to_tool_text
 from momllm.core.tools import LocalTools
 from momllm.core.uploads import MB, stage_private
@@ -78,6 +78,7 @@ class LabRecord(BaseModel):
     unread_lines: list[str] = Field(default_factory=list)  # report lines with a number that no value was read from
     research_suggestions: list[str] = Field(default_factory=list)
     corrections_applied: list[str] = Field(default_factory=list)
+    corrections: list[dict] = Field(default_factory=list)  # the same corrections in her words, shown by the reading
 
 
 def _number(text: str) -> float | None:
@@ -121,13 +122,24 @@ UNREAD_LIMIT = 20
 UNCITED_READING = "This reading cites none of your sources, so treat it as general knowledge and check it."
 
 
-def beside_its_marker(value: LabValue, source: str) -> bool:
+def _other_names(name: str, ranges: list[FunctionalRange]) -> list[str]:
+    """The other names her marker list gives this marker: "HbA1c" for "Hemoglobin A1c"."""
+    words = set(_name_words(name))
+    for marker in ranges:
+        names = [marker.name, *marker.aliases]
+        if any(set(_name_words(n)) == words for n in names):
+            return names
+    return []
+
+
+def beside_its_marker(value: LabValue, source: str, ranges: list[FunctionalRange] | None = None) -> bool:
     """Whether the number sits on its own marker's line, or on the line under it when the marker's line holds no
-    number. Without this, two values swapped between markers both pass as "in the report". When the report never
-    names the marker in these words there is no line to judge by, so the value passes."""
-    wanted = set(_name_words(value.name))
+    number. Without this, two values swapped between markers both pass as "in the report". A report may name the
+    marker in other words, so the names in her marker list count too. When the report names it in none of them
+    there is no line to judge by, so the value passes."""
+    names = [set(_name_words(n)) for n in [value.name, *_other_names(value.name, ranges or [])]]
     lines = source.splitlines()
-    named = [i for i, line in enumerate(lines) if wanted and wanted <= set(_name_words(line))]
+    named = [i for i, line in enumerate(lines) if any(n and n <= set(_name_words(line)) for n in names)]
     if not named:
         return True
     for i in named:
@@ -341,7 +353,7 @@ class LabDesk:
 
     def _checked(self, value: LabValue, source: str) -> LabValue:
         found = value_in_source(value.value, source)
-        value.misplaced = found and not beside_its_marker(value, source)
+        value.misplaced = found and not beside_its_marker(value, source, self.settings.functional_ranges())
         value.in_source = found and not value.misplaced
         value.position = position(value.value, value.reference_range)
         value.functional_range, value.functional = functional_reading(value, self.settings.functional_ranges())
@@ -417,6 +429,7 @@ class LabDesk:
         record.flags = self._check(f"{record.interpretation}\n{record.safety_note}", tools, record.values, given)
         record.research_suggestions = tools.research_requests
         record.corrections_applied = [c["id"] for c in corrections]
+        record.corrections = corrections_shown(corrections)
         record.status = "interpreted"
         (self._folder(lab_id) / "interpretation.md").write_text(self._article(record), encoding="utf-8")
         return self._save(record)

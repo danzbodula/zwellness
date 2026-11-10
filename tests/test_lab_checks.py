@@ -117,3 +117,25 @@ def test_a_reading_with_sources_found_but_none_cited_says_so(services, models, t
     done = reading(services, models, tmp_path, "- Consider nettle for low iron stores.\n\n**Safety and evidence**\nA note.")
     assert done.citations == []
     assert "cites none of your sources" in done.notice
+
+
+# ---- A marker the report names in other words, and the corrections behind a reading ----
+
+
+def test_a_marker_named_in_other_words_is_judged_by_its_aliases(settings):
+    ranges = settings.functional_ranges()
+    report = "HbA1c 5.9 %\nTSH 5.4 mIU/L"
+    assert beside_its_marker(LabValue(name="Hemoglobin A1c", value="5.9"), report, ranges)
+    assert not beside_its_marker(LabValue(name="Hemoglobin A1c", value="5.4"), report, ranges)  # that is the TSH
+    assert beside_its_marker(LabValue(name="Thyrotropin", value="5.4"), report, ranges)
+    # A marker with no alias on any line still has no line to judge by, so it passes as before.
+    assert beside_its_marker(LabValue(name="Zonulin", value="5.4"), report, ranges)
+
+
+def test_a_reading_shows_the_corrections_it_used(services, models):
+    services.memory.add(correct="Check iron panel before suggesting iron", topic="ferritin")
+    record = services.labs.submit(text=PANEL)
+    services.labs.review(record.id, [{"name": "Ferritin", "value": "14", "unit": "ng/mL", "reference_range": "30-300"}])
+    done = services.labs.interpret(record.id)
+    assert [c["correct"] for c in done.corrections] == ["Check iron panel before suggesting iron"]
+    assert services.labs.get(record.id).corrections == done.corrections

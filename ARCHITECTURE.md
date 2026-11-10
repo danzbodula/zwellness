@@ -146,7 +146,7 @@ Refresh asks first and never runs unattended. The developer chose this, and it m
 - `correct` stores what was suggested, what's wrong and what's right, with its topic.
 - Relevant corrections are added to every later prompt, and they outrank all sources.
 - A correction is relevant when it shares a subject word with the question. Words are compared under one spelling (from `config\terms.toml`) and stemmed, three-letter names such as NAC count, and question words, framing words and a short list of generic words never decide a match. A correction with a topic is matched on its topic only.
-- A chat answer shows the text of each correction it used. Search never receives her corrections (rule 6): the API looks them up after Search returns and shows them beside the answer, for her to check it against.
+- A chat answer and a lab reading show the text of each correction they used. Search never receives her corrections (rule 6): the API looks them up after Search returns and shows them beside the answer, for her to check it against.
 - A correction about a protocol marks it as needing an update.
 - She can list, edit and delete them.
 - They live inside the patient lock, because a correction may mention a case.

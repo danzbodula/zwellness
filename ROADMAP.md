@@ -388,7 +388,8 @@ Findings are numbered as in REVIEW.md. One at a time: failing test first, then t
 - [x] 2b. Four more filters that deleted lines from an answer are removed: `cautions_on_topic`, `drop_false_dose_disclaimer`, `drop_false_dose_limit` and `drop_gatekeeping_block`.
   - [ ] Still to decide: `drop_filler` and the empty-caution rule in `split_safety_note`, `_drop_sales`, and the handout's `drop_untraced_doses`.
 - [x] 3. Corrections: match on stems and spellings, take the topic from the question's subject, show each applied correction's text, and show them beside Search answers from the API bridge.
-  - [ ] Still open: lab readings show no correction text; an abbreviation doesn't meet its full name ("SJW" and "St John's wort") unless both are in one spelling group; the five correction pairs for the evaluation.
+  - [x] A lab reading shows the text of each correction it used (10 November 2026).
+  - [ ] Still open: an abbreviation doesn't meet its full name ("SJW" and "St John's wort") unless both are in one spelling group; the five correction pairs for the evaluation.
 - [x] 4. Book retrieval: section headings are indexed (keywords and embeddings), her shelves are ranked by focus before the cap, the cap is per entry, an author's name picks the book, and "describe", "wrote" and "mention" are framing words.
   - [ ] Run `momllm reindex` on the dev library, and on hers from her account. Keywords update on their own when the library opens; embeddings and authors need the command.
   - [ ] Still open: an author is known only from the file's own metadata, so a book without it gets no author; weighing words on one scale across her index and the site index waits for the one index with tiers.
@@ -410,11 +411,13 @@ Findings are numbered as in REVIEW.md. One at a time: failing test first, then t
 - [x] 9. Her own passages never shape a second-round query (was deferred under D30).
 - [x] 10. Blocks cover a site's subdomains, and unlisted sites can be blocked. "Use unlisted sites" now shows and sets what Search does (on as shipped, by the developer's decision of 8 November 2026).
 - [x] 12. Labs: tie each value to its marker's line, warn about lines not extracted, flag uncited doses and uncited readings.
-  - [ ] Still open: a marker the report names in other words ("HbA1c" for "Hemoglobin A1c") isn't judged by line; the lab evaluation was not re-run.
+  - [x] A marker the report names in other words ("HbA1c" for "Hemoglobin A1c") is judged by line when her marker list (`config\functional_ranges.toml`) holds both names (10 November 2026).
+  - [ ] Still open: a marker outside her list, named differently in the report, isn't judged by line; the lab evaluation was not re-run.
 - [x] 13. Log every query the engine sends, and show them all under Sent searches (`core\research\sent.py`, `GET /research/sent`).
 - [ ] 14. Make the Mac's SSH key tunnel-only. `setup-ssh-server.ps1` now does this for every key (10 November 2026); the developer runs it.
 - [x] 16. The low findings that are code bugs (10 November 2026): a date after a marker's name is not read as its value ("TSH on 3/14"); a decimal comma in a lab value is a decimal ("4,5" is 4.5, "1,200" is 1200); an unexpected route error is logged by its kind and place in the code only, never its message or traceback, and she sees a plain sentence; a handout dose matches with or without its thousands comma. Stale docs fixed (uploads, D28's search backend).
   - [ ] Left as they are: the approved-topic gate refusing "type 2 diabetes" (the desk is being retired, and loosening a privacy check needs the developer's say); client names in the Clients page's address (the page is deferred); the prompt conflicts with the constitution (prompts wait for the new PC, D35); the engine's OneDrive path (see "Bring the web-search engine into the repo").
+- [x] The guard test is inverted (10 November 2026): every `core` module outside `research` is checked for a route to research unless it is on a short allow-list (`services`, `builder`), so a new module is guarded from its first commit. It was a list of 15 modules; it now covers 28.
 - [ ] 11. The question hints that misfire. Waits for the new PC, where the hints are to be deleted, not tuned (D35).
 
 **Then: the smaller product**

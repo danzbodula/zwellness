@@ -55,15 +55,24 @@ def _imports(path: Path) -> list[str]:
     return names
 
 
-PATIENT_MODULES = [
-    "pipeline", "labs", "notes", "memory", "answers", "agent", "tools", "flags", "claims",
-    "library", "site_index", "sites", "links", "chats", "reviews",
-]  # fmt: skip
+# The only core modules outside the research package that may reach it. Each is wiring or a research feature and
+# holds no notes, labs, chats or corrections. Every other module is checked, so a new one is guarded from its first
+# commit: to let one reach research, add it here with the reason, after checking what it holds.
+MAY_REACH_RESEARCH = {
+    "services": "wires the parts together; hands the research client only to research features",
+    "builder": "writes protocols from research she approved",
+}
+CORE_MODULES = sorted(p.stem for p in (SRC / "core").glob("*.py") if p.stem != "__init__")
 
 
-@pytest.mark.parametrize("module", PATIENT_MODULES)
+def test_the_allow_list_names_real_modules():
+    assert set(MAY_REACH_RESEARCH) <= set(CORE_MODULES)
+
+
+@pytest.mark.parametrize("module", [m for m in CORE_MODULES if m not in MAY_REACH_RESEARCH])
 def test_patient_code_has_no_route_to_research(module):
-    """Rule 7. Checked through imports, so an indirect route fails too."""
+    """Rule 8. Every core module outside the research package is checked unless it is on the allow-list above.
+    Checked through imports, so an indirect route fails too."""
     seen: set[str] = set()
     waiting = [f"momllm.core.{module}"]
     while waiting:

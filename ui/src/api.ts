@@ -116,6 +116,7 @@ export type LabRecord = {
   id: string; status: string; created_at: string; context: string; client: string; values: LabValue[]; interpretation: string;
   safety_note: string; notice: string; citations: Citation[]; flags: string[]; research_suggestions: string[];
   corrections_applied: string[]; unread_lines?: string[];
+  corrections?: { id: string; correct: string }[];  // the corrections the reading used, in her words; absent on older readings
 };
 export type LabListItem = { id: string; status: string; created_at: string; context: string; client: string };
 
