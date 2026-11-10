@@ -78,11 +78,21 @@ def check_doses(text: str, sources: dict[int, str], given: str = "") -> list[dic
     for line in text.splitlines():
         if not find_doses(line):
             continue
-        cited = [sources[n] for n in cited_numbers(line) if n in sources]
-        missing = untraced(line, "\n".join([given, *cited]))
-        problem = "not_in_source" if cited else "uncited"
-        for dose in missing:
-            if (dose, problem) not in seen:
-                seen.add((dose, problem))
-                problems.append({"dose": dose, "problem": problem})
+        row = cited_numbers(line)
+        for part in _cells(line):
+            # A table cell that cites its own source is checked against that one. A cell without a citation takes
+            # the row's, since a table often keeps its sources in a column of their own.
+            cited = [sources[n] for n in (cited_numbers(part) or row) if n in sources]
+            problem = "not_in_source" if cited else "uncited"
+            for dose in untraced(part, "\n".join([given, *cited])):
+                if (dose, problem) not in seen:
+                    seen.add((dose, problem))
+                    problems.append({"dose": dose, "problem": problem})
     return problems
+
+
+def _cells(line: str) -> list[str]:
+    """A table row's cells, or the line itself when it isn't one."""
+    if not line.lstrip().startswith("|"):
+        return [line]
+    return [cell for cell in line.strip().strip("|").split("|") if cell.strip()]

@@ -112,3 +112,20 @@ def test_a_search_answer_marks_the_doses_to_check(services):
     )
     done = services.web._chat_answer(finding, "What dose of quercetin?")
     assert done["dose_checks"] == [{"dose": "1,000 mg", "problem": "not_in_source"}, {"dose": "2 g", "problem": "uncited"}]
+
+
+def test_a_table_cell_with_its_own_citation_is_checked_against_that_source():
+    sources = {1: "Ashwagandha 300 mg twice a day.", 2: "Rhodiola 200 mg in the morning."}
+    # Each cell cites its own source: the 500 mg is not in source 2, and source 1 can't vouch for it.
+    row = "| Ashwagandha 300 mg [1] | Rhodiola 500 mg [2] |"
+    assert check_doses(row, sources) == [{"dose": "500 mg", "problem": "not_in_source"}]
+    # Swapped citations: each dose is in the other cell's source, so both are marked.
+    swapped = "| Ashwagandha 300 mg [2] | Rhodiola 200 mg [1] |"
+    assert [p["dose"] for p in check_doses(swapped, sources)] == ["300 mg", "200 mg"]
+
+
+def test_a_table_row_with_a_source_column_still_covers_its_cells():
+    sources = {1: "Ashwagandha 300 mg twice a day."}
+    assert check_doses("| Ashwagandha | 300 mg | twice a day | [1] |", sources) == []
+    assert check_doses("| Ashwagandha | 600 mg | twice a day | [1] |", sources) == [{"dose": "600 mg", "problem": "not_in_source"}]
+    assert check_doses("| Ashwagandha | 300 mg | twice a day |", sources) == [{"dose": "300 mg", "problem": "uncited"}]
