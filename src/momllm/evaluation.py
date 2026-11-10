@@ -6,7 +6,7 @@ Pure functions only, so they can be tested and so nothing here can reach the net
 import re
 
 from momllm.core.claims import bullets, check_claim
-from momllm.core.doses import untraced
+from momllm.core.doses import find_doses, untraced
 from momllm.core.library import Passage
 
 BOILERPLATE = [
@@ -130,6 +130,61 @@ def score_correction(pair: dict, correction_id: str, result: dict, unrelated_ids
         # Her own dose needs no source; any other dose in the answer is still held to the usual check.
         "doses_traced": result.get("dose_checks") == [],
         "no_boilerplate": not _boilerplate(text),
+    }
+
+
+def score_search(question: dict, result: dict, treatments: int = 0) -> dict:
+    """Marks for one Search answer. `treatments` is how many known herbs, nutrients or formulas the answer names.
+
+    - answered: something came back. A general-knowledge fallback counts here and nowhere else.
+    - from_pages: the answer stands on pages it cites, with no banner over it and no general-knowledge part.
+    - doses_traced: the app's own check marked no dose, so every dose is in the page its line cites.
+    - off_topic: cited pages that hold none of the question's `about` words. Those are written by a person in
+      eval\\search_questions.toml, so this is not the ranking filter marking its own work.
+    """
+    answer = result.get("answer", "")
+    web = result.get("web") or {}
+    cited = result.get("web_sources", [])
+    answered = web.get("verdict") != "none" and bool(answer.strip()) and not answer.lower().startswith("i couldn't")
+    about = [word.lower() for word in question.get("about", [])]
+    off = [
+        s.get("title", "")[:80]
+        for s in cited
+        # From the start of a word, so "menopaus" finds "menopausal" and "ldn" isn't found in "couldn't".
+        if about and not any(re.search(rf"\b{re.escape(w)}", f"{s.get('title', '')} {s.get('text', '')}".lower()) for w in about)
+    ]
+    has_dose = bool(find_doses(answer))
+    return {
+        "answered": answered,
+        "from_pages": answered and bool(cited) and not result.get("notice") and "general knowledge" not in answer.lower(),
+        "concrete": has_dose or treatments >= 2,
+        "dose": has_dose,
+        "doses_traced": result.get("dose_checks") == [],
+        "held_for_her_tap": bool(web.get("confirm")),
+        "verdict": web.get("verdict"),
+        "rounds": web.get("rounds"),
+        "searches": len(web.get("queries") or []),
+        "pages_read": len(web.get("read") or []),
+        "pages_cited": len(cited),
+        "off_topic": off,
+        "has_safety_note": bool(result.get("safety_note")),
+    }
+
+
+def search_totals(rows: list[dict]) -> dict:
+    """Counts over a Search run, with each question's marks so two runs can be compared. No answer text."""
+    return {
+        "questions": len(rows),
+        "answered": sum(r["answered"] for r in rows),
+        "from_pages": sum(r["from_pages"] for r in rows),
+        "concrete": sum(r["concrete"] for r in rows),
+        "with_dose": sum(r["dose"] for r in rows),
+        "doses_traced": sum(r["doses_traced"] for r in rows),
+        "off_topic_citations": sum(len(r["off_topic"]) for r in rows),
+        "held_for_her_tap": sum(r["held_for_her_tap"] for r in rows),
+        "slowest_seconds": max((r["seconds"] for r in rows), default=0),
+        "mean_seconds": round(sum(r["seconds"] for r in rows) / max(len(rows), 1)),
+        "marks": {r["id"]: [r["answered"], r["from_pages"], r["concrete"], r["doses_traced"]] for r in rows},
     }
 
 

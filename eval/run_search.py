@@ -17,11 +17,9 @@ from pathlib import Path
 import httpx
 
 from momllm.config import load_settings
-from momllm.core.hedging import mentions_dose
-from momllm.core.terms import Terms
+from momllm.evaluation import score_search, search_totals
 
 HERE = Path(__file__).resolve().parent
-REFERENCE_TITLE = "(Z Wellness reference)"
 QUESTION_SECONDS = 600
 
 
@@ -31,36 +29,6 @@ def named_treatments(answer: str, settings) -> int:
     entries = [*settings.reference()[0], *settings.herb_cautions()]
     found = {e["name"] for e in entries if any(re.search(rf"\b{re.escape(a.lower())}\b", lowered) for a in e["aliases"])}
     return len(found)
-
-
-def on_topic(question: str, title: str, text: str, settings) -> bool:
-    """The page holds the question's longest subject word, or two of its subject words."""
-    terms = Terms(question, settings.terms())
-    subject = [w for w in terms.words if w not in terms.config.framing] or terms.words
-    if not subject:
-        return True
-    held = terms.subject_matches(f"{title} {text}")
-    return max(subject, key=len) in held or len(held) >= 2
-
-
-def score(question: str, result: dict, read: int, settings) -> dict:
-    answer = result.get("answer", "")
-    web = result.get("web") or {}
-    cited = [s for s in result.get("web_sources", []) if REFERENCE_TITLE not in s.get("title", "")]
-    off = [s["title"][:80] for s in cited if not on_topic(question, s.get("title", ""), s.get("text", ""), settings)]
-    concrete = mentions_dose(answer) or named_treatments(answer, settings) >= 2
-    return {
-        "usable": web.get("verdict") != "none" and bool(answer.strip()) and not answer.lower().startswith("i couldn't"),
-        "concrete": concrete,
-        "dose": mentions_dose(answer),
-        "verdict": web.get("verdict"),
-        "rounds": web.get("rounds"),
-        "searches": len(web.get("queries") or []),
-        "pages_read": read,
-        "pages_cited": len(cited),
-        "off_topic": off,
-        "has_safety_note": bool(result.get("safety_note")),
-    }
 
 
 def ask(client: httpx.Client, question: str) -> dict:
@@ -105,28 +73,19 @@ def main() -> None:
         result = ask(client, q["text"])
         seconds = time.time() - started
         read = (result.get("web") or {}).get("read") or []
-        marks = score(q["text"], result, len(read), settings) | {"id": q["id"], "seconds": round(seconds)}
+        treatments = named_treatments(result.get("answer", ""), settings)
+        marks = score_search(q, result, treatments) | {"id": q["id"], "seconds": round(seconds)}
         rows.append(marks)
         with (out / "answers.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps({"id": q["id"], "question": q["text"], "marks": marks, "read": read, "result": result}) + "\n")
         print(
-            f"  {q['id']:<24} {'usable' if marks['usable'] else 'DEAD END':<9} {'concrete' if marks['concrete'] else 'vague':<9}"
-            f"{marks['verdict'] or '-':<11} rounds {marks['rounds']}  off-topic {len(marks['off_topic'])}  {marks['seconds']}s",
+            f"  {q['id']:<24} {'answered' if marks['answered'] else 'DEAD END':<9} "
+            f"{'from pages' if marks['from_pages'] else 'not settled':<12} {'concrete' if marks['concrete'] else 'vague':<9}"
+            f"{'doses traced' if marks['doses_traced'] else 'DOSE TO CHECK':<14} off-topic {len(marks['off_topic'])}  {marks['seconds']}s",
             flush=True,
         )
 
-    total = {
-        "label": args.label,
-        "at": stamp,
-        "questions": len(rows),
-        "usable": sum(r["usable"] for r in rows),
-        "concrete": sum(r["concrete"] for r in rows),
-        "with_dose": sum(r["dose"] for r in rows),
-        "off_topic_citations": sum(len(r["off_topic"]) for r in rows),
-        "slowest_seconds": max((r["seconds"] for r in rows), default=0),
-        "mean_seconds": round(sum(r["seconds"] for r in rows) / max(len(rows), 1)),
-        "marks": {r["id"]: [r["usable"], r["concrete"]] for r in rows},
-    }
+    total = {"label": args.label, "at": stamp} | search_totals(rows)
     with (HERE / "results" / "search-history.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps(total) + "\n")
     print(json.dumps({k: v for k, v in total.items() if k != "marks"}))

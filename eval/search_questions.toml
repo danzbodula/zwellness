@@ -1,49 +1,64 @@
 # Search mode's fixed test: generic questions a holistic NP would ask. Made up; no client details.
+#
+# about: words for the question's subject, written by a person. A cited page that holds none of them, from the
+# start of a word, is counted off topic.
 
 [[question]]
 id = "vitamin-d-dose"
 text = "What dose of vitamin D3 is used to raise levels from deficiency?"
+about = ["vitamin d", "cholecalciferol", "d3"]
 
 [[question]]
 id = "mcas"
 text = "Holistic approaches for mast cell activation syndrome"
+about = ["mast cell", "mcas"]
 
 [[question]]
 id = "black-seed-allergies"
 text = "Is black seed oil helpful for allergies, and at what dose?"
+about = ["black seed", "nigella", "black cumin"]
 
 [[question]]
 id = "ssri-withdrawal"
 text = "What do holistic practitioners use for long-term SSRI withdrawal support?"
+about = ["ssri", "antidepressant", "serotonin"]
 
 [[question]]
 id = "hashimotos"
 text = "Natural protocol for Hashimoto's thyroiditis"
+about = ["hashimoto", "thyroid"]
 
 [[question]]
 id = "perimenopause-insomnia"
 text = "Herbal support for perimenopausal insomnia, with doses"
+about = ["menopaus", "perimenopaus", "insomnia", "sleep"]
 
 [[question]]
 id = "ldn"
 text = "Low dose naltrexone dosing for autoimmune conditions"
+about = ["naltrexone", "ldn"]
 
 [[question]]
 id = "sibo-herbal"
 text = "Herbal antimicrobial protocol for SIBO"
+about = ["sibo", "bacterial overgrowth"]
 
 [[question]]
 id = "mold-binders"
 text = "Which binders are used for mold illness, and how are they dosed?"
+about = ["mold", "mould", "mycotoxin", "binder"]
 
 [[question]]
 id = "hpa-axis"
 text = "Supporting HPA axis dysfunction with adaptogens"
+about = ["hpa", "adrenal", "adaptogen", "cortisol"]
 
 [[question]]
 id = "nattokinase"
 text = "Nattokinase dose and cautions for circulation support"
+about = ["nattokinase", "natto"]
 
 [[question]]
 id = "lyme-herbal"
 text = "Herbal protocols used for chronic Lyme disease"
+about = ["lyme", "borrelia"]

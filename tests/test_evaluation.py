@@ -225,3 +225,73 @@ def test_a_correction_pair_is_scored_on_reach_and_on_what_the_answer_says():
     assert not missed["correction_applied"] and not missed["correction_shown"] and not missed["correction_stays_on_topic"]
     assert {"correction_applied", "correction_shown", "correction_stays_on_topic"} <= HARD_CHECKS
     assert "correction_holds" not in HARD_CHECKS
+
+
+# ---- The Search test's marks ----
+
+
+def search_result(**extra):
+    base = {
+        "answer": "Quercetin 500 mg twice a day [1].",
+        "safety_note": "",
+        "notice": "",
+        "dose_checks": [],
+        "web_sources": [{"title": "Mast cell activation: a protocol", "text": "Quercetin 500 mg twice a day."}],
+        "web": {"verdict": "definitive", "rounds": 1, "queries": ["mcas quercetin"], "read": [{}, {}]},
+    }
+    return base | extra
+
+
+def test_a_search_answer_from_its_pages_gets_every_mark():
+    from momllm.evaluation import score_search
+
+    marks = score_search({"about": ["mast cell", "mcas"]}, search_result())
+    assert marks["answered"] and marks["from_pages"] and marks["concrete"] and marks["doses_traced"]
+    assert marks["off_topic"] == [] and marks["pages_read"] == 2 and marks["pages_cited"] == 1
+
+
+def test_a_general_knowledge_fallback_is_answered_but_not_from_pages():
+    from momllm.evaluation import score_search
+
+    fallback = search_result(answer="General knowledge: quercetin is often used.", notice="No page settled this, so parts are general knowledge.")
+    marks = score_search({}, fallback)
+    assert marks["answered"] and not marks["from_pages"]
+    banner = score_search({}, search_result(notice="No definitive answer found. The pages don't settle it."))
+    assert banner["answered"] and not banner["from_pages"]
+    assert not score_search({}, search_result(web_sources=[]))["from_pages"]
+    dead = score_search({}, {"answer": "", "web": {"verdict": "none"}})
+    assert not dead["answered"] and not dead["from_pages"] and not dead["doses_traced"]  # never checked, so not passed
+
+
+def test_a_search_dose_the_app_marked_fails_the_trace():
+    from momllm.evaluation import score_search
+
+    marked = search_result(dose_checks=[{"dose": "900 mg", "problem": "not_in_source"}])
+    assert not score_search({}, marked)["doses_traced"]
+
+
+def test_off_topic_is_judged_by_the_questions_own_words():
+    from momllm.evaluation import score_search
+
+    ivy = search_result(web_sources=[{"title": "Common ivy", "text": "You couldn't find a better ground cover."}])
+    assert score_search({"about": ["naltrexone", "ldn"]}, ivy)["off_topic"] == ["Common ivy"]  # "ldn" is not in "couldn't"
+    assert score_search({"about": ["menopaus"]}, search_result(web_sources=[{"title": "Sleep", "text": "In menopausal women."}]))["off_topic"] == []
+    assert score_search({}, ivy)["off_topic"] == []  # no words given, nothing judged
+
+
+def test_every_search_question_says_what_it_is_about():
+    questions = tomllib.loads((EVAL / "search_questions.toml").read_text(encoding="utf-8"))["question"]
+    assert len(questions) == 12 and all(q.get("about") for q in questions)
+
+
+def test_search_totals_count_each_mark():
+    from momllm.evaluation import score_search, search_totals
+
+    rows = [
+        score_search({}, search_result()) | {"id": "a", "seconds": 90},
+        score_search({}, {"answer": "", "web": {"verdict": "none"}}) | {"id": "b", "seconds": 30},
+    ]
+    total = search_totals(rows)
+    assert (total["questions"], total["answered"], total["from_pages"], total["doses_traced"]) == (2, 1, 1, 1)
+    assert total["slowest_seconds"] == 90 and total["mean_seconds"] == 60
+    assert total["marks"] == {"a": [True, True, True, True], "b": [False, False, False, False]}

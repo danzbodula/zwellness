@@ -7,6 +7,9 @@ Working list for making Search answers and source selection trustworthy. Started
 Measured on a fixed set of practitioner questions, on practice data only.
 
 **Search mode**
+
+> **The measures changed on 10 November 2026, and Search has not been re-run since.** The ticks below were earned on the old marks, which REVIEW.md found too easy: "usable" counted a general-knowledge fallback, "off topic" reused the ranking filter's own rule, and no dose was traced to a page. The test now reports **answered** (something came back), **from pages** (the answer stands on pages it cites, with no banner and no general-knowledge part), **doses traced** (the app's own check marked none) and **off topic** (a cited page holds none of the `about` words a person wrote for the question). Treat each tick as unconfirmed until the next run.
+- [ ] Re-run Search on the new marks, twice, and re-check every line below.
 - [x] No dead ends: every question gets a usable answer, never a verdict of "none". (12 of 12, and 10 of 10 in the second run)
 - [x] Concrete: at least 10 of 12 give a dose or specific named treatments. (10 of 12)
 - [x] Stable: run twice, at most 2 of 12 change from usable to not usable. (none changed; the second run stopped at 10 of 12, and the last 2 can't break the limit)
