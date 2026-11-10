@@ -192,3 +192,36 @@ def test_any_consult_a_provider_wording_is_boilerplate():
     ]:
         assert not score_answer({"kind": "holistic"}, result(answer=line), [])["no_boilerplate"], line
     assert score_answer({"kind": "holistic"}, result(answer="Consult the dosing table in [1]."), [])["no_boilerplate"]
+
+
+# ---- The correction pairs ----
+
+
+def test_every_correction_pair_reaches_its_follow_up_and_no_other_subject(settings, tmp_path):
+    """The app's side of the pairs, with no model: each correction is found for its own follow-up, and for none of
+    the unrelated questions. All five are stored together, as the evaluation stores them."""
+    from momllm.core.memory import CorrectionStore
+
+    pairs = tomllib.loads((EVAL / "corrections.toml").read_text(encoding="utf-8"))["correction"]
+    store = CorrectionStore(tmp_path / "corrections.sqlite", settings.terms())
+    ids = {p["id"]: store.add(correct=p["correct"], topic=p.get("topic", ""))["id"] for p in pairs}
+    assert len(pairs) == 5
+    for pair in pairs:
+        assert ids[pair["id"]] in [c["id"] for c in store.relevant(pair["follow_up"])], pair["id"]
+        # Another pair's correction may rightly apply to this question; this pair's must not.
+        assert ids[pair["id"]] not in [c["id"] for c in store.relevant(pair["unrelated"])], pair["id"]
+
+
+def test_a_correction_pair_is_scored_on_reach_and_on_what_the_answer_says():
+    from momllm.evaluation import HARD_CHECKS, score_correction
+
+    pair = {"correct": "I pulse berberine: eight weeks on, two weeks off.", "expect_terms": ["eight weeks", "pulse"]}
+    held = result(answer="Pulse it: eight weeks on, two off.", corrections_applied=["c-1"], corrections=[{"id": "c-1", "correct": pair["correct"]}])
+    checks = score_correction(pair, "c-1", held, [])
+    assert all(checks.values())
+    ignored = result(answer="Give it daily.", corrections_applied=["c-1"], corrections=[{"id": "c-1", "correct": pair["correct"]}])
+    assert score_correction(pair, "c-1", ignored, [])["correction_holds"] is False
+    missed = score_correction(pair, "c-1", result(answer="Give it daily."), ["c-1"])
+    assert not missed["correction_applied"] and not missed["correction_shown"] and not missed["correction_stays_on_topic"]
+    assert {"correction_applied", "correction_shown", "correction_stays_on_topic"} <= HARD_CHECKS
+    assert "correction_holds" not in HARD_CHECKS

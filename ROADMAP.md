@@ -389,7 +389,9 @@ Findings are numbered as in REVIEW.md. One at a time: failing test first, then t
   - [ ] Still to decide: `drop_filler` and the empty-caution rule in `split_safety_note`, `_drop_sales`, and the handout's `drop_untraced_doses`.
 - [x] 3. Corrections: match on stems and spellings, take the topic from the question's subject, show each applied correction's text, and show them beside Search answers from the API bridge.
   - [x] A lab reading shows the text of each correction it used (10 November 2026).
-  - [ ] Still open: an abbreviation doesn't meet its full name ("SJW" and "St John's wort") unless both are in one spelling group; the five correction pairs for the evaluation.
+  - [x] The evaluation asks five correction pairs (`eval\corrections.toml`, kind `memory`), in a throwaway store that never touches hers. Hard checks: the correction reaches its follow-up, is shown in her words, and stays off another subject. Model-dependent: the answer says what she said. The five are the developer's, provisional until she writes hers (10 November 2026). Not yet run with a model.
+  - [x] A dose from her own correction needs no source: it is no longer marked "Check" in a chat answer or a lab reading. A dose the model changed still is.
+  - [ ] Still open: an abbreviation doesn't meet its full name ("SJW" and "St John's wort") unless both are in one spelling group; her own five correction pairs.
 - [x] 4. Book retrieval: section headings are indexed (keywords and embeddings), her shelves are ranked by focus before the cap, the cap is per entry, an author's name picks the book, and "describe", "wrote" and "mention" are framing words.
   - [ ] Run `momllm reindex` on the dev library, and on hers from her account. Keywords update on their own when the library opens; embeddings and authors need the command.
   - [ ] Still open: an author is known only from the file's own metadata, so a book without it gets no author; weighing words on one scale across her index and the site index waits for the one index with tiers.

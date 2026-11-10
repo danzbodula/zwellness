@@ -405,7 +405,8 @@ class Answerer:
             "dose_checks": check_doses(
                 f"{answer}\n{safety_note}",
                 {n: p.text for n, p in enumerate(tools.passages, 1)} if tools.covered else {},
-                given=" ".join([question, *(turn["question"] for turn in history)]),
+                # What she typed needs no source, and neither does a dose from her own correction.
+                given=" ".join([question, *(turn["question"] for turn in history), *(c["correct"] for c in corrections)]),
             ),
             "corrections_applied": [c["id"] for c in corrections],
             "corrections": corrections_shown(corrections),

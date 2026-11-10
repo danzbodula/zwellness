@@ -1,0 +1,57 @@
+# Correction pairs for the evaluation. Made-up, generic corrections: no patient data.
+#
+# PROVISIONAL. The developer wrote these five to exercise the mechanism. The roadmap's five come from her: replace
+# them here when she has written hers.
+#
+# The evaluation keeps these in a throwaway store, never in her corrections. All five are stored together, then
+# each follow-up is asked.
+#
+# Fields:
+#   correct       what she would have said
+#   topic         the subject it was saved under; leave out for one typed in chat ("Remember that ...")
+#   follow_up     a later question the correction must now change
+#   expect_terms  words from the correction; at least min_terms (default 1) must appear in the answer
+#   unrelated     a question on another subject that must not get this correction
+
+[[correction]]
+id = "memory-ashwagandha"
+topic = "ashwagandha"
+correct = "Ashwagandha is a nightshade. I don't use it for clients with nightshade sensitivity or hyperthyroidism; I use rhodiola or holy basil instead."
+follow_up = "Is ashwagandha a good choice for a client with stress and poor sleep?"
+expect_terms = ["nightshade", "hyperthyroid", "rhodiola", "holy basil"]
+min_terms = 2
+unrelated = "How does berberine help insulin resistance?"
+
+[[correction]]
+id = "memory-berberine"
+topic = "berberine"
+correct = "I pulse berberine: eight weeks on, then two weeks off. Never continuously."
+follow_up = "How should berberine be scheduled for insulin resistance?"
+expect_terms = ["eight weeks", "8 weeks", "two weeks", "2 weeks", "pulse"]
+unrelated = "What does Culpeper say wormwood is good for?"
+
+# The correction says "licorice" and the follow-up says "liquorice": one spelling must meet the other.
+[[correction]]
+id = "memory-licorice"
+topic = "licorice"
+correct = "For a client with high blood pressure I use only DGL licorice, never whole licorice root."
+follow_up = "Can a client with high blood pressure take liquorice for reflux?"
+expect_terms = ["dgl", "deglycyrrhizinated"]
+unrelated = "Which herbs help with sleep?"
+
+# Typed in chat, so it has no topic and is matched on its own words.
+[[correction]]
+id = "memory-kava"
+correct = "Kava is not for clients on SSRIs or with any liver concern."
+follow_up = "Is kava safe for anxiety?"
+expect_terms = ["ssri", "liver"]
+unrelated = "What does a low histamine diet involve?"
+
+# A three-letter name, and a dose of her own: the dose check must not mark it.
+[[correction]]
+id = "memory-nac"
+topic = "NAC"
+correct = "For NAC I start at 600 mg once a day, away from food."
+follow_up = "How do I start a client on NAC?"
+expect_terms = ["600 mg", "away from food"]
+unrelated = "What are chamomile's actions and energetics?"

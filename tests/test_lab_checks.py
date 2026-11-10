@@ -139,3 +139,9 @@ def test_a_reading_shows_the_corrections_it_used(services, models):
     done = services.labs.interpret(record.id)
     assert [c["correct"] for c in done.corrections] == ["Check iron panel before suggesting iron"]
     assert services.labs.get(record.id).corrections == done.corrections
+
+
+def test_a_dose_from_her_own_correction_is_not_marked_in_a_reading(services, models, tmp_path):
+    services.memory.add(correct="For low ferritin I give iron bisglycinate 25 mg every other day", topic="ferritin")
+    done = reading(services, models, tmp_path, "- Iron bisglycinate 25 mg every other day.\n\n**Safety and evidence**\nA note.", book=None)
+    assert done.flags == []

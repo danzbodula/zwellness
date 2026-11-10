@@ -129,3 +129,12 @@ def test_a_table_row_with_a_source_column_still_covers_its_cells():
     assert check_doses("| Ashwagandha | 300 mg | twice a day | [1] |", sources) == []
     assert check_doses("| Ashwagandha | 600 mg | twice a day | [1] |", sources) == [{"dose": "600 mg", "problem": "not_in_source"}]
     assert check_doses("| Ashwagandha | 300 mg | twice a day |", sources) == [{"dose": "300 mg", "problem": "uncited"}]
+
+
+def test_a_dose_from_her_own_correction_needs_no_source(services, models):
+    services.memory.add(correct="For NAC I start at 600 mg once a day, away from food", topic="NAC")
+    models.reply = "Start NAC at **600 mg** once a day, away from food."
+    assert services.answerer.ask("How do I start a client on NAC?")["dose_checks"] == []
+    # Only her number passes: one the model changed is still marked.
+    models.reply = "Start NAC at **900 mg** once a day."
+    assert services.answerer.ask("How do I start a client on NAC?")["dose_checks"] == [{"dose": "900 mg", "problem": "uncited"}]

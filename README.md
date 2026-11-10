@@ -216,10 +216,10 @@ Stop the backend first, because the evaluation starts its own models.
 
 | Command | What it does |
 |---|---|
-| `uv run python eval/run_eval.py` | Runs every question and lab panel, and prints pass rates |
+| `uv run python eval/run_eval.py` | Runs every question, correction pair and lab panel, and prints pass rates |
 | `uv run python eval/run_eval.py --label qwen4b --chat-model Qwen3.5-4B-Q4_K_M.gguf` | The same with another chat model |
 | `uv run python eval/run_eval.py --label v2 --system-prompt variants/system-v2` | The same with another system prompt |
-| `uv run python eval/run_eval.py --only framework,interaction` | Only some kinds of question |
+| `uv run python eval/run_eval.py --only framework,interaction` | Only some kinds of question; `memory` is the correction pairs in `eval\corrections.toml`, `labs` the panels |
 | `uv run python eval/compare.py before after` | Compares two builds question by question over their runs. Run each build at least five times under one label first |
 | `uv run python eval/run_search.py --label <name>` | Runs 12 live Search questions through the running app and prints marks and totals |
 

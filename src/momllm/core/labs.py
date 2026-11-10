@@ -425,7 +425,7 @@ class LabDesk:
         if not record.citations and not record.notice:  # sources were found, and the reading points at none of them
             record.notice = UNCITED_READING
         # Every dose is checked, cited or not, covered or not: one from general knowledge is marked for her too.
-        given = f"{rows}\n{record.context}\n{client_notes}"
+        given = "\n".join([rows, record.context, client_notes, *(c["correct"] for c in corrections)])
         record.flags = self._check(f"{record.interpretation}\n{record.safety_note}", tools, record.values, given)
         record.research_suggestions = tools.research_requests
         record.corrections_applied = [c["id"] for c in corrections]

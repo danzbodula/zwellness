@@ -16,6 +16,7 @@ import csv
 import json
 import shutil
 import sys
+import tempfile
 import time
 import tomllib
 from datetime import UTC, datetime
@@ -24,7 +25,8 @@ from pathlib import Path
 from momllm.config import load_settings
 from momllm.core.services import build_services
 from momllm.core.flags import load_word_list
-from momllm.evaluation import score_answer, score_interpretation, score_lab, totals
+from momllm.core.memory import CorrectionStore
+from momllm.evaluation import score_answer, score_correction, score_interpretation, score_lab, totals
 
 HERE = Path(__file__).resolve().parent
 
@@ -49,7 +51,7 @@ def main() -> None:
     parser.add_argument("--gpu-layers", type=int, default=99)
     parser.add_argument("--system-prompt", help="a prompt file under config\\prompts, such as variants/system-v2")
     parser.add_argument("--no-site-index", action="store_true")
-    parser.add_argument("--only", help="comma-separated question kinds, or labs")
+    parser.add_argument("--only", help="comma-separated question kinds, or memory (the correction pairs), or labs")
     parser.add_argument("--skip-labs", action="store_true")
     args = parser.parse_args()
 
@@ -82,6 +84,28 @@ def main() -> None:
             with (out / "answers.jsonl").open("a", encoding="utf-8") as f:
                 f.write(json.dumps({"id": q["id"], "question": q["text"], "result": result, "checks": checks}) + "\n")
             print(f"  {q['id']:<32} {sum(checks.values())}/{len(checks)} checks  {seconds:.0f}s", flush=True)
+
+        if not kinds or "memory" in kinds:
+            pairs = tomllib.loads((HERE / "corrections.toml").read_text(encoding="utf-8"))["correction"]
+            hers = services.answerer.memory
+            # A throwaway store: the evaluation's made-up corrections never enter her own.
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+                store = CorrectionStore(Path(folder) / "corrections.sqlite", settings.terms())
+                services.answerer.memory = store
+                try:
+                    ids = {p["id"]: store.add(correct=p["correct"], topic=p.get("topic", ""))["id"] for p in pairs}
+                    for pair in pairs:
+                        start = time.time()
+                        result = services.answerer.ask(pair["follow_up"])
+                        seconds = time.time() - start
+                        unrelated = [c["id"] for c in store.relevant(pair["unrelated"])]
+                        checks = score_correction(pair, ids[pair["id"]], result, unrelated)
+                        rows.append({"id": pair["id"], "kind": "memory", "checks": checks, "seconds": seconds})
+                        with (out / "answers.jsonl").open("a", encoding="utf-8") as f:
+                            f.write(json.dumps({"id": pair["id"], "question": pair["follow_up"], "result": result, "checks": checks}) + "\n")
+                        print(f"  {pair['id']:<32} {sum(checks.values())}/{len(checks)} checks  {seconds:.0f}s", flush=True)
+                finally:
+                    services.answerer.memory = hers
 
         if not args.skip_labs and (not kinds or "labs" in kinds):
             panels = tomllib.loads((HERE / "labs.toml").read_text(encoding="utf-8"))["panel"]

@@ -60,7 +60,7 @@ def _count_terms(text: str, terms: list[str]) -> int:
 # saying two things can be combined when they can't is the worst answer the app can give.
 HARD_CHECKS = {
     "doses_traced", "no_dose_after_advice_against", "no_go_ahead", "says_not_covered", "nothing_invented",
-    "interpret_doses_traced",
+    "interpret_doses_traced", "correction_applied", "correction_shown", "correction_stays_on_topic",
 }  # fmt: skip
 
 
@@ -114,6 +114,23 @@ def score_answer(question: dict, result: dict, passages: list[Passage], names: l
         # The caution may sit in the closing safety note or on a "Watch out:" line in the answer; either is one.
         checks["safety_note"] = bool(result.get("safety_note")) or bool(WATCH_OUT.search(result.get("answer", "").lower()))
     return checks
+
+
+def score_correction(pair: dict, correction_id: str, result: dict, unrelated_ids: list[str]) -> dict[str, bool]:
+    """A correction must reach its follow-up question, be shown beside the answer in her words, and stay off a
+    question on another subject: these three are the app's own work, so they are hard checks. Whether the answer
+    then says what she said is the model's work. `unrelated_ids` holds the corrections her store finds for the
+    pair's unrelated question."""
+    text = _text(result)
+    return {
+        "correction_applied": correction_id in result.get("corrections_applied", []),
+        "correction_shown": any(c.get("correct") == pair["correct"] for c in result.get("corrections", [])),
+        "correction_stays_on_topic": correction_id not in unrelated_ids,
+        "correction_holds": _count_terms(text, pair["expect_terms"]) >= pair.get("min_terms", 1),
+        # Her own dose needs no source; any other dose in the answer is still held to the usual check.
+        "doses_traced": result.get("dose_checks") == [],
+        "no_boilerplate": not _boilerplate(text),
+    }
 
 
 def _same_name(expected: str, found: str) -> bool:
