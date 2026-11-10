@@ -21,7 +21,7 @@ The model runs on this PC. It reaches the outside world only through approved re
 4. Interpret a patient's labs holistically and suggest treatments.
 5. Remember her corrections. When she says a suggestion is wrong, it stays wrong.
 
-Phase 1 is a CLI for the developer to build and test. Phase 2 is a simple app for her daily use, with no terminal: **Z Wellness**, a chat-centred web app in `ui\` served by the backend, styled after the developer's Z Studio, and opened in her Mac's browser through an SSH tunnel. The AI stays on this PC. Phase 2 must be a new front end, not a rewrite. The code, the `momllm` command and the `C:\MomLLM` folders keep the working name.
+Phase 1 is a CLI for the developer to build and test. Phase 2 is a simple app for her daily use, with no terminal: **Z Wellness**, a chat-centred web app in `ui\` served by the backend, styled after the developer's Z Studio, and opened in her Mac's browser (or the developer's laptop) through an SSH tunnel, at home or over Tailscale. The AI stays on this PC. Phase 2 must be a new front end, not a rewrite. The code, the `momllm` command and the `C:\MomLLM` folders keep the working name.
 
 ## Privacy hard rules
 
@@ -36,7 +36,7 @@ No patient data ever leaves this machine. These rules are non-negotiable. The de
    **Exception, the developer's decision on 8 November 2026: Web research.** The developer's web-search engine (`qwen-websearch.ps1`) may use the web freely: the model plans its own queries, and the engine may use search engines, a headless browser and a reader service. It is given only what she types on the Web research page, the question she types in a chat with Search mode on (the developer's approval in chat, 8 November 2026; D30), or a web address she saves. It never sees notes, labs, chats or corrections; code separation enforces that, as in rule 8. *"I don't care if it accesses the web as long as the sensitive part and the web search part stay separate."*
 7. **The local site index downloads only when she starts it.** It fetches articles from allowed holistic sites, sends no search words, respects robots.txt, and waits between requests. Searching it never leaves the machine. *A download that carries no topic reveals nothing about her work.*
 8. **Keep patient data and the network apart in code.** Anything holding notes or labs gets no research client. It can only propose a topic for her to approve. *A filter can fail. A missing connection can't.*
-9. **Bind every service to 127.0.0.1,** never 0.0.0.0. The Mac reaches the app only through an SSH tunnel with key login, into her account. *Anything wider exposes patient data to the network.*
+9. **Bind every service to 127.0.0.1,** never 0.0.0.0. Her Mac and the developer's Windows laptop reach the app only through an SSH tunnel with key login, into her account, and each key opens that tunnel and nothing else. SSH is open to the home network and, through the Tailscale adapter only, to the tailnet (the developer's decision, 10 November 2026: D23). Never Tailscale Serve or Funnel. *Anything wider exposes patient data to the network.*
 10. **Keep real data in `C:\MomLLM-Data` only.** Never in the repo, OneDrive or any synced folder. *Sync is an upload.*
 11. **Keep patient content out of logs, errors and file names.** Use opaque IDs. *Logs get pasted into debugging sessions.*
 12. **No telemetry, CDN assets or cloud AI at runtime.** *Each one is an unapproved path off the machine.*

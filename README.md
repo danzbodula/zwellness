@@ -142,7 +142,7 @@ Each answer has **Copy**, **Print**, **Client handout** (a plain-language page w
 
 ## Using it from her Mac
 
-The AI stays on this PC. The Mac reaches it through an SSH tunnel, on the home network only.
+The AI stays on this PC. The Mac reaches it through an SSH tunnel, on the home network, or from anywhere over Tailscale (see below).
 
 1. On the Mac, make a key: `ssh-keygen -t ed25519 -f ~/.ssh/z-wellness`. If you give it a passphrase, run `ssh-add --apple-use-keychain ~/.ssh/z-wellness` once so the script can unlock it after a reboot.
 2. Copy `~/.ssh/z-wellness.pub` to the PC. In an admin PowerShell, run `scripts\setup-ssh-server.ps1 -PublicKeyFile <that file>`. You run this yourself; it changes system settings.
@@ -156,6 +156,31 @@ Host 192.168.1.30
     AddKeysToAgent yes
     UseKeychain yes
 ```
+
+## Using it remotely, over Tailscale
+
+The same tunnel, reached through your tailnet instead of the home network. Nothing new listens on the PC: the backend stays on 127.0.0.1, and only SSH on port 22 is opened, on the Tailscale adapter only. Each device gets its own key, and every key opens the tunnel and nothing else (no shell, no file transfer).
+
+On the PC (you do these yourself; they change system settings):
+
+1. Install Tailscale from tailscale.com and sign in. In the admin console, turn off **key expiry** for the PC so it doesn't drop off the tailnet.
+2. Turn off Tailscale's log upload on the PC: set the system environment variable `TS_NO_LOGS_NO_SUPPORT` to `true`, then restart the Tailscale service.
+3. In an admin PowerShell, add each device's key with `-Tailscale`:
+   `scripts\setup-ssh-server.ps1 -PublicKeyFile <device's .pub file> -Tailscale`.
+   Run it once per device. Keys already there are kept and made tunnel-only. It prints the PC's Tailscale address (100.x.y.z).
+4. In the tailnet's access controls, let only your laptop and her Mac reach the PC, on `tcp:22`. Never turn on Tailscale **Serve** or **Funnel** for this PC.
+
+On your Windows laptop:
+
+1. Install Tailscale and sign in to the same tailnet. Turn on disk encryption (Settings, Privacy & security, Device encryption, or BitLocker): the browser caches what the app shows.
+2. Make a key: `ssh-keygen -t ed25519 -f "$env:USERPROFILE\.ssh\z-wellness"`. Give it a passphrase; the launcher asks for it each time.
+3. Copy `z-wellness.pub` to the PC and run step 3 above with it.
+4. Save the PC's Tailscale address: `Set-Content "$env:USERPROFILE\.z-wellness-pc" 100.x.y.z`.
+5. Copy the `laptop\` folder to the laptop and double-click **Open Z Wellness.cmd**. Keep its window open while you use the app; close it to disconnect.
+
+On her Mac: install Tailscale, sign in to the same tailnet, run step 3 on the PC with her existing key, and put the PC's Tailscale address in `~/.z-wellness-pc`. It works at home and away, so the home address is no longer needed.
+
+The PC only allows key logins from the `mom` account, and only a tunnel to the backend. The firewall rule covers the home network and never the internet.
 
 The PC only allows key logins from the `mom` account, and only a tunnel to the backend. The firewall rule covers the home network and never the internet.
 

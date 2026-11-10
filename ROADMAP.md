@@ -268,7 +268,8 @@ Answers are saved to `C:\MomLLM-Data\eval-answers\`. The script prints totals on
 - [ ] Windows Backup and any other cloud backup are off for her account
 - [ ] Only 127.0.0.1 listeners, checked with `Get-NetTCPConnection -State Listen`
 - [ ] Run `scripts\check-hardening.ps1` from both accounts, with every automatic check passing
-- [ ] SSH server accepts key login only, for her account only, from the home network only
+- [ ] SSH server accepts key login only, for her account only, from the home network and the Tailscale adapter only, and every key is tunnel-only
+- [ ] The developer's laptop has disk encryption on; the PC's Tailscale client has log upload off, and the tailnet lets only the laptop and her Mac reach port 22
 - [ ] FileVault is on her Mac, and the Mac's browser doesn't sync history or downloads to iCloud
 - [ ] Block the model server from the internet, in an elevated PowerShell, then confirm answers still work:
 
@@ -323,7 +324,7 @@ Requirements:
 - A "that's wrong" button on every suggestion, and a page to manage corrections
 - Large readable text, few buttons, plain-English labels and error messages
 - Styled after Z Studio: its fonts, colors and components, all bundled
-- Opens on her Mac through the SSH tunnel, and on this PC directly
+- Opens on her Mac and the developer's laptop through the SSH tunnel (home network or Tailscale), and on this PC directly
 - A password login
 - On her Mac, one click opens the tunnel and the app. On this PC, the backend starts when her account logs in
 - No wrapper: it stays in the browser, so it works the same on any computer. On her Mac, Safari's File, Add to Dock gives it its own window and icon (D22)
