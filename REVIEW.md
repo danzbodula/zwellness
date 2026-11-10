@@ -226,6 +226,9 @@ What most needs to change:
 
 ### 16. Low
 
+**Status (10 November 2026):** fixed: the lab value from a date, decimal commas, route errors in logs, the handout's
+comma case, and the three stale docs. `safety.py` was removed under D35. Left open, with reasons, in ROADMAP M11.
+
 - **Approved-topic gate:** refuses "type 2 diabetes", "5-HTP dosing" and "stage 3 kidney disease"
   (`core/research/gate.py:10`).
 - **Lab value from a date:** `marker_value` reads "TSH on 3/14" as TSH 3 and tells the model to state it

@@ -367,7 +367,7 @@ Requirements:
 - [x] Choose a search provider: Brave first, Tavily as fallback, from a 12-query comparison.
 - [x] Safety notes fitted to what the answer recommends (`core\safety.py`, removed under D35: see M11, item 2); the reference covers conditions and classic TCM formulas.
 - [x] From the NP critic: a dose card (type an herb, get its reference entry instantly), a client handout (plain language, printable), save an answer to a protocol, copy and print, and a Stop button with progress steps while searching.
-- [ ] Upload a lab PDF or a book from the Mac. Today labs are pasted as text, and books are added by a path on the PC.
+- [x] Upload a lab PDF or a book from the Mac (`POST /labs/upload`, `POST /books/upload`, from the Labs and Library screens).
 - [ ] Start the backend when her account logs in.
 - [ ] She tries it on her Mac, and the developer collects what's confusing.
 
@@ -410,9 +410,12 @@ Findings are numbered as in REVIEW.md. One at a time: failing test first, then t
 - [x] 9. Her own passages never shape a second-round query (was deferred under D30).
 - [x] 10. Blocks cover a site's subdomains, and unlisted sites can be blocked. "Use unlisted sites" now shows and sets what Search does (on as shipped, by the developer's decision of 8 November 2026).
 - [x] 12. Labs: tie each value to its marker's line, warn about lines not extracted, flag uncited doses and uncited readings.
-  - [ ] Still open: a marker the report names in other words ("HbA1c" for "Hemoglobin A1c") isn't judged by line; decimal commas ("4,5") are still read as 45 (finding 16); the lab evaluation was not re-run.
+  - [ ] Still open: a marker the report names in other words ("HbA1c" for "Hemoglobin A1c") isn't judged by line; the lab evaluation was not re-run.
 - [x] 13. Log every query the engine sends, and show them all under Sent searches (`core\research\sent.py`, `GET /research/sent`).
 - [ ] 14. Make the Mac's SSH key tunnel-only. `setup-ssh-server.ps1` now does this for every key (10 November 2026); the developer runs it.
+- [x] 16. The low findings that are code bugs (10 November 2026): a date after a marker's name is not read as its value ("TSH on 3/14"); a decimal comma in a lab value is a decimal ("4,5" is 4.5, "1,200" is 1200); an unexpected route error is logged by its kind and place in the code only, never its message or traceback, and she sees a plain sentence; a handout dose matches with or without its thousands comma. Stale docs fixed (uploads, D28's search backend).
+  - [ ] Left as they are: the approved-topic gate refusing "type 2 diabetes" (the desk is being retired, and loosening a privacy check needs the developer's say); client names in the Clients page's address (the page is deferred); the prompt conflicts with the constitution (prompts wait for the new PC, D35); the engine's OneDrive path (see "Bring the web-search engine into the repo").
+- [ ] 11. The question hints that misfire. Waits for the new PC, where the hints are to be deleted, not tuned (D35).
 
 **Then: the smaller product**
 

@@ -3,6 +3,7 @@
 import logging
 import secrets
 import threading
+import traceback
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -169,6 +170,7 @@ def _watch_inbox(services: Services, stop: threading.Event) -> None:
             log.warning("Inbox watcher: %s", e.message)
 
 
+ROUTE_ERROR = "Something went wrong on this PC. Try again, and tell the developer if it keeps happening."
 UI_DIST = Path(__file__).resolve().parents[3] / "ui" / "dist"
 
 
@@ -231,6 +233,19 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
     @app.exception_handler(ConfigError)
     async def config_error(_: Request, e: ConfigError) -> JSONResponse:
         return JSONResponse(status_code=409, content={"detail": str(e)})
+
+    @app.middleware("http")
+    async def keep_errors_out_of_the_log(request: Request, call_next) -> Response:
+        # An unexpected error's message can quote what it choked on, and the server would write it and the whole
+        # traceback to the log (rule 11). Only the kind of error and the place in the code are logged.
+        try:
+            return await call_next(request)
+        except Exception as e:  # noqa: BLE001
+            route = getattr(request.scope.get("route"), "path", "an unmatched address")
+            frame = traceback.extract_tb(e.__traceback__)[-1]
+            where = f"{Path(frame.filename).name}:{frame.lineno} in {frame.name}"
+            log.error("Route error: %s on %s %s, at %s", type(e).__name__, request.method, route, where)
+            return JSONResponse(status_code=500, content={"detail": ROUTE_ERROR})
 
     def job(kind: str, task) -> dict:
         return services.jobs.submit(kind, task).public()

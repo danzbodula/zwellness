@@ -34,7 +34,7 @@ class Dose:
     amounts: tuple[tuple[float, str], ...]  # each number with its unit, so both ends of a range are checked
 
 
-def _number(text: str) -> float:
+def read_number(text: str) -> float:
     """ "1,000" is a thousand; "4,5" is four and a half."""
     if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", text):
         return float(text.replace(",", ""))
@@ -53,7 +53,7 @@ def find_doses(text: str) -> list[Dose]:
     for match in DOSE.finditer(text):
         unit = _unit(match)
         numbers = [match.group("low"), match.group("high")] if match.group("low") else [match.group("high")]
-        found.append(Dose(text=match.group(0), amounts=tuple((_number(n), unit) for n in numbers)))
+        found.append(Dose(text=match.group(0), amounts=tuple((read_number(n), unit) for n in numbers)))
     return found
 
 

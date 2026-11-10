@@ -15,7 +15,7 @@ from momllm.config import FunctionalRange, Settings
 from momllm.core.agent import Agent
 from momllm.core.answers import NOT_COVERED, SAFETY_HEADING, citation_list, split_safety_note
 from momllm.core.claims import strip_citations, tidy_general_labels
-from momllm.core.doses import check_doses
+from momllm.core.doses import check_doses, read_number
 from momllm.core.errors import AppError, NotAllowed, NotFound
 from momllm.core.library import Library, parse_pdf
 from momllm.core.llm import ModelClient
@@ -81,8 +81,9 @@ class LabRecord(BaseModel):
 
 
 def _number(text: str) -> float | None:
+    """ "1,200" is twelve hundred; "4,5" is four and a half, as a European report writes it."""
     try:
-        return float(text.replace(",", ""))
+        return read_number(text)
     except ValueError:
         return None
 

@@ -181,9 +181,10 @@ def functional_ranges_for(question: str, ranges: list) -> str:
 
 
 def marker_value(text: str, names: list[str]) -> float | None:
-    """The number written right after a marker's name, like "ferritin 22" or "TSH of 3.1"."""
+    """The number written right after a marker's name, like "ferritin 22" or "TSH of 3.1". A date is not a value:
+    "TSH on 3/14" gives none."""
     for name in sorted(names, key=len, reverse=True):
-        match = re.search(rf"\b{re.escape(name.lower())}\b\D{{0,12}}?(\d+(?:\.\d+)?)", text)
+        match = re.search(rf"\b{re.escape(name.lower())}\b\D{{0,12}}?(\d+(?:\.\d+)?)(?!\d|[/-]\d)", text)
         if match:
             return float(match.group(1))
     return None
