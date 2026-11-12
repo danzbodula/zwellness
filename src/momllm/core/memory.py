@@ -38,12 +38,25 @@ GENERIC = {
 def _keys(text: str, terms: TermSettings) -> set[str]:
     """What a text is about, as comparable keys: its subject words, each under one spelling and stemmed, so
     "liquorice" meets "licorice" and "adrenals" meets "adrenal". Three-letter names such as NAC count."""
+    text = " ".join(text.lower().replace("’", "'").split())
     keys = set()
+    # A name of several words that config\terms.toml groups ("St John's wort" with "SJW") is one key, and its
+    # separate words are not: "John" and "wort" alone don't call it up.
+    for form in sorted((f for f in terms.spellings if " " in f), key=len, reverse=True):
+        whole = re.compile(rf"(?<!\w){re.escape(form)}(?!\w)")
+        if whole.search(text):
+            keys.add(_key(form, terms))
+            text = whole.sub(" ", text)
     for word in query_terms(text):
-        if word in GENERIC or word in terms.framing:
-            continue
-        keys.add(stem(min([word, *terms.spellings.get(word, [])])))
+        if word not in GENERIC and word not in terms.framing:
+            keys.add(_key(word, terms))
     return keys
+
+
+def _key(form: str, terms: TermSettings) -> str:
+    """One key for every spelling in a group. A single word is stemmed; a name of several words is kept whole."""
+    first = min([form, *terms.spellings.get(form, [])])
+    return first if " " in first else stem(first)
 
 
 class CorrectionStore:

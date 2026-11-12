@@ -8,7 +8,12 @@ the app marks what it finds "Check", and she decides (ARCHITECTURE.md, D35). No 
 import re
 from dataclasses import dataclass
 
-_NUMBER = r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?"
+_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "twelve": 12,
+}  # fmt: skip
+# "two capsules" is a dose, as a word of its own: not the "ten" in "often drops".
+_NUMBER = rf"\d{{1,3}}(?:,\d{{3}})+(?:\.\d+)?|\d+(?:[.,]\d+)?|(?<![A-Za-z])(?:{'|'.join(_WORDS)})(?=[\s\-–—])"
 _UNIT = (
     r"mg|mcg|µg|μg|g|kg|ml|l|iu|hdu|units?|(?:billion|million)\s+cfu|cfu|drops?|tsp|tbsp|teaspoons?|tablespoons?|"
     r"cups?|pills?|capsules?|caps?|tablets?"
@@ -26,6 +31,7 @@ _SAME_UNIT = {
     "tablespoon": "tbsp", "tablespoons": "tbsp", "cups": "cup", "pills": "pill", "capsules": "capsule",
     "cap": "capsule", "caps": "capsule", "tablets": "tablet",
 }  # fmt: skip
+_SMALLEST = {"mg": ("mcg", 1e3), "g": ("mcg", 1e6), "kg": ("mcg", 1e9), "l": ("ml", 1e3)}
 
 
 @dataclass(frozen=True)
@@ -35,7 +41,9 @@ class Dose:
 
 
 def read_number(text: str) -> float:
-    """ "1,000" is a thousand; "4,5" is four and a half."""
+    """ "1,000" is a thousand; "4,5" is four and a half; "two" is 2."""
+    if text.lower() in _WORDS:
+        return float(_WORDS[text.lower()])
     if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", text):
         return float(text.replace(",", ""))
     return float(text.replace(",", "."))
@@ -61,8 +69,19 @@ def untraced(text: str, source: str) -> list[str]:
     """The doses in `text` that `source` doesn't hold, as written. A dose is held when each of its numbers appears in
     the source with the same unit: "50 mg" is not in "150 mg", "1 g" is not in "1 garlic clove", and "200-400 mg"
     needs both ends."""
-    known = {amount for dose in find_doses(source) for amount in dose.amounts}
-    return [dose.text for dose in find_doses(text) if not all(amount in known for amount in dose.amounts)]
+    known = {_same_amount(amount) for dose in find_doses(source) for amount in dose.amounts}
+    return [dose.text for dose in find_doses(text) if not all(_same_amount(a) in known for a in dose.amounts)]
+
+
+def _same_amount(amount: tuple[float, str]) -> tuple[float, str]:
+    """An amount in its smallest unit, so "1 g" is held by "1000 mg" and "400 mcg" by "0.4 mg". Only weights and
+    volumes convert: a teaspoon, a capsule and a drop stay as written."""
+    value, unit = amount
+    measure, _, per = unit.partition("/")
+    if measure in _SMALLEST:
+        measure, times = _SMALLEST[measure]
+        value *= times
+    return round(value, 3), f"{measure}/{per}" if per else measure
 
 
 def cited_numbers(text: str) -> list[int]:

@@ -391,13 +391,15 @@ Findings are numbered as in REVIEW.md. One at a time: failing test first, then t
   - [x] A lab reading shows the text of each correction it used (10 November 2026).
   - [x] The evaluation asks five correction pairs (`eval\corrections.toml`, kind `memory`), in a throwaway store that never touches hers. Hard checks: the correction reaches its follow-up, is shown in her words, and stays off another subject. Model-dependent: the answer says what she said. The five are the developer's, provisional until she writes hers (10 November 2026). First run with a model: the `after-review` entry below.
   - [x] A dose from her own correction needs no source: it is no longer marked "Check" in a chat answer or a lab reading. A dose the model changed still is.
-  - [ ] Still open: an abbreviation doesn't meet its full name ("SJW" and "St John's wort") unless both are in one spelling group; her own five correction pairs.
+  - [x] An abbreviation meets its full name when `config\terms.toml` groups them (11 November 2026): "SJW" and "St John's wort" are one subject, and a grouped name of several words is matched whole, so "John" or "wort" alone no longer calls it up. SJW is the one group so far.
+  - [ ] Still open: an abbreviation with no group in `config\terms.toml` still doesn't meet its full name; her own five correction pairs.
 - [x] 4. Book retrieval: section headings are indexed (keywords and embeddings), her shelves are ranked by focus before the cap, the cap is per entry, an author's name picks the book, and "describe", "wrote" and "mention" are framing words.
-  - [ ] Run `momllm reindex` on the dev library, and on hers from her account. Keywords update on their own when the library opens; embeddings and authors need the command.
+  - [ ] Run `momllm reindex` on her library, from her account. Keywords update on their own when the library opens; embeddings and authors need the command. The dev library is up to date (checked 11 November 2026).
   - [ ] Still open: an author is known only from the file's own metadata, so a book without it gets no author; weighing words on one scale across her index and the site index waits for the one index with tiers.
 - [x] 5. One shared dose pattern (`core\doses.py`), and a check on every chat and Search answer that marks an untraced or uncited dose "Check" beside the answer, without changing it.
   - [x] A table cell that cites its own source is checked against that source alone; a cell with no citation takes the row's, for tables with a source column (10 November 2026).
-  - [ ] Still open: in a row with a source column, one citation still covers every cell; amounts written as words ("two capsules") and unit conversions (1 g for 1000 mg) aren't matched.
+  - [x] The same amount in another unit is the same dose (1 g and 1000 mg, 400 mcg and 0.4 mg, 0.5 L and 500 ml), and a number written as a word is read ("two capsules" is 2 capsules, one to ten and twelve), so it is checked like any other dose (11 November 2026). The evaluation has not been re-run since.
+  - [ ] Still open: in a row with a source column, one citation still covers every cell; household measures don't convert (3 tsp for 1 tbsp); "a capsule" and "half a teaspoon" aren't read as amounts.
 - [x] 6. Chat-made drafts are kept inside the patient lock (`patient-notes\.drafts`) under random ids, and `fp_save` is off in chat. A draft she keeps moves into the library under the same id; her title is inside the file.
 - [x] Evaluation: `expect_section` on book questions, fail on any untraced or uncited dose (the app's own "Check" marks), fail when a dose follows an advise-against answer, a safety note required only when the answer names an herb or drug, hard checks reported apart from model-dependent ones, and `eval\compare.py` to compare builds per question over their runs.
   - [x] The Search test's marks are rewritten and tested (`score_search` in `src\momllm\evaluation.py`, 10 November 2026): "answered" apart from "from pages", doses traced by the app's own check, and off topic judged by `about` words written for each question. Search has not been re-run on them; SEARCH-CHECKLIST.md says so.
@@ -416,7 +418,7 @@ Findings are numbered as in REVIEW.md. One at a time: failing test first, then t
 **Before real data**
 
 - [x] 7, 8. Search: the personal-detail check catches bare names and numbers, Stop stops, the best answer so far is kept, and a round has a deadline. A lone number is dropped; a search with a capitalised word outside her vocabulary waits for her tap (**Send these searches**); the switch returns to Sources only after each send; `chat_limit_seconds` (150) ends searching and reading.
-  - [ ] Still open: a name typed in lower case passes; a word found anywhere in her library counts as known, so a client who shares a name with an author isn't held; `ui\dist` not rebuilt, the tap not tried in a browser.
+  - [ ] Still open: a name typed in lower case passes; a word found anywhere in her library counts as known, so a client who shares a name with an author isn't held; the tap not tried in a browser (`ui\dist` was rebuilt on 10 November 2026, after the last change to the app's source).
 - [x] 9. Her own passages never shape a second-round query (was deferred under D30).
 - [x] 10. Blocks cover a site's subdomains, and unlisted sites can be blocked. "Use unlisted sites" now shows and sets what Search does (on as shipped, by the developer's decision of 8 November 2026).
 - [x] 12. Labs: tie each value to its marker's line, warn about lines not extracted, flag uncited doses and uncited readings.
@@ -438,7 +440,7 @@ Findings are numbered as in REVIEW.md. One at a time: failing test first, then t
 - [ ] A block list in place of the holistic lean, reliability levels and cross-vetted rating.
   - [x] The cross-vetted rating and the reliability levels are removed (10 November 2026).
   - [ ] Still open: the holistic lean. The research desk weighs its sources by it, so it goes with the desk.
-- [x] Take Notes and Clients out of her app's navigation. Move Review answers, the library builder and the blog crawler to developer tools. Done 10 November 2026: the sidebar has Ask, Labs, Protocols and Library; the four screens are listed under Settings, Developer tools, in practice mode only, and stay reachable by address. Not yet rebuilt into `ui\dist`.
+- [x] Take Notes and Clients out of her app's navigation. Move Review answers, the library builder and the blog crawler to developer tools. Done 10 November 2026: the sidebar has Ask, Labs, Protocols and Library; the four screens are listed under Settings, Developer tools, in practice mode only, and stay reachable by address. Rebuilt into `ui\dist` the same day.
 - [ ] Protocols as kept answers: collapse build, disagree, revise and refresh.
 - [ ] Bring the web-search engine into the repo, in Python.
 - [ ] Click a citation to see the page it came from.

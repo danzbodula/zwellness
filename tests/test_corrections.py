@@ -26,6 +26,10 @@ def client(settings, services):
         ("liquorice", "Limit it to six weeks", "How long can a client stay on licorice?"),
         ("adrenal", "Check morning cortisol first", "Which herbs support the adrenals?"),
         ("kava anxiety", "Never suggest kava with sertraline", "Is kava useful for anxiety"),
+        # An abbreviation and its full name are one subject when config\terms.toml groups them.
+        ("SJW", "Not with any antidepressant", "Can St John's wort go with an SSRI?"),
+        ("St. John’s wort", "Not with any antidepressant", "Is SJW safe with sertraline?"),
+        ("", "Never suggest Saint John's wort with an SSRI", "sjw dose for low mood"),
     ],
 )
 def test_a_correction_applies_to_a_natural_follow_up(services, topic, correct, question):
@@ -42,6 +46,8 @@ def test_a_correction_applies_to_a_natural_follow_up(services, topic, correct, q
         ("", "Start quercetin low and build up slowly", "What does a low histamine diet involve?"),
         ("", "Start herbs low and build up slowly with sensitive patients", "insulin resistance herbs and supplements"),
         ("quercetin mast cell", "Always start quercetin low", "insulin resistance Herbs and supplements"),
+        # A grouped name is one subject, not its separate words: "John" and "wort" alone don't call it up.
+        ("St John's wort", "Not with any antidepressant", "Which wort herbs did John Gerard write about?"),
     ],
 )
 def test_a_correction_stays_off_an_unrelated_question(services, topic, correct, question):

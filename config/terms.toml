@@ -32,6 +32,8 @@ spellings = [
   ["hemorrhage", "haemorrhage"],
   ["fiber", "fibre"],
   ["tumor", "tumour"],
+  # An abbreviation and its full name, so her correction about one applies to a question about the other.
+  ["sjw", "st john's wort", "st. john's wort", "st johns wort", "saint john's wort"],
 ]
 
 # A message made only of these words is a greeting or a thank-you, not a question. It gets the reply below from the

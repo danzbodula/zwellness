@@ -16,6 +16,10 @@ from momllm.core.research.web_answer import WebFinding, WebSource
         ("2 cups", "Drink a cup after meals."),
         ("500 mg", "Take 500 mcg under the tongue."),
         ("0.2 mg", "Give 0.2 mg/kg once."),
+        ("1 g", "Take 100 mg with food."),
+        ("two capsules", "Take 3 capsules a day."),
+        ("3 capsules", "Take two capsules a day."),
+        ("one to three cups", "Drink one to two cups a day."),
     ],
 )
 def test_a_dose_the_source_doesnt_hold_is_untraced(dose, source):
@@ -32,6 +36,15 @@ def test_a_dose_the_source_doesnt_hold_is_untraced(dose, source):
         ("400 µg", "Folate 400 mcg daily."),
         ("0.2 mg/kg", "Give 0.2 mg per kg once."),
         ("4,5 g", "A decoction of 4.5 g."),
+        # The same amount in another unit, or with its number written as a word, is the same dose.
+        ("1 g", "Take 1000 mg with food."),
+        ("1,500 mg", "Up to 1.5 g a day."),
+        ("400 mcg", "Folate 0.4 mg daily."),
+        ("0.5 L", "Drink 500 ml through the day."),
+        ("200 mcg/kg", "Give 0.2 mg/kg once."),
+        ("two capsules", "Take 2 capsules a day."),
+        ("2 capsules", "Take two capsules a day."),
+        ("One to two cups", "Drink 1-2 cups a day."),
     ],
 )
 def test_a_dose_the_source_holds_is_traced(dose, source):
@@ -49,6 +62,12 @@ def test_a_lab_level_is_not_a_dose_but_a_strength_is():
     assert find_doses("1 mg/mL drops") and find_doses("vitamin D at 400 IU/mL")
     assert find_doses("0.2 mg/kg once a day")
     assert not find_doses("vitamin B6 and B12") and not find_doses("CoQ10 with meals")
+
+
+def test_a_number_word_is_a_dose_only_as_a_word_of_its_own():
+    assert find_doses("two capsules at night") and find_doses("Ten drops in water")
+    assert not find_doses("often drops off") and not find_doses("give someone cups of tea")
+    assert not find_doses("bone tablets") and not find_doses("one of the capsules")
 
 
 def test_every_line_and_table_row_is_checked():
