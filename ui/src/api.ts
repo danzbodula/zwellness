@@ -136,7 +136,9 @@ export type Book = {
 
 export type ChatSummary = { id: string; title: string; updated_at: string; working: boolean };
 /** A question whose answer is being written, or stopped before it finished. */
-export type ChatWaiting = { id: string; question: string; mode: "sources" | "web"; state: "working" | "interrupted" | "failed"; error: string; created_at: string };
+export type ChatWaiting = { id: string; question: string; mode: "sources" | "web"; state: "working" | "interrupted" | "failed"; error: string; created_at: string;
+  steps?: { text: string; at?: string }[];  // the stages the answer has reached so far, while it is being written
+};
 export type ChatTurn = { id: string; question: string; answer: Answer; created_at: string };
 export type Chat = ChatSummary & { created_at: string; turns: ChatTurn[]; pending: ChatWaiting[] };
 

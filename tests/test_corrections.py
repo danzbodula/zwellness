@@ -70,7 +70,7 @@ def test_a_search_answer_shows_her_corrections_beside_it_and_research_never_sees
     finding = WebFinding(answer="Kava calms [1].", verdict="definitive", sources=[page])
     seen: list[str] = []
 
-    def answer_for_chat(question: str, approved=None) -> dict:
+    def answer_for_chat(question: str, approved=None, step=None) -> dict:
         seen.append(question)
         return services.web._chat_answer(finding, question)
 

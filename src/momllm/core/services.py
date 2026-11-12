@@ -1,6 +1,6 @@
 """Builds the backend once, for the API to use."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from momllm.config import Settings
@@ -15,6 +15,7 @@ from momllm.core.memory import CorrectionStore
 from momllm.core.errors import NotFound
 from momllm.core.notes import REVIEWED_STATES, NoteStore, Status
 from momllm.core.pipeline import Pipeline
+from momllm.core.progress import StepLog
 from momllm.core.protocols import ProtocolLibrary
 from momllm.core.reviews import ReviewStore
 from momllm.core.research.crawler import SiteCrawler
@@ -54,6 +55,7 @@ class Services:
     chats: ChatStore
     web: WebDesk
     reviews: ReviewStore
+    steps: StepLog = field(default_factory=StepLog)  # the steps of each answer being written, for the chat to show
 
     # ---- Clients: the name or initials she gives notes and labs, kept only in their records ----
 

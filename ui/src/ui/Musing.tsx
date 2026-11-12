@@ -1,19 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { Check } from "lucide-react";
 
-// What Z Wellness is doing while it thinks, in Z Studio's way ("Filleting…"): one word, a little playful, here from
-// the still room and the clinic instead of the workshop. A long wait moves on to another word. The plain status line
-// under it always says what is really happening, so the word is never the only information.
-const WORDS = [
-  "Steeping", "Infusing", "Decocting", "Simmering", "Macerating", "Tincturing", "Garbling", "Percolating",
-  "Distilling", "Foraging", "Wildcrafting", "Leafing through", "Sifting", "Mulling", "Pondering", "Ruminating",
-  "Unfurling", "Rooting around", "Gathering", "Pressing", "Grinding", "Brewing", "Taking the pulse",
-  "Reading the tongue", "Moving the qi", "Tending the fire", "Sorting the herbs", "Digesting", "Sprouting",
-  "Letting it steep", "Consulting the herbal", "Weighing it out",
-];
-const pick = (not?: string) => {
-  const pool = WORDS.filter((w) => w !== not);
-  return pool[Math.floor(Math.random() * pool.length)];
-};
+/** One stage an answer has reached. The backend reports each as it starts it; none is shown on a timer. */
+export type Step = { text: string; at?: string };
 
 /** "4s", "1m 05s": how long it's been at it. */
 export const took = (s: number) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`);
@@ -43,29 +32,35 @@ export function GrowingLeaf({ size = 22 }: { size?: number }) {
   );
 }
 
-/** Z Wellness is thinking: the growing leaf, a word that catches the light in step with it, what is really
- * happening in plain words, and the time so far. `since` is when the work began, in milliseconds. */
-export function Musing({ label, since }: { label: string; since: number }) {
-  const [word, setWord] = useState(() => pick());
+/** Z Wellness is working, shown the way Claude shows its thinking: each stage it has finished, ticked, and under them
+ * the stage it is on now, with the growing leaf, a green light running through its words, and the time so far.
+ * Every line is a plain sentence about what is really happening (the developer's decision, 12 November 2026: playful
+ * words would confuse a practitioner). `since` is when the work began, in milliseconds. */
+export function Thinking({ steps, since }: { steps: Step[]; since: number }) {
   const [now, setNow] = useState(() => Date.now());
-  const line = useRef<HTMLDivElement>(null);
-  useEffect(() => { line.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, []);
+  const box = useRef<HTMLDivElement>(null);
+  const current = steps[steps.length - 1];
+  useEffect(() => { box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [steps.length]);
   useEffect(() => {
-    const w = window.setInterval(() => setWord((x) => pick(x)), 11_400);  // three turns of the leaf
     const t = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => { window.clearInterval(w); window.clearInterval(t); };
+    return () => window.clearInterval(t);
   }, []);
   const secs = Math.max(0, Math.round((now - since) / 1000));
   return (
-    <div className="musing" role="status" aria-label={label} ref={line}>
-      <GrowingLeaf size={26} />
-      <span className="musing-text">
-        <span className="musing-head">
-          <span className="musing-word" key={word} aria-hidden="true">{word}…</span>
-          {secs >= 1 && <span className="musing-time" aria-hidden="true">{took(secs)}</span>}
-        </span>
-        <span className="musing-label">{label}</span>
-      </span>
+    <div className="thinking" role="status" aria-label={`${current.text}. ${took(secs)} so far.`} ref={box}>
+      <ol className="thinking-steps">
+        {steps.slice(0, -1).map((s, i) => (
+          <li key={`${i}-${s.text}`} className="thinking-done">
+            <span className="thinking-mark"><Check size={14} strokeWidth={2.6} aria-hidden /></span>
+            <span>{s.text}</span>
+          </li>
+        ))}
+        <li key={`now-${steps.length}`} className="thinking-now">
+          <span className="thinking-mark"><GrowingLeaf size={24} /></span>
+          <span className="thinking-text">{current.text}…</span>
+          {secs >= 1 && <span className="thinking-time" aria-hidden="true">{took(secs)}</span>}
+        </li>
+      </ol>
     </div>
   );
 }
