@@ -18,7 +18,6 @@ from momllm.core.pipeline import Pipeline
 from momllm.core.protocols import ProtocolLibrary
 from momllm.core.reviews import ReviewStore
 from momllm.core.research.crawler import SiteCrawler
-from momllm.core.research.desk import ResearchDesk
 from momllm.core.research.http import ResearchClient
 from momllm.core.research.web import WebDesk
 from momllm.core.research.websearch import ModelEndpoint, WebSearch
@@ -47,7 +46,8 @@ class Services:
     memory: CorrectionStore
     answerer: Answerer
     labs: LabDesk
-    desk: ResearchDesk
+    sites: SiteDirectory
+    research_client: ResearchClient
     builder: ProtocolBuilder
     site_index: SiteIndex
     crawler: SiteCrawler
@@ -125,14 +125,10 @@ class Services:
             "protocols": {
                 "saved": len(protocols),
                 "drafts": len(self.protocols.drafts()),
-                "due_for_research": len(self.builder.due()),
             },
             "labs": len(self.labs.list()),
             "corrections": len(self.memory.list()),
-            # The same words waiting twice are one search: sending one covers both.
-            "searches_waiting": len({" ".join(p["query"].lower().split()) for p in self.desk.list("waiting")}),
-            "holistic_lean": self.desk.sites.prefs().lean,
-            "web_search": "ready" if self.desk.client.search_keys() else "needs a key",
+            "web_search": "ready" if self.research_client.search_keys() else "needs a key",
             "web_engine": "ready" if self.web.engine.available() else "missing",
             "site_index": {
                 "articles": (index := self.site_index.summary())["pages"],
@@ -165,8 +161,7 @@ def build_services(
     memory = CorrectionStore(settings.memory_path, settings.terms())
     answerer = Answerer(settings, library, protocols, memory, models)
     labs = LabDesk(settings, library, protocols, memory, models)
-    desk = ResearchDesk(settings, library, client)
-    builder = ProtocolBuilder(settings, library, protocols, memory, models, desk)
+    builder = ProtocolBuilder(settings, library, protocols, memory, models)
     crawler = SiteCrawler(settings, client, site_index)
     chats = ChatStore(settings.chats_path)
     web = WebDesk(
@@ -176,7 +171,7 @@ def build_services(
         *_engine_model(models), jobs=jobs, site_index=site_index,
     )  # fmt: skip
     return Services(
-        settings, models, store, jobs, pipeline, library, protocols, memory, answerer, labs, desk, builder,
+        settings, models, store, jobs, pipeline, library, protocols, memory, answerer, labs, client.sites, client, builder,
         site_index, crawler, chats, web, ReviewStore(settings.data_root / "index" / "reviews"),
     )  # fmt: skip
 

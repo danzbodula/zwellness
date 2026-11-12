@@ -129,7 +129,7 @@ def ask(question: str) -> None:
     if result["uncited"]:
         typer.secho("\nThe model cited no passages, so check this answer against her books.", fg=typer.colors.YELLOW)
     if result["suggested_search"]:
-        typer.echo(f'\nTo research it: momllm fp "{result["suggested_search"]}"')
+        typer.echo(f'\nTo search the web for it: momllm web ask "{result["suggested_search"]}"')
 
 
 def _finish(job: dict) -> dict:
@@ -139,87 +139,38 @@ def _finish(job: dict) -> dict:
     return finished["result"]
 
 
-def _confirm_one(proposal: dict) -> bool:
-    typer.echo(f'\nSearch for: "{proposal["query"]}"')
-    typer.echo(f"Sources: {', '.join(proposal['sources'])}")
-    typer.echo("Only these words leave this computer.")
-    return typer.confirm("Send this search?")
-
-
-def _approve_searches(proposals: list[dict]) -> int:
-    """Shows the exact words of every search. Nothing goes out unless she says yes to each."""
-    if not proposals:
-        typer.echo("No searches were proposed.")
-        return 0
-    chosen = proposals
-    if len(proposals) > 1:
-        typer.echo(f"\n{len(proposals)} searches are proposed. Only these words leave this computer:")
-        for proposal in proposals:
-            typer.echo(f'  "{proposal["query"]}"')
-        typer.echo(f"Sources: {', '.join(proposals[0]['sources'])}")
-        if not typer.confirm("Send all of them?"):
-            chosen = [p for p in proposals if _confirm_one(p)]
-    elif not _confirm_one(proposals[0]):
-        chosen = []
-    jobs = [_call("POST", f"/research/proposals/{p['id']}/approve")["id"] for p in chosen]
-    for job in _wait(jobs):
-        if job["state"] == "failed":
-            typer.secho(job["error"], fg=typer.colors.RED)
-            continue
-        for source, outcome in job["result"]["results"].items():
-            found = len(outcome["titles"])
-            line = f"  {source}: {found} result(s)" if outcome["status"] == "ok" else f"  {source}: {outcome['reason']}"
-            typer.echo(line)
-    return len(jobs)
-
-
-sources_app = typer.Typer(help="Choose which sources research uses.", invoke_without_command=True)
+sources_app = typer.Typer(help="See the site directory and block or allow sites.", invoke_without_command=True)
 app.add_typer(sources_app, name="sources")
-
-KNOB = {0: "conventional only", 3: "conventional first", 5: "balanced", 7: "holistic first", 10: "holistic only"}
-
 
 def _show_sources(listing: dict) -> None:
     prefs = listing["prefs"]
-    lean = prefs["lean"]
-    name = KNOB.get(lean) or ("leans conventional" if lean < 5 else "leans holistic")
-    typer.echo(f"Holistic lean: {lean}/10 ({name}). Unknown websites: {'on' if prefs['unknown_sites'] else 'off'}.")
+    typer.echo(f"Unlisted websites: {'used' if prefs['unknown_sites'] else 'not used'}.")
     if prefs["blocked"]:
         typer.echo(f"Blocked: {', '.join(prefs['blocked'])}")
-    typer.echo("\nSources:")
-    for s in listing["sources"]:
-        state = "on " if s["weight"] > 0 else "off"
-        typer.echo(f"  {state} {s['name']:<16} {s['category']:<13} {s['label']}")
-    typer.echo("\nWebsites (* = searched directly):")
+    typer.echo("\nWebsites (* = downloaded for local search):")
     for s in sorted(listing["sites"], key=lambda s: (s["category"], s["name"])):
-        state = "on " if s["weight"] > 0 else "off"
+        state = "on " if s["used"] else "off"
         mark = "*" if s["searchable"] else " "
         typer.echo(f"  {state}{mark} {s['category']:<13} {s['name']:<32} {s['label']}")
-    typer.echo("\nChange with: momllm sources lean <0-10>, momllm sources block <name>, momllm sources allow <name>")
+    typer.echo("\nChange with: momllm sources block <name>, momllm sources allow <name>")
 
 
 @sources_app.callback()
 def sources_list(ctx: typer.Context) -> None:
-    """Show every source and website, and whether it's on."""
+    """Show every website in the directory, and whether it's used."""
     if ctx.invoked_subcommand is None:
         _show_sources(_call("GET", "/sources"))
 
 
-@sources_app.command("lean")
-def sources_lean(value: int) -> None:
-    """Turn the knob: 0 = conventional only, 5 = balanced, 10 = holistic only."""
-    _show_sources(_call("PUT", "/sources", json={"lean": value}))
-
-
 @sources_app.command("block")
 def sources_block(name: str) -> None:
-    """Block a source, a website, or a whole category such as contested."""
+    """Block a website, or a whole category such as contested."""
     _show_sources(_call("PUT", "/sources", json={"block": name}))
 
 
 @sources_app.command("allow")
 def sources_allow(name: str) -> None:
-    """Allow a source, website or category again."""
+    """Allow a website or category again."""
     _show_sources(_call("PUT", "/sources", json={"allow": name}))
 
 
@@ -257,24 +208,10 @@ def crawl(site: list[str] = typer.Option(None, help="Only these sites"), max_pos
 
 
 @app.command()
-def fp(topic: str) -> None:
-    """Quick search, such as: momllm fp "MCAS mast cell". You approve the exact words first."""
-    proposal = _call("POST", "/research/proposals", json={"query": topic})
-    if _approve_searches([proposal]):
-        done = _call("GET", f"/research/proposals/{proposal['id']}")
-        for source, outcome in done["results"].items():
-            for title in outcome["titles"]:
-                typer.echo(f"  [{source}] {title}")
-        typer.echo("Saved to the shelves.")
-
-
-@app.command()
 def protocol(topic: str, focus: str = "") -> None:
-    """Research a topic and write a protocol article. You approve every search."""
-    plan = _call("POST", "/protocols/build", json={"topic": topic, "focus": focus})
-    _approve_searches(plan["proposals"])
-    typer.echo("\nWriting the protocol. This runs offline from what's on the shelves.")
-    result = _finish(_call("POST", f"/protocols/build/{plan['build_id']}/write"))
+    """Write a protocol draft from what's on the shelves. Nothing is searched."""
+    typer.echo("Writing the protocol. This runs offline from what's on the shelves.")
+    result = _finish(_call("POST", "/protocols/build", json={"topic": topic, "focus": focus}))
     _show_protocol(result["name"])
 
 
@@ -321,28 +258,7 @@ def protocols(name: str | None = None) -> None:
     for group, items in (("Library", listing["saved"]), ("Drafts", listing["drafts"])):
         typer.echo(f"{group}:")
         for item in items:
-            typer.echo(f"  {item['name']:<36} v{item['version']}  researched {item['last_researched'][:10] or 'never'}")
-
-
-@app.command()
-def refresh(name: str | None = None) -> None:
-    """Re-research saved protocols that are due, and offer any update for review."""
-    due = [{"name": name}] if name else _call("GET", "/protocols/refresh/due")
-    if not due:
-        typer.echo("Everything was researched within the last month.")
-        return
-    for item in due:
-        typer.echo(f"\nRe-researching {item['name']}. You approve each search.")
-        plan = _call("POST", f"/protocols/{item['name']}/refresh")
-        _approve_searches(plan["proposals"])
-        result = _finish(_call("POST", f"/protocols/refresh/{plan['build_id']}/finish"))
-        typer.echo(f"New sources: {result['new_sources']}")
-        if not result["draft"]:
-            typer.echo("Nothing new. The saved protocol is unchanged.")
-            continue
-        for change in result["changes"]:
-            typer.echo(f"  {change}")
-        _show_protocol(item["name"])
+            typer.echo(f"  {item['name']:<36} v{item['version']}  written {item['last_researched'][:10] or 'never'}")
 
 
 @app.command()
@@ -354,10 +270,9 @@ def discard(name: str) -> None:
 
 @app.command()
 def disagree(name: str, feedback: str, section: str = "") -> None:
-    """Disagree with a draft. It's remembered, alternatives are researched, and the draft is rewritten."""
-    result = _call("POST", f"/protocols/{name}/disagree", json={"feedback": feedback, "section": section}, timeout=300)
-    typer.echo("Saved to memory. Here are alternative searches:")
-    _approve_searches(result["proposals"])
+    """Disagree with a draft. It's remembered as a correction, and the draft is rewritten from the shelves."""
+    _call("POST", f"/protocols/{name}/disagree", json={"feedback": feedback, "section": section})
+    typer.echo("Saved to memory. Rewriting from what's on the shelves.")
     _finish(_call("POST", f"/protocols/{name}/revise"))
     _show_protocol(name)
 
@@ -399,7 +314,7 @@ def interpret(lab_id: str) -> None:
     for flag in record["flags"]:
         typer.secho(f"Check: {flag}", fg=typer.colors.YELLOW)
     for topic in record["research_suggestions"]:
-        typer.echo(f'Suggested research topic: "{topic}". To run it: momllm fp "{topic}"')
+        typer.echo(f'Worth looking into: "{topic}". To look it up, ask about it with Search turned on.')
 
 
 @app.command()
@@ -600,12 +515,10 @@ def status() -> None:
     typer.echo(f"Protocols:    {result['protocols']}")
     typer.echo(f"Labs:         {result['labs']}")
     typer.echo(f"Corrections:  {result['corrections']}")
-    typer.echo(f"Holistic lean: {result['holistic_lean']}/10. Web search: {result['web_search']}. Web engine: {result['web_engine']}.")
+    typer.echo(f"Web search: {result['web_search']}. Web engine: {result['web_engine']}.")
     index = result["site_index"]
     when = index["last_download"][:10] or "never"
     busy = " (downloading now)" if index["downloading"] else ""
     typer.echo(f"Local site index: {index['articles']} articles, last downloaded {when}{busy}.")
     if index["due"] and not index["downloading"]:
         typer.secho("The site index is over a month old. Run: momllm crawl", fg=typer.colors.YELLOW)
-    if result["protocols"]["due_for_research"]:
-        typer.secho(f"{result['protocols']['due_for_research']} protocol(s) are due for re-research. Run: momllm refresh", fg=typer.colors.YELLOW)

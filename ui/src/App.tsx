@@ -65,8 +65,8 @@ function sections(status: Status): Section[] {
   return [
     { to: "/", label: "Ask", icon: MessageCircle, end: true, also: ["/chat"] },
     { to: "/labs", label: "Labs", icon: FlaskConical },
-    { to: "/protocols", label: "Protocols", icon: BookOpenText, count: status.protocols.drafts + status.protocols.due_for_research, counts: "drafts to read or protocols due" },
-    { to: "/library", label: "Library", icon: LibraryIcon, count: status.searches_waiting, counts: "searches waiting for your OK", also: LIBRARY_PATHS, tabAlso: ["/settings"] },
+    { to: "/protocols", label: "Protocols", icon: BookOpenText, count: status.protocols.drafts, counts: "drafts to read" },
+    { to: "/library", label: "Library", icon: LibraryIcon, also: LIBRARY_PATHS, tabAlso: ["/settings"] },
   ];
 }
 

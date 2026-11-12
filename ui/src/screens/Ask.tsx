@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, BookOpen, BookmarkPlus, Copy, FileText, Globe, PanelLeft, Plus, Printer, ShieldAlert, Square, ThumbsDown } from "lucide-react";
-import { api, message, post, put, type Answer, type Chat, type ChatTurn, type ChatWaiting, type Citation, type Correction, type Proposal, type ProtocolSummary, type Status } from "../api";
+import { api, message, post, put, type Answer, type Chat, type ChatTurn, type ChatWaiting, type Citation, type Correction, type ProtocolSummary, type Status } from "../api";
 import { Banner, CitedPlace, ErrorText, EvidenceTag, Field, Passage, Segmented, Sheet, Toast, Working } from "../ui/kit";
 import { Markdown } from "../ui/Markdown";
 import { plainText, usePrint } from "../ui/Print";
@@ -35,20 +35,11 @@ type Action = { label: string; to: string };
 /** What's changed, in a few plain lines, and the next steps it suggests. Worked out from what's already loaded. */
 function useUpdate(status: Status): { lines: string[]; actions: Action[] } {
   const protocols = useQuery({ queryKey: ["protocols"], queryFn: () => api<{ saved: ProtocolSummary[]; drafts: ProtocolSummary[] }>("/protocols") });
-  const due = useQuery({ queryKey: ["protocols", "due"], queryFn: () => api<ProtocolSummary[]>("/protocols/refresh/due") });
   const lines: string[] = [];
   const actions: Action[] = [];
   for (const d of protocols.data?.drafts ?? []) {
     lines.push(`The ${d.title.replace(/: Functional Protocol$/, "")} draft is ready to read${d.flagged_claims ? `, with ${d.flagged_claims} ${d.flagged_claims === 1 ? "claim" : "claims"} to check` : ""}.`);
     actions.push({ label: `Read the ${d.title.replace(/: Functional Protocol$/, "")} draft`, to: `/protocols/${d.name}` });
-  }
-  for (const p of due.data ?? []) {
-    lines.push(`${p.title.replace(/: Functional Protocol$/, "")} is due for fresh research.`);
-    actions.push({ label: `Refresh ${p.title.replace(/: Functional Protocol$/, "")}`, to: `/protocols/${p.name}` });
-  }
-  if (status.searches_waiting) {
-    lines.push(`${status.searches_waiting} ${status.searches_waiting === 1 ? "search is" : "searches are"} waiting for your OK before anything is sent.`);
-    actions.push({ label: "Review searches", to: "/research" });
   }
   if (status.site_index.due && !status.site_index.downloading) {
     lines.push("The holistic site articles are over a month old.");
@@ -453,7 +444,6 @@ function TurnView({ turn, chatId, onSearchWeb, onSendSearches }: {
           <p className="footnote muted">Used {answer.corrections_applied.length} of your corrections.</p>
         )}
         <div className="turn-actions">
-          {answer.suggested_search && <SuggestSearch words={answer.suggested_search} />}
           {!answer.covered && answer.mode !== "web" && onSearchWeb && (
             <button className="btn btn-tinted" onClick={onSearchWeb}><Globe size={16} aria-hidden /> Search wider for this</button>
           )}
@@ -503,22 +493,6 @@ function HandoutSheet({ chatId, turn, onClose }: { chatId: string; turn: ChatTur
       <ErrorText error={error} />
       {printer.sheet}
     </Sheet>
-  );
-}
-
-function SuggestSearch({ words }: { words: string }) {
-  const [proposal, setProposal] = useState<Proposal | null>(null);
-  const [error, setError] = useState("");
-  if (proposal) {
-    return <Link className="btn btn-tinted" to="/research">Review the search before it's sent</Link>;
-  }
-  return (
-    <>
-      <button className="btn btn-tinted" onClick={async () => {
-        try { setProposal(await post<Proposal>("/research/proposals", { query: words })); } catch (e) { setError(message(e)); }
-      }}>Research “{words}”</button>
-      {error && <ErrorText error={error} />}
-    </>
   );
 }
 

@@ -35,7 +35,7 @@ def test_a_chat_made_draft_stays_inside_the_patient_lock(client, services, setti
     name = _draft(client, services)
     folder = services.protocols.folder(name)
     assert settings.notes_dir in folder.parents
-    assert sorted(_files(settings.protocols_dir)) == [".builds", ".drafts"]  # nothing of it outside the lock
+    assert sorted(_files(settings.protocols_dir)) == [".drafts"]  # nothing of it outside the lock
 
 
 def test_its_folder_name_says_nothing(client, services, settings):

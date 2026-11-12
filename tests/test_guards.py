@@ -55,12 +55,11 @@ def _imports(path: Path) -> list[str]:
     return names
 
 
-# The only core modules outside the research package that may reach it. Each is wiring or a research feature and
+# The only core module outside the research package that may reach it. It is wiring, and
 # holds no notes, labs, chats or corrections. Every other module is checked, so a new one is guarded from its first
 # commit: to let one reach research, add it here with the reason, after checking what it holds.
 MAY_REACH_RESEARCH = {
     "services": "wires the parts together; hands the research client only to research features",
-    "builder": "writes protocols from research she approved",
 }
 CORE_MODULES = sorted(p.stem for p in (SRC / "core").glob("*.py") if p.stem != "__init__")
 
@@ -83,7 +82,7 @@ def test_patient_code_has_no_route_to_research(module):
         path = SRC.parent / (name.replace(".", "/") + ".py")
         if path.exists():
             waiting += _imports(path)
-    forbidden = [n for n in seen if n.startswith(("momllm.core.research", "momllm.core.builder"))]
+    forbidden = [n for n in seen if n.startswith("momllm.core.research")]
     assert not forbidden, f"{module} reaches {forbidden}"
 
 
@@ -111,15 +110,6 @@ def test_only_the_adapter_starts_the_web_search_engine():
             assert path.relative_to(SRC).as_posix() == "core/research/websearch.py", path
 
 
-def test_every_host_is_a_listed_source():
-    settings = load_settings("dev")
-    directory = settings.site_directory()
-    hosts = {s.host for s in settings.sources().values()} | {e["host"] for e in directory["engines"].values()}
-    site_links = {"pubmed.ncbi.nlm.nih.gov", "europepmc.org", "mor.nlm.nih.gov", "dailymed.nlm.nih.gov", "supp.ai"}
-    for url in re.findall(r"https://([^/\"'{]+)", (SRC / "core/research/connectors.py").read_text(encoding="utf-8")):
-        assert url in hosts or url in site_links or url in directory["sites"], url
-
-
 def test_every_site_has_a_known_category():
     directory = load_settings("dev").site_directory()
     for domain, site in directory["sites"].items():
@@ -130,12 +120,6 @@ def test_search_keys_live_with_the_secrets():
     """In production that folder sits inside the patient lock, so Claude Code can't read her keys."""
     settings = load_settings("prod")
     assert settings.search_keys_path.is_relative_to(settings.notes_dir)
-
-
-def test_every_source_has_a_connector():
-    from momllm.core.research.connectors import CONNECTORS
-
-    assert set(load_settings("dev").sources()) <= set(CONNECTORS)
 
 
 def test_crawl_only_starts_from_her_command():
@@ -149,9 +133,13 @@ def test_crawl_only_starts_from_her_command():
     assert "lifespan" in app and "crawler" not in app.split("async def lifespan")[1].split("app = FastAPI")[0]
 
 
-def test_no_auto_approve_exists():
-    source = (SRC / "core/research/desk.py").read_text(encoding="utf-8")
-    assert "auto" not in source.lower()
+def test_only_the_engine_adapter_and_the_site_downloader_reach_the_web():
+    """One Search (D35): the research package holds the engine adapter, the article downloader and Search itself.
+    A new module there is a new way out, so it fails here until it is listed with its reason."""
+    allowed = {
+        "__init__", "crawler", "gate", "html", "http", "sent", "web", "web_answer", "websearch",
+    }  # fmt: skip
+    assert {p.stem for p in (SRC / "core/research").glob("*.py")} == allowed
 
 
 def test_runtime_is_started_with_hardened_flags():

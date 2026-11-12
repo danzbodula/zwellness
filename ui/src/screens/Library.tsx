@@ -20,22 +20,19 @@ function Row({ to, icon: Icon, label, sub, value, attention, className = "" }: {
 }
 
 export function Library({ status }: { status: Status }) {
-  const waiting = status.searches_waiting;
   return (
     <div className="page">
-      <PageHead title="Library" sub="What your answers and protocols draw on, and the research you've approved." />
+      <PageHead title="Library" sub="What your answers and protocols draw on." />
       {status.site_index.due && !status.site_index.downloading && (
         <Banner tone="attention" action={<Link className="btn btn-tinted btn-small" to="/sources">Update them</Link>}>
           The holistic site articles haven't been updated in over a month.
         </Banner>
       )}
       <div className="card list with-icons">
-        <Row to="/research" icon={Search} label="Searches"
-          sub={waiting ? `${waiting} waiting for your OK` : "The words that have left this computer, and any waiting for your OK"}
-          value={waiting || undefined} attention={!!waiting} />
+        <Row to="/research" icon={Search} label="Sent searches" sub="The exact words that have left this computer" />
         <Row to="/doses" icon={Pill} label="Dose lookup" sub="Type an herb, get its usual dose and cautions" />
         <Row to="/books" icon={LibraryIcon} label="Books and saved pages" value={status.sources.indexed} />
-        <Row to="/sources" icon={Leaf} label="Where research comes from" sub={`Holistic lean ${status.holistic_lean} of 10 · ${status.site_index.articles.toLocaleString()} site articles`} />
+        <Row to="/sources" icon={Leaf} label="Sites" sub={`Blocked sites · ${status.site_index.articles.toLocaleString()} site articles on this computer`} />
         <Row to="/memory" icon={Brain} label="Your corrections" value={status.corrections} />
         <Row to="/settings" icon={SettingsIcon} label="Settings" className="phone-only" />
       </div>

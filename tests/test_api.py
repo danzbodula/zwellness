@@ -121,14 +121,14 @@ def test_status_has_counts_and_no_content(client, services):
     assert "SECRET-CONTENT" not in response.text
 
 
-def test_quick_search_flow_over_the_api(client, services):
-    proposal = client.post("/research/proposals", json={"query": "mast cell", "sources": ["clinicaltrials"]}).json()
-    assert client.get(f"/research/proposals/{proposal['id']}").json()["status"] == "waiting"
-    client.post(f"/research/proposals/{proposal['id']}/approve")
-    services.jobs.wait_until_idle()
-    done = client.get(f"/research/proposals/{proposal['id']}").json()
-    assert done["status"] == "done"
-    assert done["results"]["clinicaltrials"]["status"] == "ok"
+def test_the_approval_desk_is_gone_from_the_api(client):
+    """One Search (D35): no route proposes or approves a search, and the log of what was sent is still served."""
+    assert client.post("/research/proposals", json={"query": "mast cell"}).status_code in (404, 405)
+    assert client.get("/research/proposals").status_code == 404
+    assert client.get("/protocols/refresh/due").status_code == 404
+    assert client.get("/research/sent").status_code == 200
+    status = client.get("/status").json()
+    assert "searches_waiting" not in status and "holistic_lean" not in status
 
 
 def test_add_book_and_ask(client, services, tmp_path):

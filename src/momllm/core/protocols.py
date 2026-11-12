@@ -10,7 +10,7 @@ import json
 import re
 import secrets
 import shutil
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import BaseModel, Field, field_validator
@@ -360,16 +360,6 @@ class ProtocolLibrary:
         protocol.status = "needs update"
         protocol.update_reason = reason
         _write(self.folder(name), protocol)
-
-    def mark_researched(self, name: str, when: str) -> None:
-        protocol = _load(self.root / name)
-        protocol.last_researched = when
-        _write(self.root / name, protocol)
-
-    def due(self, days: int) -> list[Protocol]:
-        """Saved protocols whose research is older than the limit."""
-        cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="seconds")
-        return [p for p in self.list() if p.last_researched < cutoff and not self.is_draft(p.name)]
 
     def search(self, words: str) -> list[Protocol]:
         wanted = set(re.findall(r"\w+", words.lower()))

@@ -57,8 +57,6 @@ low_probability = 0.5
 word_list = "C:/MomLLM/config/word_list.txt"
 
 [research]
-max_query_words = 10
-results_per_source = 5
 timeout_seconds = 30
 user_agent = "Z Wellness research tool"
 
@@ -74,7 +72,6 @@ max_steps = 5
 
 [protocols]
 refresh_days = 30
-searches =["{topic}", "{topic} supplements", "{topic} herbal", "{topic} diet", "{topic} biomarkers", "{topic} interactions"]
 
 # The article's sections, in the order she reads them, modeled on eval\exemplars\insulin-resistance.md.
 # layout: prose (a short paragraph), steps (numbered), list, or table. style is added to that section's prompt.

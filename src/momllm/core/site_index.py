@@ -115,17 +115,17 @@ class SiteIndex:
         limit = limit or self.settings.site_index.results
         terms = Terms(question, self.settings.terms())
         topic = Terms(about, self.settings.terms()) if about else None
-        weights = self.sites.allowed_site_weights()
-        if not terms.words or not weights:
+        allowed = sorted(self.sites.allowed_sites())
+        if not terms.words or not allowed:
             return [], False
 
-        marks = ",".join("?" for _ in weights)
+        marks = ",".join("?" for _ in allowed)
         with closing(self._connect()) as db:
             rows = db.execute(
                 f"select c.id, c.text, p.title, p.url, p.site, bm25(chunks_fts, {TITLE_WEIGHT}, 1.0) as score "
                 "from chunks_fts join chunks c on c.id = chunks_fts.rowid join pages p on p.id = c.page_id "
                 f"where chunks_fts match ? and p.site in ({marks}) order by score limit ?",
-                (terms.match(), *weights, CANDIDATES),
+                (terms.match(), *allowed, CANDIDATES),
             ).fetchall()
             total = db.execute("select count(*) from chunks").fetchone()[0]
             terms.weigh(
@@ -139,8 +139,7 @@ class SiteIndex:
             share, subject = terms.share(words), terms.subject_share(words)
             focus = terms.subject_focus(row["title"], row["text"])
             titled = bucket(topic.share(row["title"])) if topic and topic.words else 0.0
-            # bm25 is negative, and lower is better, so a heavier site weight makes it more negative.
-            ranked.append((titled, focus, subject, share, row["score"] * weights[row["site"]], row))
+            ranked.append((titled, focus, subject, share, row["score"], row))  # bm25: lower is better
         ranked.sort(key=lambda r: (-r[0], -bucket(r[1]), -bucket(r[2]), -bucket(r[3]), r[4]))
 
         passages: list[Passage] = []

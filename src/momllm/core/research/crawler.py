@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from momllm.config import Settings
 from momllm.core.errors import NotAllowed
-from momllm.core.research.connectors import MIN_PAGE_CHARS, strip_html
+from momllm.core.research.html import MIN_PAGE_CHARS, strip_html
 from momllm.core.research.http import ResearchClient, SourceUnavailable
 from momllm.core.site_index import SiteIndex
 

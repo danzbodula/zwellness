@@ -1,7 +1,7 @@
 """The only code allowed to reach beyond 127.0.0.1.
 
-Hosts come from config\\sources.toml, config\\sites.toml and her source settings.
-Websites are only read where their robots.txt allows automated access.
+It downloads articles from the sites in config\\sites.toml that her settings allow, and only where their
+robots.txt allows automated access. It can't send a search: only the web-search engine does that (websearch.py).
 """
 
 import tomllib
@@ -26,8 +26,6 @@ class ResearchClient:
     def __init__(self, settings: Settings, sites: SiteDirectory | None = None) -> None:
         self.settings = settings
         self.sites = sites or SiteDirectory(settings)
-        self.api_hosts = {s.host for s in settings.sources().values() if s.host}
-        self.engine_hosts = {e["host"] for e in self.sites.engines.values()}
         self.timeout = settings.research.timeout_seconds
         self.user_agent = settings.research.user_agent
         self.headers = {"User-Agent": self.user_agent}
@@ -38,8 +36,6 @@ class ResearchClient:
         host = parts.hostname or ""
         if parts.scheme != "https":
             raise SourceUnavailable("Only secure (https) addresses are used.")
-        if host in self.api_hosts or host in self.engine_hosts:
-            return
         if not self.sites.is_allowed_url(url):
             raise SourceUnavailable(f"{host} isn't allowed by your source settings.")
         if not self._robots_allow(url):
@@ -95,20 +91,6 @@ class ResearchClient:
                 raise SourceUnavailable("The page was too large.")
             return response
         raise SourceUnavailable("The source redirected too many times.")
-
-    def post(self, url: str, body: dict, headers: dict | None = None) -> httpx.Response:
-        """Only for search engines, which take the query in the body."""
-        if urlsplit(url).hostname not in self.engine_hosts:
-            raise SourceUnavailable("Only search engines are sent POST requests.")
-        try:
-            response = httpx.post(
-                url, json=body, headers=self.headers | (headers or {}), timeout=self.timeout, follow_redirects=False
-            )
-        except httpx.HTTPError as e:
-            raise SourceUnavailable("The search engine couldn't be reached.") from e
-        if response.status_code != 200:
-            raise SourceUnavailable(f"The search engine refused the request ({response.status_code}).")
-        return response
 
     def search_keys(self) -> dict[str, str]:
         """Keys she entered herself. Claude Code never writes or reads this file."""

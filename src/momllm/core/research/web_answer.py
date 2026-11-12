@@ -33,11 +33,9 @@ log = logging.getLogger("momllm")
 VERDICTS = {"definitive", "partial", "none"}
 MIN_CALL_SECONDS = 5  # an engine call started just before the limit still gets a moment to finish
 
-# Her site directory decides what a site is; these only decide which allowed kind is read first. At her usual
-# lean, holistic pages fill the round before research, and conventional pages only top up a thin result. At a
-# lean below 5 she has asked for the conventional side, and the order follows her.
+# Her site directory decides what a site is; this only decides which allowed kind is read first. Holistic pages
+# fill the round before research, and conventional pages only top up a thin result.
 HOLISTIC_FIRST = {"holistic": 0, "research": 1, "conventional": 2, "mixed": 3, "contested": 4}
-CONVENTIONAL_FIRST = {"conventional": 0, "research": 1, "holistic": 2, "mixed": 3, "contested": 4}
 QUESTION_SCHEMA = {"type": "array", "items": {"type": "string"}}
 ANSWER_SCHEMA = {
     "type": "object",
@@ -423,7 +421,6 @@ class WebAnswerer:
         subject word, or two of the subject words. That keeps a page about "chronic" from standing in for chronic
         constipation, which is what a search backend can return. Among what remains, holistic pages come first."""
         prefs = self.sites.prefs()
-        order = HOLISTIC_FIRST if prefs.lean >= 5 else CONVENTIONAL_FIRST
         terms = Terms(question, self.settings.terms())
         subject = [w for w in terms.words if w not in terms.config.framing] or terms.words
         longest = max(subject, key=len) if subject else ""
@@ -438,9 +435,9 @@ class WebAnswerer:
             # developer's decision, 8 November 2026: most good holistic results come from practitioners not in her
             # directory). A site or category she blocked is still never read.
             unlisted_ok = category == "unknown" and not self._blocked(host, prefs)
-            if self.sites.site_weight(host, prefs) <= 0 and not unlisted_ok:
+            if not self.sites.is_used(host, prefs) and not unlisted_ok:
                 continue
-            ranked.append((order.get(category, 9), index, result))
+            ranked.append((HOLISTIC_FIRST.get(category, 9), index, result))
         ranked.sort(key=lambda item: (item[0], item[1]))
         return [result for _, _, result in ranked]
 

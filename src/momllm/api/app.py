@@ -30,7 +30,7 @@ from momllm.core.services import Services, build_services
 
 log = logging.getLogger("momllm")
 
-RESULT_JOBS = {"add-book", "reindex", "research", "protocol", "labs", "interpret", "web-save", "web-ask", "web-doctor"}
+RESULT_JOBS = {"add-book", "reindex", "protocol", "labs", "interpret", "web-save", "web-ask", "web-doctor"}
 CHAT_CONTEXT_TURNS = 3  # earlier turns a follow-up sees
 
 
@@ -51,11 +51,6 @@ class BookFile(BaseModel):
     shelf: str = "Books"
     label: str = "book"
     url: str = ""
-
-
-class SearchProposal(BaseModel):
-    query: str
-    sources: list[str] | None = None
 
 
 class ProtocolRequest(BaseModel):
@@ -103,7 +98,6 @@ class ReviewedLabs(BaseModel):
 
 
 class SourceSetting(BaseModel):
-    lean: int | None = None
     block: str | None = None
     allow: str | None = None
     unknown_sites: bool | None = None
@@ -446,13 +440,11 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
 
     @api.get("/sources")
     def sources() -> dict:
-        return services.desk.sites.listing()
+        return services.sites.listing()
 
     @api.put("/sources")
     def change_sources(body: SourceSetting) -> dict:
-        sites = services.desk.sites
-        if body.lean is not None:
-            sites.set_lean(body.lean)
+        sites = services.sites
         if body.block:
             sites.block(body.block)
         if body.allow:
@@ -468,27 +460,6 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
     @api.post("/sites/crawl")
     def start_crawl(body: CrawlRequest) -> dict:
         return services.crawler.start(body.sites, body.max_posts)
-
-    @api.post("/research/proposals")
-    def propose(body: SearchProposal) -> dict:
-        return services.desk.propose(body.query, body.sources)
-
-    @api.get("/research/proposals")
-    def proposals(status: str | None = None) -> list[dict]:
-        return services.desk.list(status)
-
-    @api.get("/research/proposals/{proposal_id}")
-    def proposal(proposal_id: str) -> dict:
-        return services.desk.get(proposal_id)
-
-    @api.post("/research/proposals/{proposal_id}/dismiss")
-    def dismiss_search(proposal_id: str) -> dict:
-        return services.desk.dismiss(proposal_id)
-
-    @api.post("/research/proposals/{proposal_id}/approve")
-    def approve_search(proposal_id: str) -> dict:
-        services.desk.claim(proposal_id)
-        return job("research", lambda: services.desk.run(proposal_id))
 
     @api.get("/research/sent")
     def sent_searches() -> list[dict]:
@@ -558,11 +529,8 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
 
     @api.post("/protocols/build")
     def build_protocol(body: ProtocolRequest) -> dict:
-        return services.builder.plan(body.topic, body.focus)
-
-    @api.post("/protocols/build/{build_id}/write")
-    def write_protocol(build_id: str) -> dict:
-        return job("protocol", lambda: services.builder.write(build_id).model_dump())
+        """Writes a draft from her library. Nothing is searched; the draft waits for her to keep it."""
+        return job("protocol", lambda: services.builder.write(body.topic, body.focus).model_dump())
 
     @api.get("/protocols")
     def protocols() -> dict:
@@ -570,23 +538,6 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
             "saved": [summary(p) for p in services.protocols.list()],
             "drafts": [summary(p) for p in services.protocols.drafts()],
         }
-
-    @api.get("/protocols/refresh/due")
-    def refresh_due() -> list[dict]:
-        return [summary(p) for p in services.builder.due()]
-
-    @api.get("/protocols/builds")
-    def open_builds() -> list[dict]:
-        return services.builder.open_builds()
-
-    @api.delete("/protocols/builds/{build_id}")
-    def set_aside_build(build_id: str) -> dict:
-        services.builder.set_aside(build_id)
-        return {"set_aside": True}
-
-    @api.post("/protocols/refresh/{build_id}/finish")
-    def finish_refresh(build_id: str) -> dict:
-        return job("protocol", lambda: services.builder.finish_refresh(build_id))
 
     @api.get("/protocols/{name}")
     def protocol(name: str) -> dict:
@@ -615,15 +566,10 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
         services.protocols.discard(name)
         return {"discarded": True}
 
-    @api.post("/protocols/{name}/refresh")
-    def plan_refresh(name: str) -> dict:
-        return services.builder.plan_refresh(name)
-
     @api.post("/protocols/{name}/disagree")
     def disagree(name: str, body: Disagreement) -> dict:
-        return services.jobs.run(
-            "disagree", lambda: services.builder.disagree(name, body.feedback, body.section), Priority.QUESTION
-        )
+        """Remembers her objection and marks the draft for a rewrite. No model runs and nothing is searched."""
+        return services.builder.disagree(name, body.feedback, body.section)
 
     @api.post("/protocols/{name}/revise")
     def revise(name: str) -> dict:

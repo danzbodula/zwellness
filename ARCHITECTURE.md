@@ -60,26 +60,19 @@ The front ends sit on top of all this: the CLI and Phase 2 UI call a local API o
 | `fp_protocols(name?)` | Reads the saved library | No |
 | `fp_save(name, content)` | Saves a draft for her to review. Only her yes moves it to the library. Not offered in chat or lab readings (D35): a chat's draft is made by her button, inside the patient lock, under a random id | No |
 
-The model can only ask. When it wants outside research, the request becomes a proposal she approves word for word. The model itself has no way to send anything.
+The model can only ask. When it wants outside research, the topic is recorded and shown to her; she looks it up herself with Search. The model itself has no way to send anything, and nothing it writes is sent for it.
 
-### Sources and the knob
+### Search and the site directory
 
-Research reaches four kinds of source:
+Since 11 November 2026 there is one way to the web: Search, on the web-search engine (`core\research\websearch.py`, D28 and D35). The approve-each-query desk, its seven research APIs, the Wikipedia and whole-web connectors and the approval page are removed. `core\research\http.py` only downloads articles for the local site index; it can't send a search.
 
-| Source | How | Needs a key |
-|---|---|---|
-| Seven research APIs | Their public APIs | No |
-| 18 holistic websites | Each site's own public WordPress search API | No |
-| Wikipedia | Its public API | No |
-| Whole-web search | Tavily, Brave or Marginalia, then pages from allowed sites | Yes, entered by her |
+`config\sites.toml` is the site directory. It labels each website as holistic, research, conventional or contested, and marks which sites can be downloaded. Results carry their site's label everywhere they're cited.
 
-`config\sites.toml` is the site directory. It labels each website as holistic, research, conventional or contested, and marks which sites can be searched directly. Results carry their site's label everywhere they're cited.
+Her settings live in `index\source-prefs.json`, and they are a block list:
 
-Her settings live in `index\source-prefs.json`:
-
-- **Holistic lean, 0 to 10:** sets how much each category counts. At 10, conventional sources switch off. At 0, holistic and contested ones do. Research sources stay on at every setting. The default is 7, holistic first.
-- **Block and allow:** any source, website or whole category. Allowing one website overrides a blocked category.
-- **Unknown websites:** off by default, so web search only reads sites in the directory.
+- **Block and allow:** any website or whole category. Allowing one website overrides a blocked category. A listed site is used unless she blocks it. There is no holistic lean: a settings file saved with one still opens, and the lean is ignored.
+- **Unlisted websites:** Search reads them after every listed site, marked "Unrated website", unless she turns "Use unlisted sites" off.
+- **Order:** Search reads holistic sites first, then research, then conventional.
 
 Websites are read only where robots.txt allows automated access. A site that refuses or blocks is reported as unavailable and never worked around. Six holistic sites refused in testing: IFM, naturopathic.org, Townsend Letter, The Mast Cell Disease Society, Chinese Medicine Living, and The Paleo Mom.
 
@@ -91,7 +84,7 @@ A local copy of the holistic sites' articles, searched entirely on this PC.
 
 - **Download:** `momllm crawl` reads each allowed site's public WordPress API, 25 articles at a time. It waits between requests, honors robots.txt and its crawl delay, and sends no search words. Later runs fetch only articles changed since the last one. It runs only when she starts it.
 - **Search:** keyword search with SQLite full-text search, weighting titles above body text. Embedding every article on this CPU would take about a day, while keywords take milliseconds. Each article is split into chunks, so results are passages rather than whole pages.
-- **Use:** every shelf search also searches the index: questions, lab interpretation and protocol writing. Her knob and block list apply, so a blocked site is never returned.
+- **Use:** every shelf search also searches the index: questions, lab interpretation and protocol writing. Her block list applies, so a blocked site is never returned.
 - **Coverage and ranking:** the same rule as her shelves, below and in D24.
 - **Where:** `index\sites.sqlite`. It holds public articles and no patient data.
 - **Model cleanup:** the model server is tied to the backend with a Windows job object, so closing the backend window always frees the graphics card.
@@ -126,11 +119,9 @@ When a protocol is written, refreshed or revised, the writer model is stopped. I
 
 Files live in `protocols\` as JSON, Markdown and self-contained HTML, with drafts in `protocols\.drafts\`. Protocols are generic and hold no patient data, so they live outside the patient lock. The app's article view (`protocols.view`) and the Markdown are rendered fresh from the JSON on every read, and loading a protocol drops PubMed's [bracketed] translated titles and lists a page cited twice under one point once.
 
-### Monthly re-research
+### No re-research
 
-Each protocol stores its searches and the date they last ran. `status` counts what's older than 30 days, and `refresh` re-proposes those same searches for approval. If nothing new comes back, the date is updated and nothing else changes. If new sources appear, an updated draft lists every new and removed claim, and she's asked whether to save it.
-
-Refresh asks first and never runs unattended. The developer chose this, and it matches rule 6.
+Removed 11 November 2026 (D35). A protocol is written from her library and searches nothing, so there is nothing to re-send each month. `protocol` writes a draft from her shelves, `disagree` records her objection as a correction, and `revise` rewrites the disputed section from her shelves with the objection in front of the writer. A protocol written earlier keeps the list of searches it was built from.
 
 ### Labs
 
@@ -227,20 +218,13 @@ Long tasks return a job ID.
 | POST | `/ask` | Answer, citations, coverage flag, safety note |
 | GET | `/books` | Books, saved pages and research on shelves |
 | POST | `/books` | Add a book or saved page to a shelf |
-| POST | `/research/proposals` | Check a query with the gate and hold it for approval |
-| GET | `/research/proposals` | Queries waiting for approval |
 | GET | `/research/sent` | The outbound log: every search and page address sent, newest first |
-| POST | `/research/proposals/{id}/approve` | Run one approved query |
-| POST | `/protocols/build` | Propose the searches for a topic |
-| POST | `/protocols/build/{id}/write` | Draft the protocol from approved research |
+| POST | `/protocols/build` | Draft a protocol from her library. Searches nothing |
 | GET | `/protocols`, `/protocols/{name}` | Read the library and drafts |
 | POST | `/protocols/{name}/keep` | Save a draft to the library, on her yes |
 | DELETE | `/protocols/{name}/draft` | Discard a draft |
-| POST | `/protocols/{name}/disagree` | Remember her objection and propose alternatives |
+| POST | `/protocols/{name}/disagree` | Remember her objection as a correction and mark the draft for a rewrite |
 | POST | `/protocols/{name}/revise` | Rewrite around her objection |
-| GET | `/protocols/refresh/due` | Protocols due for re-research |
-| POST | `/protocols/{name}/refresh` | Propose the same searches again |
-| POST | `/protocols/refresh/{id}/finish` | Compare, and make an updated draft if anything is new |
 | POST | `/labs` | Submit labs for extraction |
 | GET | `/labs/{id}` | Extracted values and flags |
 | PUT | `/labs/{id}/values` | Save reviewed values |
@@ -577,8 +561,9 @@ Peak VRAM includes the 0.4–0.5 GiB Windows held. A typical answer is estimated
 - **Check, never rewrite.** Code may flag a clinical statement, mark it "Check" or refuse to show it. It never adds or removes one. This is how protocols already worked (D19); chat and Search answers now follow it. `add_missing_doses`, the referral and gatekeeping removals, and the safety-note fitting are removed or reduced to marking. Layout clean-up that changes no clinical content (bold, tables, repeated blocks) stays.
 - **Trust beats "never a dead end".** D34's "Get her the answer" is narrowed: an answer says plainly when her sources and a search don't settle something. General knowledge may explain, labelled; it never supplies a dose.
 - **One Search.** The approve-each-query desk (D17, D18) and Search mode (D30) merge into one Search on the engine with Brave, which gave much better results. Rule 6 in CLAUDE.md is rewritten as the single rule: only what she typed for Search leaves, every query is checked for personal details and logged, and nothing searches unasked. D1's "approved word for word" no longer applies; its core, that patient data and the network stay apart in code, does.
+  - **Built 11 November 2026, on the `one-search` branch.** Removed: `core\research\desk.py`, `connectors.py`, the query gate's approve-a-topic check, the `/research/proposals` routes, `momllm fp`, `momllm sources lean`, `momllm refresh`, and the approval page (Library, Searches is now the list of sent searches). The protocol builder no longer proposes searches: it writes from her shelves, and a disagreement is rewritten from them. Sections D1, D17, D18 and the M5 live-test notes describe the desk as it was.
 - **Her sources first.** The downloaded site articles rank below her books and saved pages and are labelled as cached web pages. One index with tiers replaces two indexes whose scores weren't on one scale (the cause of the yarrow ranking in REVIEW.md, finding 4).
-- **A block list, not knobs.** The holistic lean, site reliability levels and the cross-vetted rating (D32) are dropped. The rating and the levels were removed on 10 November 2026. The lean is still in the code: the research desk weighs its sources by it, so it goes when the desk is retired.
+- **A block list, not knobs.** The holistic lean, site reliability levels and the cross-vetted rating (D32) are dropped. The rating and the levels were removed on 10 November 2026, and the lean on 11 November 2026 with the desk.
 - **A protocol is a long answer she edited and kept.** The build, disagree, revise and monthly refresh pipeline (D26's writing stages, the refresh in "Monthly re-research") collapses toward "Show me more" plus save. Claim and dose flags stay.
 - **Deferred:** scanned notes, OCR (D14) and the clients page, until a model reads handwriting well. The code stays, out of her app's navigation.
 - **Out of her app:** the Review-answers page, the library builder and the blog crawler become developer tools (D31). Built 10 November 2026: with the notes and clients screens, they are linked only from Settings, Developer tools, which shows in practice mode.

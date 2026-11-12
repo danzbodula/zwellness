@@ -53,11 +53,9 @@ export type Status = {
   jobs_waiting: number;
   notes: Record<NoteStatus, number>;
   sources: { indexed: number; failed: number; needs_reindex?: boolean };
-  protocols: { saved: number; drafts: number; due_for_research: number };
+  protocols: { saved: number; drafts: number };
   labs: number;
   corrections: number;
-  searches_waiting: number;
-  holistic_lean: number;
   web_search: string;
   web_engine: string;
   name?: string;  // the practitioner's first name, for greetings
@@ -102,12 +100,6 @@ export type ProtocolView = {
 };
 export type ProtocolDetail = ProtocolSummary & { view: ProtocolView; article: string; file: string; versions: number[]; is_draft: boolean };
 
-export type Proposal = {
-  id: string; query: string; sources: string[]; build_id: string | null; status: "waiting" | "approved" | "done" | "dismissed" | "reused";
-  reused_from?: string | null; created_at: string; results: Record<string, { status: string; reason?: string; titles: string[] }> | null;
-};
-export type Plan = { build_id: string; proposals: Proposal[] };
-
 export type LabValue = {
   name: string; value: string; unit: string; reference_range: string; position: string; in_source: boolean; misplaced?: boolean;
   functional_range?: string; functional?: "" | "below optimal" | "optimal" | "above optimal";
@@ -126,11 +118,9 @@ export type ClientDetail = { name: string; notes: Note[]; labs: LabListItem[] };
 export type Correction = { id: string; topic: string; wrong: string; correct: string; protocol: string | null; created_at: string };
 
 export type Category = "holistic" | "research" | "conventional" | "contested" | "mixed" | "unknown";
-export type SourceRow = { name: string; label: string; category: Category; weight: number };
-export type SiteRow = SourceRow & { searchable: boolean };
+export type SiteRow = { name: string; label: string; category: Category; searchable: boolean; used: boolean };
 export type Sources = {
-  prefs: { lean: number; blocked: string[]; allowed: string[]; unknown_sites: boolean };
-  sources: SourceRow[];
+  prefs: { blocked: string[]; allowed: string[]; unknown_sites: boolean };
   sites: SiteRow[];
 };
 export type Crawl = {

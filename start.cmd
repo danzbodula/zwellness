@@ -7,4 +7,4 @@ if not exist .venv\Scripts\momllm.exe (
     exit /b 1
 )
 start "Z Wellness backend - leave open" cmd /k "cd /d C:\MomLLM && set MOMLLM_ENV=dev&& .venv\Scripts\momllm.exe serve"
-start "Z Wellness" cmd /k "cd /d C:\MomLLM && set MOMLLM_ENV=dev&& set PATH=C:\MomLLM\.venv\Scripts;%PATH%&& echo Z Wellness is starting (fake data). Give it 5 seconds, then try: && echo   momllm status && echo   momllm sources && echo   momllm fp "berberine insulin resistance" && echo   momllm protocol "insulin resistance" && echo See TRY-IT.md for the full tour."
+start "Z Wellness" cmd /k "cd /d C:\MomLLM && set MOMLLM_ENV=dev&& set PATH=C:\MomLLM\.venv\Scripts;%PATH%&& echo Z Wellness is starting (fake data). Give it 5 seconds, then try: && echo   momllm status && echo   momllm sources && echo   momllm protocol "insulin resistance" && echo See TRY-IT.md for the full tour."

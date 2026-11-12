@@ -21,10 +21,10 @@ def search(settings, models, sites, urls):
 
 def test_a_blocked_sites_subdomain_is_blocked_with_it(settings, models):
     sites = SiteDirectory(settings)
-    assert sites.site_weight("articles.chriskresser.com") > 0
+    assert sites.is_used("articles.chriskresser.com")
     sites.block("chriskresser.com")
-    assert sites.site_weight("articles.chriskresser.com") == 0
-    assert sites.site_weight("www.chriskresser.com") == 0
+    assert not sites.is_used("articles.chriskresser.com")
+    assert not sites.is_used("www.chriskresser.com")
     assert search(settings, models, sites, [SUB]) == []
 
 
@@ -32,7 +32,7 @@ def test_an_allowed_site_in_a_blocked_category_keeps_its_subdomains(settings):
     sites = SiteDirectory(settings)
     sites.block("holistic")
     sites.allow("chriskresser.com")
-    assert sites.site_weight("articles.chriskresser.com") > 0
+    assert sites.is_used("articles.chriskresser.com")
 
 
 def test_unlisted_sites_can_be_blocked_and_allowed_again(settings, models):

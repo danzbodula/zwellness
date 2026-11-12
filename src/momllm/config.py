@@ -94,8 +94,6 @@ class FunctionalRange(BaseModel):
 
 
 class ResearchSettings(BaseModel):
-    max_query_words: int
-    results_per_source: int
     timeout_seconds: int
     user_agent: str
 
@@ -125,7 +123,6 @@ class ProtocolSection(BaseModel):
 
 class ProtocolSettings(BaseModel):
     refresh_days: int
-    searches: list[str]
     sections: list[ProtocolSection]
 
     def table_sections(self) -> set[str]:
@@ -167,14 +164,6 @@ class WebSearchSettings(BaseModel):
     chat_answer_tokens: int = 1400
     chat_expand_chars: int = 16000
     chat_expand_tokens: int = 1800
-
-
-class Source(BaseModel):
-    label: str
-    host: str
-    shelf: str
-    evidence: str
-    category: str = "research"
 
 
 class Settings(BaseModel):
@@ -247,20 +236,12 @@ class Settings(BaseModel):
         return self.data_root / "index" / "sites.sqlite"
 
     @property
-    def research_path(self) -> Path:
-        return self.data_root / "index" / "research.sqlite"
-
-    @property
     def research_log(self) -> Path:
         return self.logs_dir / "research.log"
 
     @property
     def secrets_dir(self) -> Path:
         return self.data_root / self.environment.secrets_dir
-
-    def sources(self) -> dict[str, Source]:
-        data = _read_toml(self.config_dir / "sources.toml")
-        return {name: Source(**entry) for name, entry in data["sources"].items()}
 
     def evidence_labels(self) -> dict[str, str]:
         return dict(_read_toml(self.config_dir / "sources.toml")["labels"])

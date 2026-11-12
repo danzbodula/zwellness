@@ -1,1 +1,0 @@
-A practitioner disagreed with part of a protocol. Suggest up to 3 short web search topics that would find alternative approaches. Each must be a generic topic of 2 to 6 words. Never include a person, a number, a date or a lab value.

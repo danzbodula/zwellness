@@ -379,20 +379,6 @@ class Library:
             ).fetchall()
         return [r["title"] for r in rows]
 
-    def add_finding(self, finding, source) -> int:
-        """Shelves one research result. Results seen before are skipped."""
-        digest = hashlib.sha256(finding.text.encode("utf-8")).hexdigest()
-        with closing(self._connect()) as db:
-            if db.execute("select 1 from books where sha256 = ?", (digest,)).fetchone():
-                return 0
-        page = Page(index=1, label="", section=finding.title, text=finding.text)
-        title = f"{finding.title} ({finding.site})" if finding.site else finding.title
-        return self._index(
-            finding.url, title, "research", digest, [page],
-            shelf=source.shelf, source=finding.site or source.label,
-            evidence=finding.evidence or source.evidence, url=finding.url,
-        )  # fmt: skip
-
     def web_page(self, url: str, text: str) -> dict | None:
         """The saved copy of this address, if its text hasn't changed since."""
         digest = hashlib.sha256(f"{url}\n{text}".encode("utf-8")).hexdigest()

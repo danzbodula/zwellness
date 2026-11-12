@@ -433,15 +433,19 @@ Findings are numbered as in REVIEW.md. One at a time: failing test first, then t
 
 **Then: the smaller product**
 
-- [ ] Merge the research desk and Search mode into one Search. Retire the seven research APIs and the approval page.
+- [x] Merge the research desk and Search mode into one Search. Retire the seven research APIs and the approval page. Done 11 November 2026 on the `one-search` branch, waiting for the developer's review before it joins the main branch: the desk, the connectors, `momllm fp`, the `/research/proposals` routes and the approval page are removed. Library, Searches is now the list of what was sent.
+  - [ ] Still open: the evaluation and the Search test have not been run on this branch; the app's changed screens (New protocol, Disagree, Sites, Sent searches) were built and type-checked but not tried in a browser.
+  - [ ] Still open: the `fp_protocol` tool still lets the model name a research topic, shown to her as text; the prompts that mention it wait for the new PC's rewrite.
 - [ ] One index with tiers: her books, her saved pages, then cached web pages.
   - [x] The tiers and the label, on the two indexes as they are (10 November 2026): a book or saved page about the subject ranks before every site article, and site articles are labelled "Cached web page". The evaluation has not been re-run since this retrieval change.
   - [ ] Still open: merging the two indexes into one.
-- [ ] A block list in place of the holistic lean, reliability levels and cross-vetted rating.
+- [x] A block list in place of the holistic lean, reliability levels and cross-vetted rating. Done 11 November 2026 on the `one-search` branch.
   - [x] The cross-vetted rating and the reliability levels are removed (10 November 2026).
-  - [ ] Still open: the holistic lean. The research desk weighs its sources by it, so it goes with the desk.
+  - [x] The holistic lean is removed with the desk (11 November 2026). A site is used unless she blocks it or its category; cached site articles are no longer weighed by category, so their order can shift slightly.
 - [x] Take Notes and Clients out of her app's navigation. Move Review answers, the library builder and the blog crawler to developer tools. Done 10 November 2026: the sidebar has Ask, Labs, Protocols and Library; the four screens are listed under Settings, Developer tools, in practice mode only, and stay reachable by address. Rebuilt into `ui\dist` the same day.
 - [ ] Protocols as kept answers: collapse build, disagree, revise and refresh.
+  - [x] A first step, with the desk's removal (11 November 2026, `one-search` branch): building a protocol searches nothing and writes from her library in one step; a disagreement is remembered and rewritten from her library; the monthly refresh and its "due" notices are removed.
+  - [ ] Still open: the builder's section-by-section writing against "Show me more" plus save; whether New protocol stays at all.
 - [ ] Bring the web-search engine into the repo, in Python.
 - [ ] Click a citation to see the page it came from.
 

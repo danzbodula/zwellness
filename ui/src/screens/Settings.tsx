@@ -97,7 +97,7 @@ export function Settings({ status }: { status: Status }) {
       <Group title="What it knows" foot="These also live in Library.">
         {[
           { to: "/memory", icon: Brain, label: "Your corrections", sub: "What you've taught it. They outrank every source." },
-          { to: "/sources", icon: Leaf, label: "Where research comes from", sub: "The holistic lean, and sources you've blocked" },
+          { to: "/sources", icon: Leaf, label: "Sites", sub: "The site directory, and the sites you've blocked" },
           { to: "/books", icon: LibraryIcon, label: "Books and saved pages", sub: "Your shelves" },
         ].map((l) => (
           <Link key={l.to} to={l.to} className="list-row link-row">

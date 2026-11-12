@@ -35,7 +35,6 @@ class FakeModels:
         self.web_findings: list[dict] = []  # one structured answer per writing call
         self.fail_reader: str | None = None
         self.category: str | None = None
-        self.alternatives = ["low histamine diet", "quercetin mast cell"]
         self.lab_reply = json.dumps(
             [
                 {"name": "Ferritin", "value": "18", "unit": "ng/mL", "reference_range": "30-300"},
@@ -58,8 +57,6 @@ class FakeModels:
             })
         if schema and schema.get("minItems") is None and schema.get("items", {}).get("type") == "string":
             return json.dumps(self.web_queries.pop(0) if self.web_queries else ["made-up web query"])
-        if schema:
-            return json.dumps(self.alternatives)
         return self.reply
 
     def chat_turn(self, messages, tools) -> dict:

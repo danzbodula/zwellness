@@ -4,7 +4,7 @@ A local AI assistant for a holistic nurse. The model runs on this PC. Patient da
 
 The app is called Z Wellness. The code, the `momllm` command and the `C:\MomLLM` folders keep the working name, because her account's folder locks and every script point at them.
 
-It transcribes scanned notes, answers questions from her sources, researches topics she approves, writes protocol articles into a growing library, interprets labs, and remembers her corrections.
+It answers questions from her sources, searches the web when she asks, writes protocol articles into a growing library, interprets labs, and remembers her corrections. Scanned notes are deferred to a later phase.
 
 Rules and purpose are in [CLAUDE.md](CLAUDE.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md). The plan is in [ROADMAP.md](ROADMAP.md).
 
@@ -36,22 +36,18 @@ uv run momllm serve
 
 | Command | What it does |
 |---|---|
-| `momllm fp "MCAS mast cell"` | Quick search. Shows the exact words and sends them only if you say yes |
-| `momllm sources` | Lists every source and website, its category, and whether it's on |
-| `momllm sources lean 7` | Turns the holistic knob: 0 conventional only, 5 balanced, 10 holistic only |
-| `momllm sources block <name>` | Blocks a source, website or category, such as `contested` |
+| `momllm sources` | Lists every website in the directory, its category, and whether it's used |
+| `momllm sources block <name>` | Blocks a website or a whole category, such as `contested` |
 | `momllm sources allow <name>` | Allows it again |
-| `momllm sources unknown true` | Lets web search read websites that aren't in the directory |
+| `momllm sources unknown true` | Lets Search read websites that aren't in the directory |
 | `momllm crawl` | Downloads the holistic sites' articles for local search. Sends no search words. Later runs fetch only changes |
 | `momllm crawl --site chriskresser.com --max-posts 200` | The same, for chosen sites, with a limit |
-| `momllm protocol "insulin resistance"` | Proposes searches for your approval, writes an article, and asks before saving |
+| `momllm protocol "insulin resistance"` | Writes an article from her library, with no search, and asks before saving |
 | `momllm protocol "MCAS" --focus "adult"` | The same, with a focus |
-| `momllm disagree <name> "why it's wrong"` | Remembers the objection, proposes alternative searches, and rewrites the draft |
+| `momllm disagree <name> "why it's wrong"` | Remembers the objection as a correction and rewrites the draft from her library |
 | `momllm disagree <name> "why" --section "Herbs and supplements"` | The same, for one section |
 | `momllm protocols` | Lists the library and drafts |
 | `momllm protocols <name>` | Reads one protocol, and offers to save it if it's a draft |
-| `momllm refresh` | Re-researches saved protocols older than a month, and offers any update |
-| `momllm refresh <name>` | Re-researches one protocol now |
 | `momllm discard <name>` | Throws away a draft. The saved version stays |
 | `momllm protocol-ask <name> "why berberine?"` | Asks about one protocol, answered from its own points and sources |
 
@@ -183,12 +179,13 @@ On her Mac: install Tailscale, sign in to the same tailnet, run step 3 on the PC
 
 The PC only allows key logins from the `mom` account, and only a tunnel to the backend. The firewall rule covers the home network and never the internet.
 
-## Adding a research source
+## Adding a site
 
-1. Get approval to add the host.
-2. Add an entry to `config\sources.toml`.
-3. If the API is new, add a function to `src\momllm\core\research\connectors.py`.
-4. Run `uv run pytest`. The guard tests check that every source has a connector and every host is listed.
+1. Get the developer's approval to add the site.
+2. Add it to `config\sites.toml` with its category. Categories come from the directory, never from what a site says about itself.
+3. Run `uv run pytest`. The guard tests check that every site has a known category.
+
+There are no research APIs to add: the approve-each-query desk and its connectors were removed on 11 November 2026 (D35). Search is the only thing that sends words to the web.
 
 ## Tuning search
 

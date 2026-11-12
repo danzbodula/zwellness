@@ -41,13 +41,13 @@ def test_weak_match_is_not_coverage(index):
 
 def test_blocked_site_is_never_returned(index, services):
     add(index)
-    services.desk.sites.block("chriskresser.com")
+    services.sites.block("chriskresser.com")
     assert index.search("berberine insulin") == ([], False)
 
 
-def test_knob_switching_holistic_off_hides_holistic_sites(index, services):
+def test_blocking_the_holistic_category_hides_holistic_sites(index, services):
     add(index)
-    services.desk.sites.set_lean(0)
+    services.sites.block("holistic")
     assert index.search("berberine insulin")[0] == []
 
 
@@ -125,7 +125,7 @@ def crawler_for(services, client):
 
 
 def test_crawl_reads_every_page_and_indexes_it(services):
-    client = CrawlClient(services.desk.sites)
+    client = CrawlClient(services.sites)
     crawler = crawler_for(services, client)
     crawler.crawl_site("chriskresser.com")
     assert crawler.progress["chriskresser.com"] == {"saved": 6, "status": "done"}
@@ -134,7 +134,7 @@ def test_crawl_reads_every_page_and_indexes_it(services):
 
 
 def test_second_crawl_only_asks_for_changes(services):
-    client = CrawlClient(services.desk.sites)
+    client = CrawlClient(services.sites)
     crawler = crawler_for(services, client)
     crawler.crawl_site("chriskresser.com")
     client.calls.clear()
@@ -143,13 +143,13 @@ def test_second_crawl_only_asks_for_changes(services):
 
 
 def test_crawl_respects_the_post_limit(services):
-    crawler = crawler_for(services, CrawlClient(services.desk.sites, pages=10))
+    crawler = crawler_for(services, CrawlClient(services.sites, pages=10))
     crawler.crawl_site("chriskresser.com", max_posts=4)
     assert crawler.progress["chriskresser.com"]["saved"] <= 6
 
 
 def test_refusing_site_is_recorded_not_retried(services):
-    client = CrawlClient(services.desk.sites)
+    client = CrawlClient(services.sites)
     client.refuse = True
     crawler = crawler_for(services, client)
     crawler.crawl_site("chriskresser.com")
@@ -158,20 +158,20 @@ def test_refusing_site_is_recorded_not_retried(services):
 
 
 def test_crawl_never_sends_search_words(services):
-    client = CrawlClient(services.desk.sites)
+    client = CrawlClient(services.sites)
     crawler_for(services, client).crawl_site("chriskresser.com")
     assert all("search" not in params for params in client.calls)
 
 
 def test_blocked_site_cannot_be_crawled(services):
-    services.desk.sites.block("chriskresser.com")
-    crawler = crawler_for(services, CrawlClient(services.desk.sites))
+    services.sites.block("chriskresser.com")
+    crawler = crawler_for(services, CrawlClient(services.sites))
     with pytest.raises(NotAllowed):
         crawler.start(["chriskresser.com"])
 
 
 def test_background_crawl_runs_once_at_a_time(services):
-    crawler = crawler_for(services, CrawlClient(services.desk.sites))
+    crawler = crawler_for(services, CrawlClient(services.sites))
     crawler.start(["chriskresser.com", "drjockers.com"])
     crawler.wait()
     assert not crawler.running

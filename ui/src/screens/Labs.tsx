@@ -263,7 +263,7 @@ export function LabDetail() {
               </section>
             )}
             {r.research_suggestions.length > 0 && (
-              <p className="footnote muted">Worth researching: {r.research_suggestions.join(" · ")}. You can prepare these searches from Ask, or in Library under Searches.</p>
+              <p className="footnote muted">Worth looking into: {r.research_suggestions.join(" · ")}. To look one up, ask about it with Search turned on.</p>
             )}
             <div className="turn-actions">
               <button className="btn btn-plain" onClick={() => setCorrecting(true)}><ThumbsDown size={16} aria-hidden /> Something's wrong</button>

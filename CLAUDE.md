@@ -29,9 +29,9 @@ A review found that text filters added to patch single answers were deleting rea
 
 - **Code checks; it never rewrites.** Code may flag a clinical statement, mark it "Check" or refuse to show it. It never adds or removes one. The model writes, code marks, she decides. This holds for chat and Search answers as it does for protocols.
 - **Trust beats "never a dead end".** No gap is filled from the model's memory or the starter reference.
-- **One Search.** The approve-each-query research desk and Search mode merge into one Search, on the web-search engine with Brave. Rule 6 below is the single rule.
+- **One Search.** Done on 11 November 2026: the approve-each-query research desk, its seven research APIs and the approval page are removed. Search, on the web-search engine with Brave, is the only thing that sends words to the web. Rule 6 below is the single rule.
 - **Her sources first.** The downloaded site articles rank below her books and saved pages, and are labelled as cached web pages.
-- **A block list, not knobs.** The holistic lean, reliability levels and cross-vetted rating go.
+- **A block list, not knobs.** The holistic lean, reliability levels and cross-vetted rating are gone. A site is used unless she blocks it or its category.
 - **Developer tools stay out of her app:** the Review-answers page, the library builder and the blog crawler.
 - **The starter reference and herb cautions** appear only on the dose card until she has reviewed them. They aren't blended into answers.
 - **A better PC and model are coming.** Until then, don't tune prompts, question hints or answer-style rules, and add no filter or hint to patch one bad answer.
@@ -47,9 +47,9 @@ No patient data ever leaves this machine. These rules are non-negotiable. The de
 3. **Keep her books and saved pages out of the conversation.** Process them only with local tools. Report file names and counts only. This includes answers that quote them. *Her library stays on this machine.*
 4. **Develop on fake data only.** Use `dev-data\` and `eval\`. *A bug can't leak what was never there.*
 5. **The model never touches the network.** It runs offline and acts only through tools. *A model can't leak what it can't send.*
-6. **Only Search reaches the web, and only with what she typed for it.** Search runs when she turns it on for a question, or saves a web address. It is given that question or address and nothing else: never the chat's earlier turns, notes, labs, books or corrections. The model plans its own queries, and the engine (`qwen-websearch.ps1`) may use a search provider, a headless browser and a reader service. Every query is checked for personal details before it leaves (names, numbers, dates, lab values) and dropped if it holds one; a query with a word that could be a name is shown to her and sent only on her tap; and every query sent is logged and shown to her. It reads no site she has blocked, and none that refuses automated access. *"I don't care if it accesses the web as long as the sensitive part and the web search part stay separate."* (The developer's decisions, 8 and 9 November 2026: D28, D30, D35. The older approve-each-query desk is being retired; while it remains, it keeps asking before it sends.)
+6. **Only Search reaches the web, and only with what she typed for it.** Search runs when she turns it on for a question, or saves a web address. It is given that question or address and nothing else: never the chat's earlier turns, notes, labs, books or corrections. The model plans its own queries, and the engine (`qwen-websearch.ps1`) may use a search provider, a headless browser and a reader service. Every query is checked for personal details before it leaves (names, numbers, dates, lab values) and dropped if it holds one; a query with a word that could be a name is shown to her and sent only on her tap; and every query sent is logged and shown to her. It reads no site she has blocked, and none that refuses automated access. *"I don't care if it accesses the web as long as the sensitive part and the web search part stay separate."* (The developer's decisions, 8 and 9 November 2026: D28, D30, D35. The older approve-each-query desk was removed on 11 November 2026.)
 7. **The local site index downloads only when she starts it.** It fetches articles from allowed holistic sites, sends no search words, respects robots.txt, and waits between requests. Searching it never leaves the machine. *A download that carries no topic reveals nothing about her work.*
-8. **Keep patient data and the network apart in code.** Anything holding notes or labs gets no research client. It can only propose a topic for her to approve. *A filter can fail. A missing connection can't.*
+8. **Keep patient data and the network apart in code.** Anything holding notes or labs gets no research client. It can only name a topic for her to look up herself. *A filter can fail. A missing connection can't.*
 9. **Bind every service to 127.0.0.1,** never 0.0.0.0. Her Mac and the developer's Windows laptop reach the app only through an SSH tunnel with key login, into her account, and each key opens that tunnel and nothing else. SSH is open to the home network and, through the Tailscale adapter only, to the tailnet (the developer's decision, 10 November 2026: D23). Never Tailscale Serve or Funnel. *Anything wider exposes patient data to the network.*
 10. **Keep real data in `C:\MomLLM-Data` only.** Never in the repo, OneDrive or any synced folder. *Sync is an upload.*
 11. **Keep patient content out of logs, errors and file names.** Use opaque IDs. *Logs get pasted into debugging sessions.*
@@ -110,7 +110,7 @@ Four parts, as in the reference picture:
 
 1. **The model:** local and isolated. No internet, no direct file or record access.
 2. **The tools:** `fp_search`, `fp_protocol`, `fp_protocols`, `fp_save`. An agent loop runs them until the work is done.
-3. **The research:** public research APIs, holistic site search, Wikipedia and an optional web search engine, behind the outbound gate. A site directory labels sources as holistic, research, conventional or contested. Her knob and block list decide which are used.
+3. **The research:** one Search, on the web-search engine, plus a local copy of holistic sites' articles that she downloads. A site directory labels sites as holistic, research, conventional or contested. Her block list decides which are used.
 4. **The knowledge base:** shelves (Supplements, Conditions, Protocols, Safety and Interactions, Labs and Biomarkers, Books) and the protocol library.
 
 - Core logic lives in a reusable backend, separate from any interface.
@@ -153,7 +153,7 @@ Labs, corrections and secrets live inside `patient-notes\`, so they inherit its 
 | Hardware and models | OPEN. A new PC with 16–24 GB of VRAM and a larger model are planned. Prompt and model tuning wait for it |
 | OCR and scanned notes | DEFERRED to a later phase, 9 November 2026, until a model reads handwriting well (D35) |
 | Embedding model | PROVISIONAL. Qwen3-Embedding-0.6B on CPU, compare at M7 |
-| Research sources | BEING RETIRED (D35). The approve-each-query desk and its seven research APIs give way to the one Search |
+| Research sources | RETIRED, 11 November 2026 (D35). The approve-each-query desk and its seven research APIs are removed; Search is the one way out |
 | Web search engine | DECIDED, 8 November 2026. Brave first, Tavily as fallback, with the developer's keys, after a 12-query comparison; free search failed it (D34) |
 | Web research engine | DECIDED by the developer, 8 November 2026. `qwen-websearch.ps1`, run per call by `core\research\websearch.py`, using the writer model on our llama-server (D28) |
 | Functional lab ranges | PROVISIONAL. Starter values in `config\functional_ranges.toml`, waiting on her review (D27) |
@@ -183,16 +183,13 @@ uv run momllm scan                      # process the inbox
 uv run momllm review <note-id>          # open scan and transcription side by side
 uv run momllm summarize <note-id>       # categorize and summarize a reviewed note
 uv run momllm ask "<question>"          # answer with citations
-uv run momllm fp "<topic>"              # quick search, approved word for word
-uv run momllm sources                   # see sources, the holistic lean, and blocks
-uv run momllm sources lean <0-10>       # turn the holistic knob
-uv run momllm sources block <name>      # block a source, site or category
+uv run momllm sources                   # see the site directory and her blocks
+uv run momllm sources block <name>      # block a site or category
 uv run momllm crawl                     # download holistic sites for local search
-uv run momllm protocol "<topic>"        # research a topic, write an article, ask before saving
-uv run momllm disagree <name> "<why>"   # dispute a draft, research alternatives, rewrite
+uv run momllm protocol "<topic>"        # write a protocol draft from her library, ask before saving
+uv run momllm disagree <name> "<why>"   # dispute a draft: remembered as a correction, then rewritten from her library
 uv run momllm protocols [<name>]        # read the library and drafts
 uv run momllm protocol-ask <name> "<q>" # ask about one protocol, answered from its points and sources
-uv run momllm refresh                   # re-research protocols older than a month
 uv run momllm labs <file>               # extract lab values for review
 uv run momllm labs-ok <lab-id>          # confirm the extracted values
 uv run momllm interpret <lab-id>        # interpret reviewed labs
