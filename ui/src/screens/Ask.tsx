@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, BookOpen, BookmarkPlus, Copy, FileText, Globe, PanelLeft, Plus, Printer, ShieldAlert, Square, ThumbsDown } from "lucide-react";
+import { ArrowRight, ArrowUp, BookOpen, ChevronRight, CornerDownRight, BookmarkPlus, Copy, FileText, Globe, PanelLeft, Plus, Printer, ShieldAlert, Square, ThumbsDown } from "lucide-react";
 import { api, message, post, put, type Answer, type Chat, type ChatTurn, type ChatWaiting, type Citation, type Correction, type Proposal, type ProtocolSummary, type Status } from "../api";
 import { Banner, CitedPlace, ErrorText, EvidenceTag, Field, Passage, Segmented, Sheet, Toast, Working } from "../ui/kit";
 import { Markdown } from "../ui/Markdown";
@@ -79,20 +79,18 @@ function Composer({ onSend, busy, autoFocus, placeholder = "Ask in any tradition
     setText("");
   };
   return (
-    <form className="composer" onSubmit={send}>
-      <div className="composer-field">
-        <textarea ref={box} className="composer-input" rows={1} placeholder={placeholder} aria-label="Your question" value={text}
-          autoFocus={autoFocus} onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
-        <button className="composer-send" disabled={!text.trim() || busy} aria-label="Ask" title="Ask"><ArrowUp size={20} /></button>
-      </div>
-      <div className="composer-mode">
+    <form className={mode === "web" ? "composer composer-web" : "composer"} onSubmit={send}>
+      <textarea ref={box} className="composer-input" rows={1} placeholder={placeholder} aria-label="Your question" value={text}
+        autoFocus={autoFocus} onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+      <div className="composer-bar">
         <Segmented label="Where the answer comes from" options={MODES} value={mode} onChange={onMode} />
         <span className={mode === "web" ? "composer-hint web" : "composer-hint"}>
           {mode === "web"
-            ? <><Globe size={14} aria-hidden />Your sources first, then the web. Leave out names and lab values</>
-            : <><BookOpen size={14} aria-hidden />Your books and saved pages</>}
+            ? <><Globe size={14} aria-hidden /><span>Your sources first, then the web. Leave out names and lab values</span></>
+            : <><BookOpen size={14} aria-hidden /><span>Your books and saved pages</span></>}
         </span>
+        <button className="composer-send" disabled={!text.trim() || busy} aria-label="Ask" title="Ask"><ArrowUp size={20} /></button>
       </div>
     </form>
   );
@@ -172,7 +170,7 @@ export function Home({ status }: { status: Status }) {
       </div>
       <div className="chat-col">
         <div className="hello">
-          <img src="./leaf.svg" alt="" width={36} height={36} />
+          <img className="hello-leaf" src="./leaf.svg" alt="" width={44} height={44} />
           <h1 className="hello-title">{greeting(status.name, new Date(), true)}</h1>
           {lines.length > 0
             ? <ul className="hello-updates" aria-label="What's new">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
@@ -183,8 +181,8 @@ export function Home({ status }: { status: Status }) {
           <ErrorText error={error} />
         </div>
         <div className="suggestions" aria-label="Suggestions">
-          {actions.slice(0, 3).map((a) => <Link key={a.label} className="chip chip-action" to={a.to}>{a.label}</Link>)}
-          {QUESTIONS.slice(0, actions.length ? 2 : 4).map((q) => <button key={q} className="chip" onClick={() => ask(q)}>{q}</button>)}
+          {actions.slice(0, 3).map((a) => <Link key={a.label} className="chip chip-action" to={a.to}><ArrowRight size={16} aria-hidden />{a.label}</Link>)}
+          {QUESTIONS.slice(0, actions.length ? 2 : 4).map((q) => <button key={q} className="chip" onClick={() => ask(q)}><CornerDownRight size={16} aria-hidden />{q}</button>)}
         </div>
       </div>
       {recents && <RecentsSheet onClose={() => setRecents(false)} />}
@@ -378,10 +376,14 @@ function TurnView({ turn, chatId, onSearchWeb, onSendSearches }: {
         )}
         {answer.mode === "web" && !answer.web_expanded && (answer.web?.expandable || answer.citations.length > 0) && (
           <div className="show-more-wrap">
-            <button className="btn btn-filled show-more" onClick={expand} disabled={expanding}>
-              <BookOpen size={20} aria-hidden />{expanding ? "Writing more…" : "Show me more"}
+            <button className="show-more" onClick={expand} disabled={expanding}>
+              <span className="row-icon"><BookOpen size={18} aria-hidden /></span>
+              <span className="show-more-text">
+                <span className="show-more-title">{expanding ? "Writing more…" : "Show me more"}</span>
+                <span className="show-more-note">A longer, sectioned protocol from the same sources. About 600–900 words; it can take a minute.</span>
+              </span>
+              <ChevronRight size={18} className="chev" aria-hidden />
             </button>
-            <p className="show-more-note">A longer, sectioned protocol from the same sources. About 600–900 words; it can take a minute.</p>
           </div>
         )}
         {expanding && <Working label="Writing more from your sources" since={expandSince} />}
@@ -417,7 +419,7 @@ function TurnView({ turn, chatId, onSearchWeb, onSendSearches }: {
             <ol>
               {sameSourceOnce(answer.citations).map(({ numbers, c, excerpts }) => (
                 <li key={numbers.join("-")} tabIndex={-1} data-cite={numbers.map((n) => `${turn.id}-${n}`).join(" ")}>
-                  <span className="source-num">{numbers.join(", ")}</span>
+                  <span className="source-num">{numbers.map((n) => <span key={n} className="source-n">{n}</span>)}</span>
                   <span>
                     {c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.title}</a> : c.title}
                     <CitedPlace page={c.page} section={c.section} title={c.title} />
@@ -459,11 +461,11 @@ function TurnView({ turn, chatId, onSearchWeb, onSendSearches }: {
           )}
           {!answer.web_save && !answer.crawl_id && !answer.web_error && (
             <>
-              <button className="btn btn-plain" onClick={copy}><Copy size={16} aria-hidden /> Copy</button>
-              <button className="btn btn-plain" onClick={() => printer.print(fullText)}><Printer size={16} aria-hidden /> Print</button>
-              <button className="btn btn-plain" onClick={() => setHandout(true)}><FileText size={16} aria-hidden /> Client handout</button>
-              <button className="btn btn-plain" onClick={saveDraft} disabled={!!draft}><BookmarkPlus size={16} aria-hidden /> Save as draft protocol</button>
-              <button className="btn btn-plain" onClick={() => setCorrecting(true)}><ThumbsDown size={16} aria-hidden /> Something's wrong</button>
+              <button className="btn btn-quiet" onClick={copy}><Copy size={16} aria-hidden /> Copy</button>
+              <button className="btn btn-quiet" onClick={() => printer.print(fullText)}><Printer size={16} aria-hidden /> Print</button>
+              <button className="btn btn-quiet" onClick={() => setHandout(true)}><FileText size={16} aria-hidden /> Client handout</button>
+              <button className="btn btn-quiet" onClick={saveDraft} disabled={!!draft}><BookmarkPlus size={16} aria-hidden /> Save as draft protocol</button>
+              <button className="btn btn-quiet" onClick={() => setCorrecting(true)}><ThumbsDown size={16} aria-hidden /> Something's wrong</button>
             </>
           )}
         </div>

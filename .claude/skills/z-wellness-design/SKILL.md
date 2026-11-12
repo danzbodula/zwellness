@@ -120,6 +120,7 @@ There's one filled button per region, there are no gradients, and labels are pla
 - **What moves:** follow `ios-design` §6, with motion only to explain a change.
 - **Curve:** `cubic-bezier(0.16, 1, 0.3, 1)` (Claude's expo-out). Small changes take 150–200 ms, and sheets and expansions take 250–350 ms.
 - **Banned:** bounce, elastic, pulsing, blinking, infinite loops, and scaling beyond 0.95–1.05.
+- **The one loop: the musing leaf.** While Z Wellness works, the leaf mark grows and draws back (`ui/src/ui/Musing.tsx`), as Z Studio's Z does, and a light runs through the word beside it. The developer asked for it on 11 November 2026. It is the only looping animation: it always sits beside a plain line saying what is happening, and reduced motion holds a still leaf. A chat still thinking shows a breathing dot in Recents. Nothing else loops.
 - **Reduced motion:** replace movement with a fade.
 
 ## 8. Anti-slop checklist (the hybrid)
