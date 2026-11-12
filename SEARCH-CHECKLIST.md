@@ -8,13 +8,14 @@ Measured on a fixed set of practitioner questions, on practice data only.
 
 **Search mode**
 
-> **The measures changed on 10 November 2026, and Search has not been re-run since.** The ticks below were earned on the old marks, which REVIEW.md found too easy: "usable" counted a general-knowledge fallback, "off topic" reused the ranking filter's own rule, and no dose was traced to a page. The test now reports **answered** (something came back), **from pages** (the answer stands on pages it cites, with no banner and no general-knowledge part), **doses traced** (the app's own check marked none) and **off topic** (a cited page holds none of the `about` words a person wrote for the question). Treat each tick as unconfirmed until the next run.
-- [ ] Re-run Search on the new marks, twice, and re-check every line below.
-- [x] No dead ends: every question gets a usable answer, never a verdict of "none". (12 of 12, and 10 of 10 in the second run)
-- [x] Concrete: at least 10 of 12 give a dose or specific named treatments. (10 of 12)
-- [x] Stable: run twice, at most 2 of 12 change from usable to not usable. (none changed; the second run stopped at 10 of 12, and the last 2 can't break the limit)
-- [x] On topic: no cited page is off the question's subject. (titles read by hand; one odd-looking UTI article does state the nattokinase caution it's cited for)
-- [x] Time: the slowest answer is under 3 minutes. (144 s in the full run, 147 s in the partial one)
+> **The measures changed on 10 November 2026.** The test now reports **answered** (something came back), **from pages** (the answer stands on pages it cites, with no banner and no general-knowledge part), **doses traced** (the app's own check marked none) and **off topic** (a cited page holds none of the `about` words a person wrote for the question). Search was re-run on them twice on 11 November 2026 (`new-marks-1`, `new-marks-2`); the lines below carry those numbers.
+- [x] Re-run Search on the new marks, twice, and re-check every line below. (11 November 2026)
+- [x] No dead ends: every question gets an answer that stands on pages it cites. (12 of 12 answered in both runs; from pages 11 of 12, then 12 of 12. `black-seed-allergies` was "not settled" in the first run.)
+- [x] Concrete: at least 10 of 12 give a dose or specific named treatments. (12 of 12 in both runs, each with a dose)
+- [x] Stable: run twice, at most 2 of 12 change from answered-from-pages to not. (1 changed)
+- [x] On topic: no cited page is off the question's subject. (0 off-topic citations in both runs, by the `about` words)
+- [x] Time: the slowest answer is under 3 minutes. (156 s and 141 s; mean 90 s and 94 s)
+- [ ] Doses traced: every dose in a Search answer is in a page it cites. (**Not met: 8 of 12, then 7 of 12.** The app marks the others "Check", which is the check doing its job. `black-seed-allergies`, `ssri-withdrawal` and `mold-binders` had a dose to check in both runs; `vitamin-d-dose`, `mcas` and `perimenopause-insomnia` in one. Whether each is an invented dose, an uncited line or a wording the check misses has not been looked at; the answers haven't been read.)
 
 **Retrieval (Sources only)**
 - [ ] Off-topic citations: none across the 16 sample questions. (1 left in the 12 Sources-only questions: an intermittent fasting passage cited in "Which herbs should I avoid in pregnancy?". The other 4 are the Search questions above.)
