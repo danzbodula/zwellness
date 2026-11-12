@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { BookOpen, ChevronLeft, CircleAlert, CircleCheck, Ellipsis, FlaskConical, Info, Leaf, Stethoscope, TriangleAlert } from "lucide-react";
 import type { Category } from "../api";
+import { GrowingLeaf, Musing } from "./Musing";
 
 /** The shared pieces every screen is built from, following the z-wellness-design skill. */
 
@@ -121,28 +122,19 @@ export function EvidenceTag({ label }: { label: string }) {
   return <span className={`tag cat-${kind}`} title={label}><KindIcon size={12} aria-hidden />{text}</span>;
 }
 
-/** Quiet progress: what's happening and for how long. No looping animation, per the design skill. */
+/** Progress: what's happening, with the leaf that grows while it works (the developer asked for Z Studio's musing
+ * animation here, 11 November 2026, which replaces the skill's "no loops" rule for this one mark). A timed wait,
+ * such as an answer being written, is the full musing line; a quick load is the leaf and its label. */
 export function Working({ label, since }: { label: string; since?: number }) {
-  const secs = useSeconds(since);
   const line = useRef<HTMLDivElement>(null);
   useEffect(() => { line.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, []);
+  if (since !== undefined) return <Musing label={label} since={since} />;
   return (
     <div className="working" role="status" ref={line}>
-      <Leaf size={18} aria-hidden className="text-ok" />
+      <GrowingLeaf size={20} />
       <span>{label}…</span>
-      {since !== undefined && <span className="working-time">{secs}s</span>}
     </div>
   );
-}
-
-function useSeconds(since?: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (since === undefined) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [since]);
-  return since === undefined ? 0 : Math.max(0, Math.round((now - since) / 1000));
 }
 
 export function ErrorText({ error }: { error: unknown }) {

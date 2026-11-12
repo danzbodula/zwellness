@@ -8,6 +8,7 @@ import "@fontsource-variable/jetbrains-mono";
 import "./styles/ios-tokens.css";
 import "./styles/claude-tokens.css";
 import "./styles/app.css";
+import "./styles/polish.css";
 import { App } from "./App";
 
 // A hash router, so the app's own pages (#/protocols) never collide with the backend's routes (/protocols).
