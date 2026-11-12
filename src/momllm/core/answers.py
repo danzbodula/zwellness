@@ -1,5 +1,6 @@
 """Answers questions from her shelves and protocols, with citations."""
 
+from collections.abc import Callable
 import json
 import re
 
@@ -351,8 +352,10 @@ class Answerer:
         )
         return drop_untraced_doses(strip_citations(reply), source).strip()
 
-    def ask(self, question: str, history: list[dict] | None = None) -> dict:
-        """Answers one question. `history` holds the chat's earlier turns, so a follow-up keeps its thread."""
+    def ask(self, question: str, history: list[dict] | None = None, step: Callable[[str], None] | None = None) -> dict:
+        """Answers one question. `history` holds the chat's earlier turns, so a follow-up keeps its thread. `step` is
+        told each stage as it starts, in plain words with no question or passage text, for the chat to show."""
+        step = step or (lambda text: None)
         if (kept := self.remember(question)) is not None:
             return kept
         if is_small_talk(question, self.settings.terms()):
@@ -364,12 +367,20 @@ class Answerer:
         query = question
         if history and len(query_terms(question)) < FOLLOW_UP_WORDS:
             query = f"{history[-1]['question']} {question}"
+        step("Searching your books and saved pages")
         found = tools.fp_search(query)  # always search first, so grounding doesn't depend on the model
+        if tools.covered:
+            count = len(tools.passages)
+            step(f"Reading {count} {'passage' if count == 1 else 'passages'} from your library")
+        else:
+            step("Nothing in your library covers this")
         if MY_PROTOCOL.search(question):  # her own protocol is opened in code too, not left to the model's choice
             opened = tools.call("fp_protocols", json.dumps({"name": question}))
             if not opened.startswith("No saved protocol"):
                 found = f"Her saved protocol:\n<protocol>\n{opened}\n</protocol>\n\n{found}"
         corrections = self.memory.relevant(query)
+        if corrections:
+            step("Keeping to your correction" if len(corrections) == 1 else f"Keeping to your {len(corrections)} corrections")
         instructions = self.settings.prompt("grounded" if tools.covered else "general")
         style = self.settings.prompt("answer_style")  # laid out as Claude would: answer first, tables, bold, one caution
         if hint := question_hint(question):
@@ -387,7 +398,9 @@ class Answerer:
                 {"role": "assistant", "content": turn["answer"][:EARLIER_ANSWER_CHARS]},
             ]
 
+        step("Writing the answer")
         reply = self.agent.run([{"role": "system", "content": system}, *earlier, {"role": "user", "content": user}], tools)
+        step("Checking each dose against its source")
         if not tools.covered:
             reply = strip_citations(reply)
         answer, safety_note = split_safety_note(tidy_general_labels(reply))

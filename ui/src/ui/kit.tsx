@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { BookOpen, ChevronLeft, CircleAlert, CircleCheck, Ellipsis, FlaskConical, Info, Leaf, Stethoscope, TriangleAlert } from "lucide-react";
 import type { Category } from "../api";
-import { GrowingLeaf, Musing } from "./Musing";
+import { GrowingLeaf, Thinking } from "./Musing";
 
 /** The shared pieces every screen is built from, following the z-wellness-design skill. */
 
@@ -122,13 +122,13 @@ export function EvidenceTag({ label }: { label: string }) {
   return <span className={`tag cat-${kind}`} title={label}><KindIcon size={12} aria-hidden />{text}</span>;
 }
 
-/** Progress: what's happening, with the leaf that grows while it works (the developer asked for Z Studio's musing
- * animation here, 11 November 2026, which replaces the skill's "no loops" rule for this one mark). A timed wait,
- * such as an answer being written, is the full musing line; a quick load is the leaf and its label. */
+/** Progress: what's happening, in plain words, with the leaf that grows while it works (the developer asked for
+ * the animation, 11 November 2026, which replaces the skill's "no loops" rule for this one mark). A timed wait
+ * shows the stage it is on with the time so far; a chat answer passes its real stages to Thinking itself. */
 export function Working({ label, since }: { label: string; since?: number }) {
   const line = useRef<HTMLDivElement>(null);
   useEffect(() => { line.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, []);
-  if (since !== undefined) return <Musing label={label} since={since} />;
+  if (since !== undefined) return <Thinking steps={[{ text: label }]} since={since} />;
   return (
     <div className="working" role="status" ref={line}>
       <GrowingLeaf size={20} />

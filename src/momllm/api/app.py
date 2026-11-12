@@ -308,19 +308,23 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
         """Writes the answer on the GPU worker. This bridge lives in the API because chats may not import research:
         the web engine is handed only the question, never the chat."""
 
+        def step(text: str) -> None:
+            services.steps.add(turn_id, text)
+
         def work() -> None:
             if not services.chats.is_working(turn_id):  # the chat was deleted while this waited its turn
+                services.steps.clear(turn_id)
                 return
             try:
                 first = not services.chats.get(chat_id)["turns"]
                 if mode == "web":
-                    answer = services.web.answer_for_chat(question, approved or None)
+                    answer = services.web.answer_for_chat(question, approved or None, step=step)
                     # Her corrections on this subject are looked up here, after Search returns, and shown beside the
                     # answer. Search never receives them (rule 6), so none is marked as applied.
                     answer = answer | {"corrections": corrections_shown(services.memory.relevant(question))}
                     title = answer.get("title") or question
                 else:
-                    answer = services.answerer.ask(question, services.chats.history(chat_id, CHAT_CONTEXT_TURNS))
+                    answer = services.answerer.ask(question, services.chats.history(chat_id, CHAT_CONTEXT_TURNS), step=step)
                     title = services.answerer.title(question) if first else ""
                 if first:
                     services.chats.retitle(chat_id, title)
@@ -329,13 +333,22 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
                 # Only an AppError's message is written for her; other exception text can carry note content.
                 services.chats.fail_turn(turn_id, e.message if isinstance(e, AppError) else "Something went wrong. Try again.")
                 raise
+            finally:
+                services.steps.clear(turn_id)
 
+        step("Reading your question")
         services.jobs.submit("ask", work, Priority.QUESTION)
+
+    def chat_view(chat_id: str) -> dict:
+        """A chat, with the steps each waiting answer has reached so far."""
+        found = services.chats.get(chat_id)
+        found["pending"] = [waiting | {"steps": services.steps.get(waiting["id"])} for waiting in found["pending"]]
+        return found
 
     def begin_answer(chat_id: str, question: str, mode: str, approved: list[str] | None = None) -> dict:
         """Saves the question and returns at once, so she can leave the chat and come back to it."""
         answer_later(services.chats.start_turn(chat_id, question, mode), chat_id, question, mode, approved)
-        return services.chats.get(chat_id)
+        return chat_view(chat_id)
 
     @api.post("/chats")
     def start_chat(body: Question) -> dict:
@@ -350,7 +363,7 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
 
     @api.get("/chats/{chat_id}")
     def chat(chat_id: str) -> dict:
-        return services.chats.get(chat_id)
+        return chat_view(chat_id)
 
     @api.post("/chats/{chat_id}/ask")
     def ask_in_chat(chat_id: str, body: Question) -> dict:
@@ -366,7 +379,7 @@ def create_app(settings: Settings, services: Services | None = None, ui: Path = 
         """Try again, after an answer failed or a restart interrupted it."""
         turn = services.chats.restart_turn(chat_id)
         answer_later(turn["id"], chat_id, turn["question"], turn["mode"])
-        return services.chats.get(chat_id)
+        return chat_view(chat_id)
 
     @api.post("/chats/{chat_id}/turns/{turn_id}/expand")
     def expand_turn(chat_id: str, turn_id: str) -> dict:

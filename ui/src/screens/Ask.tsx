@@ -5,6 +5,7 @@ import { ArrowRight, ArrowUp, BookOpen, ChevronRight, CornerDownRight, BookmarkP
 import { api, message, post, put, type Answer, type Chat, type ChatTurn, type ChatWaiting, type Citation, type Correction, type Proposal, type ProtocolSummary, type Status } from "../api";
 import { Banner, CitedPlace, ErrorText, EvidenceTag, Field, Passage, Segmented, Sheet, Toast, Working } from "../ui/kit";
 import { Markdown } from "../ui/Markdown";
+import { Thinking } from "../ui/Musing";
 import { plainText, usePrint } from "../ui/Print";
 import { greeting } from "../ui/greeting";
 import { ChatMenu, RecentsSheet, useChats } from "./Chats";
@@ -126,7 +127,6 @@ export function Home({ status }: { status: Status }) {
   const [pending, setPending] = useState<{ question: string; since: number; mode: Mode } | null>(null);
   const [error, setError] = useState("");
   const [recents, setRecents] = useState(false);
-  const progress = useWebProgress(pending?.mode === "web");
   const fresh = (location.state as { fresh?: boolean } | null)?.fresh;
 
   // A chat still thinking comes first: the logo and Ask both bring her back to it.
@@ -156,7 +156,7 @@ export function Home({ status }: { status: Status }) {
         <div className="chat-col chat-turns">
           <div className="turn">
             <div className="bubble-q">{pending.question}</div>
-            <Working label={pending.mode === "web" && progress ? progress : workingLabel(pending.question, pending.mode)} since={pending.since} />
+            <Working label={"Reading your question"} since={pending.since} />
           </div>
         </div>
       </div>
@@ -198,7 +198,7 @@ export function ChatPage() {
   // The answer is written on the PC whether or not this page is open, so the page only has to look.
   const chat = useQuery({
     queryKey: ["chat", id], queryFn: () => api<Chat>(`/chats/${id}`),
-    refetchInterval: (query) => (query.state.data?.working ? 2000 : false),
+    refetchInterval: (query) => (query.state.data?.working ? 1000 : false),  // each new stage shows within a second
   });
   const [mode, setMode] = useState<Mode>("sources");
   const [pending, setPending] = useState<{ question: string; since: number; mode: Mode } | null>(null);
@@ -249,7 +249,7 @@ export function ChatPage() {
         {pending && (
           <div className="turn">
             <div className="bubble-q">{pending.question}</div>
-            <Working label={pending.mode === "web" && progress ? progress : workingLabel(pending.question, pending.mode)} since={pending.since} />
+            <Working label={"Reading your question"} since={pending.since} />
           </div>
         )}
         <ErrorText error={error} />
@@ -269,7 +269,8 @@ function WaitingTurn({ waiting, progress, onRetry }: { waiting: ChatWaiting; pro
       {waiting.state === "working"
         ? (
           <div className="working-row">
-            <Working label={waiting.mode === "web" && progress ? progress : workingLabel(waiting.question, waiting.mode)} since={new Date(waiting.created_at).getTime()} />
+            <Thinking since={new Date(waiting.created_at).getTime()}
+              steps={waiting.steps?.length ? waiting.steps : [{ text: waiting.mode === "web" && progress ? progress : workingLabel(waiting.question, waiting.mode) }]} />
             {waiting.mode === "web" && <button className="btn btn-plain btn-small" onClick={() => { post("/web/cancel").catch(() => undefined); }}><Square size={14} aria-hidden /> Stop</button>}
           </div>
         )

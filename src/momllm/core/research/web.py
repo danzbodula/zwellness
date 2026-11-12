@@ -339,7 +339,9 @@ class WebDesk:
         dose card only until she has reviewed it (D35)."""
         return self.library.search(question)
 
-    def answer_for_chat(self, question: str, approved: list[str] | None = None) -> dict:
+    def answer_for_chat(
+        self, question: str, approved: list[str] | None = None, step: Callable[[str], None] | None = None
+    ) -> dict:
         """Search mode in a chat: answers from her sources first, then plans searches and reads pages, in at most
         the configured rounds. It is given one question and never the chat's history or corrections. `approved` holds
         the searches she was shown and tapped to send."""
@@ -348,7 +350,12 @@ class WebDesk:
             finding = WebFinding(answer=terms.small_talk_reply, verdict="definitive", settled=True)
             return self._chat_answer(finding, question) | {"covered": True, "uncited": False}
         try:
-            finding = self.answerer.answer(question, step=self._note, approved=approved)
+            def note(text: str) -> None:
+                self._note(text)
+                if step:
+                    step(text)
+
+            finding = self.answerer.answer(question, step=note, approved=approved)
         finally:
             if self._release:
                 self._release()

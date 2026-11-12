@@ -33,9 +33,9 @@ def held(services, monkeypatch):
     gate = threading.Event()
     real = services.answerer.ask
 
-    def ask(question, history=None):
+    def ask(question, history=None, step=None):
         assert gate.wait(10)
-        return real(question, history)
+        return real(question, history, step)
 
     monkeypatch.setattr(services.answerer, "ask", ask)
     yield gate
@@ -91,7 +91,7 @@ def test_nothing_to_retry_is_refused(client, services):
 
 
 def test_a_plain_error_is_shown_and_a_new_question_replaces_it(client, services, monkeypatch):
-    def fail(question, history=None):
+    def fail(question, history=None, step=None):
         raise AppError("The model isn't running.")
 
     monkeypatch.setattr(services.answerer, "ask", fail)
@@ -105,7 +105,7 @@ def test_a_plain_error_is_shown_and_a_new_question_replaces_it(client, services,
 
 
 def test_an_unexpected_error_never_shows_its_text(client, services, monkeypatch):
-    def crash(question, history=None):
+    def crash(question, history=None, step=None):
         raise ValueError("Jane Testperson's ferritin")
 
     monkeypatch.setattr(services.answerer, "ask", crash)
